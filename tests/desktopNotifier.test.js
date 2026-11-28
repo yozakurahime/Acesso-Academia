@@ -41,6 +41,33 @@ test('formatTurnstileReleaseNotification usa fallback para liberacao manual', ()
   assert.equal(payload.body, 'Liberação manual\nCatraca');
 });
 
+test('formatTurnstileReleaseNotification inclui planLabel para Wellhub, TotalPass e plano da academia', () => {
+  const wellhub = formatTurnstileReleaseNotification({
+    memberName: 'Maria Silva',
+    planLabel: 'Wellhub',
+    source: 'FaceID',
+    occurredAt: '2026-11-17T14:05:09-03:00',
+  });
+  assert.equal(wellhub.body, 'Maria Silva (Wellhub)\nFaceID');
+
+  const totalpass = formatTurnstileReleaseNotification({
+    memberName: 'Carlos Souza',
+    planLabel: 'TotalPass',
+    source: 'FaceID',
+    occurredAt: '2026-11-17T14:05:09-03:00',
+    isBirthday: true,
+  });
+  assert.equal(totalpass.body, 'Carlos Souza (TotalPass)\nFaceID · 🎂 Aniversariante');
+
+  const gymPlan = formatTurnstileReleaseNotification({
+    memberName: 'Ana Paula',
+    planLabel: 'Mensal',
+    source: 'Toletus',
+    occurredAt: '2026-11-17T14:05:09-03:00',
+  });
+  assert.equal(gymPlan.body, 'Ana Paula (Mensal)\nToletus');
+});
+
 test('createDesktopNotifier envia JSON por stdin no Windows e encerra com seguranca', () => {
   const written = [];
   let ended = false;

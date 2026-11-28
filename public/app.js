@@ -1112,6 +1112,14 @@ document.getElementById('quickSearchForm')?.addEventListener('submit', async (ev
   const rawQuery = document.getElementById('quickSearch')?.value?.trim() || '';
   await runQuickMemberSearch(rawQuery);
 });
+function renderLogPlanBadge(planLabel) {
+  const label = String(planLabel || '').trim();
+  if (!label) return '';
+  const isPartner = label === 'Wellhub' || label === 'TotalPass';
+  const tone = isPartner ? 'badge-pending' : 'badge-neutral';
+  return ` <span class="badge ${tone}">${escapeHtml(label)}</span>`;
+}
+
 function renderBalcaoRecentLogs(logs = []) {
   const tbody = document.getElementById('balcaoLogsBody');
   if (!tbody) return;
@@ -1124,7 +1132,7 @@ function renderBalcaoRecentLogs(logs = []) {
           const memberCell = l.member_id
             ? `<button type="button" class="member-jump-link" data-open-member="${Number(l.member_id)}"><strong>${escapeHtml(l.member_name || '—')}</strong></button>`
             : `<strong>${escapeHtml(l.member_name || '—')}</strong>`;
-          return `<tr><td>${memberCell}</td><td><span class="badge ${tone}">${escapeHtml(l.event_label)}</span></td><td>${escapeHtml(fmtDateTime(l.occurred_at))}</td></tr>`;
+          return `<tr><td>${memberCell}${renderLogPlanBadge(l.plan_label)}</td><td><span class="badge ${tone}">${escapeHtml(l.event_label)}</span></td><td>${escapeHtml(fmtDateTime(l.occurred_at))}</td></tr>`;
         })
         .join('')
     : '<tr><td colspan="3" class="empty-cell">Nenhuma passagem registrada.</td></tr>';
@@ -1271,8 +1279,9 @@ function updateSidebarLiveOccupancy(occupancy, lastLog = null) {
   const subEl = document.getElementById('sidebarLiveSubtitle');
   if (subEl && lastLog) {
     const shortName = String(lastLog.member_name || 'Recepção').trim().split(/\s+/).slice(0, 2).join(' ');
+    const planPart = lastLog.plan_label ? ` (${lastLog.plan_label})` : '';
     const timePart = String(lastLog.occurred_at || '').match(/(\d{2}:\d{2})/)?.[1] || '';
-    subEl.textContent = timePart ? `Último: ${shortName} · ${timePart}` : `Último: ${shortName}`;
+    subEl.textContent = timePart ? `Último: ${shortName}${planPart} · ${timePart}` : `Último: ${shortName}${planPart}`;
   }
 }
 
@@ -1359,7 +1368,7 @@ async function loadDashboard() {
             const memberCell = l.member_id
               ? `<button type="button" class="member-jump-link" data-open-member="${Number(l.member_id)}"><strong>${escapeHtml(l.member_name || '—')}</strong></button>`
               : `<strong>${escapeHtml(l.member_name || '—')}</strong>`;
-            return `<tr><td>${memberCell}</td><td><span class="badge ${tone}">${escapeHtml(l.event_label)}</span></td><td>${escapeHtml(fmtDateTime(l.occurred_at))}</td></tr>`;
+            return `<tr><td>${memberCell}${renderLogPlanBadge(l.plan_label)}</td><td><span class="badge ${tone}">${escapeHtml(l.event_label)}</span></td><td>${escapeHtml(fmtDateTime(l.occurred_at))}</td></tr>`;
           },
         )
         .join('')
@@ -5484,6 +5493,7 @@ function renderLogsTable() {
         (l) =>
           (l.member_name || '').toLowerCase().includes(q) ||
           (l.event_label || '').toLowerCase().includes(q) ||
+          (l.plan_label || '').toLowerCase().includes(q) ||
           String(l.controlid_user_id || '').includes(q),
       )
     : state.logs;
@@ -5495,7 +5505,7 @@ function renderLogsTable() {
           const memberCell = l.member_id
             ? `<button type="button" class="member-jump-link" data-open-member="${Number(l.member_id)}"><strong>${escapeHtml(l.member_name || '-')}</strong></button>`
             : escapeHtml(l.member_name || '-');
-          return `<tr><td>${escapeHtml(fmtDateTime(l.occurred_at))}</td><td>${escapeHtml(l.controlid_user_id || '-')}</td><td>${memberCell}</td><td>${escapeHtml(l.event_label)}</td></tr>`;
+          return `<tr><td>${escapeHtml(fmtDateTime(l.occurred_at))}</td><td>${escapeHtml(l.controlid_user_id || '-')}</td><td>${memberCell}${renderLogPlanBadge(l.plan_label)}</td><td>${escapeHtml(l.event_label)}</td></tr>`;
         })
         .join('')
     : '<tr><td colspan="4" class="muted">Nenhum log encontrado.</td></tr>';

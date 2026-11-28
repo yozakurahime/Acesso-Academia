@@ -539,6 +539,46 @@ export class AccessService {
     return { cancelled: true, requestId: id };
   }
 
+  resolveMemberPlanLabel(member) {
+    if (!member) return null;
+    if (member.partner_provider === 'wellhub') return 'Wellhub';
+    if (member.partner_provider === 'totalpass') return 'TotalPass';
+    if (Number(member.is_visitor) === 1 || member.is_visitor === true) return 'Visitante';
+    if (member.access_role && member.access_role !== 'student') return 'Equipe';
+    if (member.plan_name) return String(member.plan_name).trim() || null;
+    if (member.id) {
+      const enrollment = this.getPlanEnrollment(member.id);
+      if (enrollment?.plan_name) return enrollment.plan_name;
+    }
+    if (member.plan_id) {
+      const plan = this.store.get('SELECT name FROM plans WHERE id = ?', [member.plan_id]);
+      if (plan?.name) return plan.name;
+    }
+    return null;
+  }
+
+  _selectAccessLogs(limit = 50) {
+    return this.store.all(
+      `SELECT l.*,
+        CASE
+          WHEN m.partner_provider = 'wellhub' THEN 'Wellhub'
+          WHEN m.partner_provider = 'totalpass' THEN 'TotalPass'
+          WHEN m.is_visitor = 1 THEN 'Visitante'
+          WHEN m.access_role IS NOT NULL AND m.access_role <> 'student' THEN 'Equipe'
+          ELSE COALESCE(ep.name, p.name)
+        END AS plan_label,
+        m.partner_provider AS partner_provider
+       FROM access_logs l
+       LEFT JOIN members m ON m.id = l.member_id
+       LEFT JOIN plan_enrollments e ON e.member_id = m.id
+       LEFT JOIN plans ep ON ep.id = e.plan_id
+       LEFT JOIN plans p ON p.id = m.plan_id
+       ORDER BY l.id DESC
+       LIMIT ?`,
+      [limit],
+    );
+  }
+
   publishTurnstileDisplay(outcome, { member = null, reason = null, preview = false, progress = null, occupancy = null, source = null, direction = null, releaseSeconds = null } = {}) {
     const today = fitnessToday();
     const settings = this.store.getSettings() || {};
@@ -566,6 +606,8 @@ export class AccessService {
 
     if (outcome === 'allowed' && member) {
       display.firstName = member.name.trim().split(/\s+/, 1)[0];
+      display.planLabel = this.resolveMemberPlanLabel(member);
+      display.partnerProvider = member.partner_provider || null;
       if (typeof member.birth_date === 'string' && member.birth_date.length >= 10 && member.birth_date.slice(5, 10) === today.slice(5, 10)) {
         display.isBirthday = true;
       }
@@ -583,6 +625,8 @@ export class AccessService {
         memberId: member?.id || null,
         memberName: member?.name || 'Recepção (liberação manual)',
         accessRole: member?.access_role || (member ? 'student' : 'manual'),
+        planLabel: display.planLabel ?? this.resolveMemberPlanLabel(member),
+        partnerProvider: member?.partner_provider || null,
         source: source || (member ? 'FaceID' : 'Liberação manual'),
         occurredAt: new Date().toISOString(),
         isBirthday: Boolean(display.isBirthday),
@@ -669,7 +713,7 @@ export class AccessService {
     const revenueToday = revToday.gross;
     const revenueMonth = revMonth.gross;
 
-    const recentLogs = this.store.all('SELECT * FROM access_logs ORDER BY id DESC LIMIT 10');
+    const recentLogs = this._selectAccessLogs(10);
     const operation = this.store.get(`SELECT
       (SELECT COUNT(*) FROM members m JOIN plan_enrollments e ON e.member_id = m.id
         WHERE m.access_role = 'student' AND (m.partner_provider IS NULL OR m.partner_provider NOT IN ('wellhub', 'totalpass')) AND e.ends_on < ?) AS expiredEnrollments,
@@ -2438,7 +2482,7 @@ export class AccessService {
 
     return {
       inserted,
-      logs: this.store.all('SELECT * FROM access_logs ORDER BY id DESC LIMIT 50'),
+      logs: this._selectAccessLogs(50),
     };
   }
 

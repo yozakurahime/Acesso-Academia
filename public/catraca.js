@@ -12,6 +12,7 @@ const progressWrap = document.getElementById('displayProgressWrap');
 const progress = document.getElementById('displayProgress');
 const goalDots = document.getElementById('displayGoalDots');
 const planAlert = document.getElementById('displayPlanAlert');
+const displayPlanLine = document.getElementById('displayPlanLine');
 const displayBadges = document.getElementById('displayBadges');
 const workoutCard = document.getElementById('displayWorkoutCard');
 const workoutTitle = document.getElementById('displayWorkoutTitle');
@@ -396,6 +397,19 @@ function render(state, event) {
   preview.hidden = !event?.preview;
   statusLabel.textContent = copy.status;
   renderTurnstileTitle(title, copy.title, state, event);
+  if (displayPlanLine) {
+    const planLabel = state === 'allowed' && event?.planLabel ? String(event.planLabel).trim() : '';
+    if (planLabel) {
+      const isPartner = Boolean(event?.partnerProvider) || planLabel === 'Wellhub' || planLabel === 'TotalPass';
+      displayPlanLine.textContent = planLabel;
+      displayPlanLine.classList.toggle('is-partner', isPartner);
+      displayPlanLine.hidden = false;
+    } else {
+      displayPlanLine.textContent = '';
+      displayPlanLine.classList.remove('is-partner');
+      displayPlanLine.hidden = true;
+    }
+  }
   message.textContent = copy.message;
   triggerCardEnterAnimation();
   if (isNewEvent) {

@@ -221,7 +221,7 @@ test('tela da catraca mostra dados mínimos da identificação e expira o result
   const { remainingMs, ...display } = service.getTurnstileDisplay();
   assert.ok(remainingMs > 0 && remainingMs <= 8000);
   assert.deepEqual(display, {
-    id: 1, outcome: 'allowed', firstName: 'Carlos', progress: { visits: 1, goal: 3 },
+    id: 1, outcome: 'allowed', firstName: 'Carlos', planLabel: 'Diária', partnerProvider: null, progress: { visits: 1, goal: 3 },
   });
   assert.throws(() => service.previewTurnstileDisplay('denied'), { statusCode: 409 });
 
@@ -1172,4 +1172,112 @@ test('getTurnstileKioskDisplay expõe streak, monthlyVisits, returning e nearGoa
   const kiosk12 = service.getTurnstileKioskDisplay();
   assert.equal(kiosk12.totalMs, 12000);
   assert.ok(kiosk12.remainingMs > 10000 && kiosk12.remainingMs <= 12000);
+});
+
+test('turnstileDisplay, releaseEvent e recentLogs/syncAccessLogs exibem plan_label para Wellhub, TotalPass, plano, visitante e equipe', async () => {
+  const { store, service, controlId } = await createTestEnv();
+
+  const plan = store.get('SELECT id, name FROM plans WHERE id = 2') || store.get('SELECT id, name FROM plans ORDER BY id ASC LIMIT 1');
+  const wellhubMember = await service.createMember({
+    name: 'Aluno Wellhub',
+    partner_provider: 'wellhub',
+    wellhub_id: 'WH-9001',
+  });
+  const totalpassMember = await service.createMember({
+    name: 'Aluno TotalPass',
+    partner_provider: 'totalpass',
+    document: nextCpf(),
+  });
+  const directMember = await service.createMember({
+    name: 'Aluno Plano Direto',
+    document: nextCpf(),
+    plan_id: plan.id,
+  });
+  const visitorRes = store.run(
+    "INSERT INTO members (name, is_visitor, access_role, status) VALUES ('Visitante Teste', 1, 'student', 'active')",
+  );
+  const visitor = store.get('SELECT * FROM members WHERE id = ?', [visitorRes.lastInsertRowid]);
+  const staffMember = await service.createMember({
+    name: 'Instrutor Equipe',
+    document: nextCpf(),
+    access_role: 'instructor',
+  });
+
+  const releaseEvents = [];
+  const off = service.onTurnstileRelease((ev) => releaseEvents.push(ev));
+
+  service.publishTurnstileDisplay('allowed', { member: wellhubMember, source: 'FaceID' });
+  assert.equal(service.getTurnstileDisplay().planLabel, 'Wellhub');
+  assert.equal(service.getTurnstileDisplay().partnerProvider, 'wellhub');
+
+  service.publishTurnstileDisplay('allowed', { member: totalpassMember, source: 'FaceID' });
+  assert.equal(service.getTurnstileDisplay().planLabel, 'TotalPass');
+  assert.equal(service.getTurnstileDisplay().partnerProvider, 'totalpass');
+
+  service.publishTurnstileDisplay('allowed', { member: directMember, source: 'FaceID' });
+  assert.equal(service.getTurnstileDisplay().planLabel, plan.name);
+  assert.equal(service.getTurnstileDisplay().partnerProvider, null);
+
+  service.publishTurnstileDisplay('allowed', { member: visitor, source: 'FaceID' });
+  assert.equal(service.getTurnstileDisplay().planLabel, 'Visitante');
+
+  service.publishTurnstileDisplay('allowed', { member: staffMember, source: 'FaceID' });
+  assert.equal(service.getTurnstileDisplay().planLabel, 'Equipe');
+
+  off();
+
+  assert.equal(releaseEvents.length, 5);
+  assert.deepEqual(
+    releaseEvents.map((e) => ({ name: e.memberName, planLabel: e.planLabel, partnerProvider: e.partnerProvider })),
+    [
+      { name: 'Aluno Wellhub', planLabel: 'Wellhub', partnerProvider: 'wellhub' },
+      { name: 'Aluno TotalPass', planLabel: 'TotalPass', partnerProvider: 'totalpass' },
+      { name: 'Aluno Plano Direto', planLabel: plan.name, partnerProvider: null },
+      { name: 'Visitante Teste', planLabel: 'Visitante', partnerProvider: null },
+      { name: 'Instrutor Equipe', planLabel: 'Equipe', partnerProvider: null },
+    ],
+  );
+
+  // Logs pré-existentes no banco (inclusive sem member_id) devem retornar plan_label corretamente
+  store.run(
+    "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado', '2026-11-28 08:00:00')",
+    [wellhubMember.id, wellhubMember.name],
+  );
+  store.run(
+    "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado', '2026-11-28 08:05:00')",
+    [totalpassMember.id, totalpassMember.name],
+  );
+  store.run(
+    "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado', '2026-11-28 08:10:00')",
+    [directMember.id, directMember.name],
+  );
+  store.run(
+    "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado', '2026-11-28 08:15:00')",
+    [visitor.id, visitor.name],
+  );
+  store.run(
+    "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado', '2026-11-28 08:20:00')",
+    [staffMember.id, staffMember.name],
+  );
+  store.run(
+    "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (NULL, 'Desconhecido', 3, 'Não identificado', '2026-11-28 08:25:00')",
+  );
+
+  const summary = service.getDashboardSummary();
+  const byName = new Map(summary.recentLogs.map((l) => [l.member_name, l]));
+  assert.equal(byName.get('Aluno Wellhub').plan_label, 'Wellhub');
+  assert.equal(byName.get('Aluno Wellhub').partner_provider, 'wellhub');
+  assert.equal(byName.get('Aluno TotalPass').plan_label, 'TotalPass');
+  assert.equal(byName.get('Aluno TotalPass').partner_provider, 'totalpass');
+  assert.equal(byName.get('Aluno Plano Direto').plan_label, plan.name);
+  assert.equal(byName.get('Visitante Teste').plan_label, 'Visitante');
+  assert.equal(byName.get('Instrutor Equipe').plan_label, 'Equipe');
+  assert.equal(byName.get('Desconhecido').plan_label, null);
+
+  controlId.fetchAccessLogs = async () => [];
+  const synced = await service.syncAccessLogs();
+  const syncedByName = new Map(synced.logs.map((l) => [l.member_name, l]));
+  assert.equal(syncedByName.get('Aluno Wellhub').plan_label, 'Wellhub');
+  assert.equal(syncedByName.get('Aluno TotalPass').plan_label, 'TotalPass');
+  assert.equal(syncedByName.get('Aluno Plano Direto').plan_label, plan.name);
 });

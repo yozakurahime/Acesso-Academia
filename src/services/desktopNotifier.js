@@ -4,6 +4,8 @@ import path from 'node:path';
 
 export function formatTurnstileReleaseNotification(event = {}) {
   const name = String(event?.memberName || '').trim() || 'Liberação manual';
+  const planLabel = String(event?.planLabel || '').trim();
+  const displayName = planLabel ? `${name} (${planLabel})` : name;
   const source = String(event?.source || '').trim() || 'Catraca';
   const occurredAt = event?.occurredAt ? new Date(event.occurredAt) : new Date();
   const validDate = Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt;
@@ -16,7 +18,7 @@ export function formatTurnstileReleaseNotification(event = {}) {
 
   return {
     title: `Catraca liberada · ${timeText}`,
-    body: `${name}\n${source}${birthdayTag}`,
+    body: `${displayName}\n${source}${birthdayTag}`,
     level: 'info',
     timeoutMs: 6000,
     memberId: Number(event?.memberId) > 0 ? Number(event.memberId) : null,
