@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { normalizeBrPhone } from './whatsappService.js';
 import { calculatePaymentFee } from './feeUtils.js';
 
@@ -1947,7 +1949,38 @@ export class GatewayService {
     return { checked: rows.length, paidCount };
   }
 
-  async sendPixPayout({ amountCents, pixKey, description = 'Reserva diária', externalReference = null, settings = this.store.getSettings() } = {}) {
+  ensurePayoutKeyPair(keyDir = path.resolve(process.env.DATA_DIR || './data', 'mp-payout-keys')) {
+    const privPath = path.join(keyDir, 'mpprivate.pem');
+    const pubPath = path.join(keyDir, 'mppublic.pem');
+    if (fs.existsSync(privPath) && fs.existsSync(pubPath)) {
+      return {
+        privateKeyPem: fs.readFileSync(privPath, 'utf8'),
+        publicKeyPem: fs.readFileSync(pubPath, 'utf8'),
+        privPath,
+        pubPath,
+      };
+    }
+    fs.mkdirSync(keyDir, { recursive: true });
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519', {
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+    fs.writeFileSync(privPath, privateKey, { mode: 0o600 });
+    fs.writeFileSync(pubPath, publicKey, { mode: 0o644 });
+    return { privateKeyPem: privateKey, publicKeyPem: publicKey, privPath, pubPath };
+  }
+
+  signPayoutBody(bodyString, { keyDir = null } = {}) {
+    const envPriv = String(process.env.MP_PAYOUT_PRIVATE_KEY || '').trim();
+    let privateKeyPem = envPriv ? envPriv.replace(/\\n/g, '\n') : '';
+    if (!privateKeyPem) {
+      const pair = this.ensurePayoutKeyPair(keyDir || path.resolve(process.env.DATA_DIR || './data', 'mp-payout-keys'));
+      privateKeyPem = pair.privateKeyPem;
+    }
+    return crypto.sign(null, Buffer.from(bodyString, 'utf8'), privateKeyPem).toString('base64');
+  }
+
+  async sendPixPayout({ amountCents, pixKey, description = 'Reserva diária', externalReference = null, settings = this.store.getSettings(), keyDir = null } = {}) {
     const cents = Math.round(Number(amountCents || 0));
     const cleanKey = String(pixKey || '').trim();
     if (!Number.isFinite(cents) || cents <= 0) {
@@ -1958,27 +1991,30 @@ export class GatewayService {
     }
     const headers = this.getMpAuth(settings);
     const ref = String(externalReference || `reserve_pix_${Date.now()}`).slice(0, 64);
+    const bodyString = JSON.stringify({
+      transactions: [
+        {
+          amount: (cents / 100).toFixed(2),
+          currency_id: 'BRL',
+          description: String(description || 'Reserva diária').slice(0, 120),
+          external_reference: ref,
+          payout_method: {
+            type: 'pix',
+            key: cleanKey,
+          },
+        },
+      ],
+    });
+    const xSignature = this.signPayoutBody(bodyString, { keyDir });
     const res = await this.fetch('https://api.mercadopago.com/v1/payouts', {
       method: 'POST',
       headers: {
         ...headers,
         'X-Idempotency-Key': ref,
+        'X-signature': xSignature,
       },
       signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        transactions: [
-          {
-            amount: (cents / 100).toFixed(2),
-            currency_id: 'BRL',
-            description: String(description || 'Reserva diária').slice(0, 120),
-            external_reference: ref,
-            payout_method: {
-              type: 'pix',
-              key: cleanKey,
-            },
-          },
-        ],
-      }),
+      body: bodyString,
     });
     const data = await this.safeJson(res);
     if (!res.ok) {
