@@ -174,7 +174,8 @@
           const cpfMatch = cardText.match(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/);
           const cpf = cpfMatch ? cpfMatch[0].replace(/\D/g, '') : '';
           const timeText = (card?.querySelector('[data-testid="hourItem"]')?.textContent || cardText.match(/\d{1,2}[h:]\d{2}/)?.[0] || '').trim();
-          syncItemsToSystem([{ name, cpf, time_text: timeText }]);
+          const modality = (card?.querySelector('[data-testid="modalityItem"]')?.textContent || '').trim();
+          syncItemsToSystem([{ name, cpf, modality, time_text: timeText }]);
         }
       }
       scheduleScan(650);
@@ -210,12 +211,15 @@
       const ps = [...nameCell.querySelectorAll('p')];
       const name = (ps[0]?.textContent || nameCell.innerText.split('\n')[0] || '').trim();
       const cpfRaw = (ps[1]?.textContent || row.innerText.match(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/)?.[0] || '').replace(/\D/g, '');
+      const modalityCell = row.querySelector('[data-testid="modalityBodyCell"]') || row.querySelectorAll('td')[1];
+      const modality = (modalityCell?.innerText || '').replace(/\s+/g, ' ').trim();
       const key = (cpfRaw || name).toLowerCase();
       if (!key || seen.has(key)) continue;
       seen.add(key);
       items.push({
         name,
         cpf: cpfRaw,
+        modality: /\d{2}\/\d{2}\/\d{4}|\d{2}:\d{2}/.test(modality) ? '' : modality,
         time_text: dateText.replace(/\s+/g, ' '),
       });
     }
@@ -234,12 +238,15 @@
       }
       const cpfMatch = cardText.match(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/);
       const cpfDigits = cpfMatch ? cpfMatch[0].replace(/\D/g, '') : '';
+      const modalityEl = card?.querySelector('[data-testid="modalityItem"], p:nth-of-type(2)');
+      const modality = (modalityEl?.textContent || '').trim();
       const key = (cpfDigits || candidateName).toLowerCase();
       if (!key || seen.has(key)) continue;
       seen.add(key);
       items.push({
         name: candidateName,
         cpf: cpfDigits,
+        modality: /\d{2}[h:]\d{2}|\d{3}\.\d{3}/.test(modality) ? '' : modality,
         time_text: cardText.match(/\d{1,2}[h:]\d{2}/)?.[0] || '',
       });
     }
@@ -275,9 +282,33 @@
       const key = candidateName.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
+
+      // Tenta capturar ID do usuario Wellhub/Gympass no DOM (link, atributo data-* ou texto "ID: ...")
+      let wellhubId = '';
+      const nameNode = [...confirmedCard.querySelectorAll('*')].find(
+        (el) => el.childElementCount === 0 && (el.textContent || '').trim() === candidateName,
+      );
+      const cardNode = nameNode?.closest('li, tr, [role="row"], article, div[data-testid], div') || confirmedCard;
+      const attrId = cardNode?.getAttribute?.('data-user-id')
+        || cardNode?.getAttribute?.('data-wellhub-id')
+        || cardNode?.getAttribute?.('data-gympass-id')
+        || cardNode?.querySelector?.('[data-user-id], [data-wellhub-id], [data-gympass-id]')?.getAttribute?.('data-user-id');
+      if (attrId) {
+        wellhubId = String(attrId).trim();
+      } else {
+        const userLink = cardNode?.querySelector?.('a[href*="/users/"], a[href*="/member/"], a[href*="/check-ins/"]');
+        const hrefMatch = userLink?.getAttribute('href')?.match(/\/(?:users|member|check-ins)\/([A-Za-z0-9_-]+)/);
+        if (hrefMatch) wellhubId = hrefMatch[1];
+        else {
+          const idMatch = (cardNode?.innerText || '').match(/\b(?:gympass|wellhub)?\s*id[:\s#]+([A-Za-z0-9_-]{5,32})\b/i);
+          if (idMatch) wellhubId = idMatch[1];
+        }
+      }
+
       items.push({
         name: candidateName,
         modality,
+        ...(wellhubId ? { wellhub_id: wellhubId } : {}),
         time_text: lines[i],
       });
     }

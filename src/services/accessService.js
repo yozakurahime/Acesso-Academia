@@ -410,12 +410,24 @@ export class AccessService {
         .trim();
 
     const candidates = this.store.all(
-      `SELECT id, name, document, partner_provider, wellhub_id, status, access_role
+      `SELECT id, name, document, partner_provider, wellhub_id, modality_id, status, access_role
        FROM members
        WHERE access_role = 'student' AND status <> 'blocked'
        ORDER BY CASE WHEN partner_provider = ? THEN 0 ELSE 1 END, id ASC`,
       [targetProvider],
     );
+    const modalitiesList = this.store.all('SELECT id, name FROM modalities');
+    const resolveModalityId = (rawModality) => {
+      const targetMod = normalizeName(rawModality);
+      if (!targetMod) return null;
+      const exact = modalitiesList.find((m) => normalizeName(m.name) === targetMod);
+      if (exact) return exact.id;
+      const partial = modalitiesList.find((m) => {
+        const normMod = normalizeName(m.name);
+        return normMod && (targetMod.includes(normMod) || normMod.includes(targetMod));
+      });
+      return partial ? partial.id : null;
+    };
 
     const matched = [];
     const unmatched = [];
@@ -463,6 +475,7 @@ export class AccessService {
         }
       }
 
+      const matchedModalityId = resolveModalityId(rawItem?.modality);
       let createdNow = false;
       if (!member) {
         const cleanTokens = normalizeName(name).split(' ').filter((t) => t.length >= 2);
@@ -475,6 +488,7 @@ export class AccessService {
               document: cpfRaw.length === 11 ? cpfRaw : null,
               partner_provider: targetProvider,
               wellhub_id: targetProvider === 'wellhub' ? wellhubId : null,
+              modality_id: matchedModalityId,
               access_role: 'student',
               notes: `Cadastro automático via check-in ${providerLabel} (solicitar foto facial).`,
             });
@@ -485,6 +499,7 @@ export class AccessService {
               document: created.document,
               partner_provider: created.partner_provider,
               wellhub_id: created.wellhub_id,
+              modality_id: created.modality_id || null,
               status: created.status,
               access_role: created.access_role,
             });
@@ -511,6 +526,23 @@ export class AccessService {
       if (!member) {
         unmatched.push({ name: name || wellhubId || cpfRaw, wellhub_id: wellhubId });
         continue;
+      }
+      if (!createdNow) {
+        if (targetProvider === 'wellhub' && wellhubId && !member.wellhub_id) {
+          try {
+            this.store.run(
+              "UPDATE members SET wellhub_id = ? WHERE id = ? AND (wellhub_id IS NULL OR wellhub_id = '')",
+              [wellhubId, member.id],
+            );
+            member.wellhub_id = wellhubId;
+          } catch {}
+        }
+        if (matchedModalityId && !member.modality_id) {
+          try {
+            this.store.run('UPDATE members SET modality_id = ? WHERE id = ? AND modality_id IS NULL', [matchedModalityId, member.id]);
+            member.modality_id = matchedModalityId;
+          } catch {}
+        }
       }
       if (seenMemberIds.has(member.id)) continue;
       seenMemberIds.add(member.id);

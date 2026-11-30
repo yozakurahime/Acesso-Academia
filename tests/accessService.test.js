@@ -1048,8 +1048,11 @@ test('syncWellhubExtensionCheckins registra check-in por nome e aprova solicitac
     if (type === 'partner_new_member_photo') photoAlerts.push(payload);
   });
 
+  const muscModality = store.get("SELECT id FROM modalities WHERE name = 'Musculação'")?.id
+    || store.run("INSERT INTO modalities (name) VALUES ('Musculação')").lastInsertRowid;
+
   const res = await service.syncWellhubExtensionCheckins([
-    { name: 'ordely rodrigues de sousa', modality: 'Musculação', time_text: '26 de nov., 18:10' },
+    { name: 'ordely rodrigues de sousa', wellhub_id: 'WH_AUTO_01', modality: 'Musculação', time_text: '26 de nov., 18:10' },
     { name: 'Thais Vitoria', modality: 'Musculação', time_text: '26 de nov., 20:04' },
     { name: 'Pessoa Nao Cadastrada', modality: 'Musculação' },
     { name: 'Visitante', modality: 'Musculação' },
@@ -1060,9 +1063,12 @@ test('syncWellhubExtensionCheckins registra check-in por nome e aprova solicitac
   assert.equal(res.matched.length, 3);
   assert.equal(res.matched[0].member_id, partnerMember.id);
   assert.equal(res.matched[0].approved_request, true);
+  assert.equal(store.get('SELECT wellhub_id, modality_id FROM members WHERE id = ?', [partnerMember.id]).wellhub_id, 'WH_AUTO_01');
+  assert.equal(store.get('SELECT wellhub_id, modality_id FROM members WHERE id = ?', [partnerMember.id]).modality_id, muscModality);
   assert.equal(res.matched[1].member_id, partialMember.id);
   assert.equal(res.matched[2].name, 'Pessoa Nao Cadastrada');
   assert.equal(res.matched[2].created_member, true);
+  assert.equal(store.get('SELECT modality_id FROM members WHERE id = ?', [res.matched[2].member_id]).modality_id, muscModality);
   assert.equal(photoAlerts.length, 1);
   assert.equal(photoAlerts[0].member_name, 'Pessoa Nao Cadastrada');
   assert.equal(res.unmatched.length, 1);
