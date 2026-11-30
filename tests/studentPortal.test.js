@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import express from 'express';
 import { DatabaseStore } from '../src/db.js';
 import { GymService } from '../src/services/gymService.js';
@@ -8,6 +11,7 @@ import { AuthService } from '../src/services/authService.js';
 import { StudentPortalService } from '../src/services/studentPortalService.js';
 import { createApiRouter } from '../src/routes/api.js';
 import { fitnessToday, saveFitnessPreferences } from '../src/services/fitnessProgress.js';
+import { getExerciseGifFilename, serveExerciseGif } from '../src/services/exerciseGifs.js';
 
 const TINY_JPEG_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
 
@@ -447,5 +451,79 @@ test('Portal do Professor (/api/professor/*): convite, login isolado, treinos, m
     assert.equal(staleRes.status, 401);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('serveExerciseGif resolve exercicio mapeado, faz cache em disco e retorna 404 para chave inexistente', async () => {
+  const filename = getExerciseGifFilename('lib_abdominal_ajoelhado_na_polia');
+  assert.ok(filename && filename.endsWith('.gif'));
+  assert.equal(getExerciseGifFilename('exercicio-que-nao-existe'), null);
+
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ox-gif-cache-'));
+  let fetchCalls = 0;
+  const fakeGif = Buffer.from('GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;');
+  const fakeFetch = async () => {
+    fetchCalls += 1;
+    return { ok: true, arrayBuffer: async () => fakeGif };
+  };
+
+  function makeMockRes() {
+    return {
+      statusCode: 200,
+      headers: {},
+      body: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      sendStatus(code) {
+        this.statusCode = code;
+        return this;
+      },
+      setHeader(k, v) {
+        this.headers[k] = v;
+      },
+      set(k, v) {
+        this.headers[k] = v;
+        return this;
+      },
+      type(t) {
+        this.headers['Content-Type'] = t;
+        return this;
+      },
+      json(obj) {
+        this.body = obj;
+        return this;
+      },
+      send(buf) {
+        this.body = buf;
+        return this;
+      },
+      sendFile(filePath) {
+        this.body = fs.readFileSync(filePath);
+        return this;
+      },
+    };
+  }
+
+  try {
+    const res404 = makeMockRes();
+    await serveExerciseGif(res404, 'chave-inexistente', { cacheDir, fetchFn: fakeFetch });
+    assert.equal(res404.statusCode, 404);
+    assert.equal(fetchCalls, 0);
+
+    const res1 = makeMockRes();
+    await serveExerciseGif(res1, 'lib_abdominal_ajoelhado_na_polia', { cacheDir, fetchFn: fakeFetch });
+    assert.equal(res1.statusCode, 200);
+    assert.equal(res1.headers['Content-Type'], 'image/gif');
+    assert.equal(fetchCalls, 1);
+    assert.ok(Buffer.isBuffer(res1.body));
+
+    const res2 = makeMockRes();
+    await serveExerciseGif(res2, 'lib_abdominal_ajoelhado_na_polia', { cacheDir, fetchFn: fakeFetch });
+    assert.equal(res2.statusCode, 200);
+    assert.equal(fetchCalls, 1, 'segunda chamada deve usar o cache em disco');
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
   }
 });

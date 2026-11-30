@@ -8,6 +8,7 @@ import { StudentPortalService } from '../services/studentPortalService.js';
 import { PartnerService } from '../services/partnerService.js';
 import { completeFitnessWorkout, consecutiveDaysRanking, fitnessRanking, resolveGymNotices, saveFitnessPreferences, studentFitnessProgress, weeklyGoal } from '../services/fitnessProgress.js';
 import { listExerciseCatalog, saveCatalogExercise } from '../services/exerciseCatalog.js';
+import { serveExerciseGif } from '../services/exerciseGifs.js';
 import { MAX_EXERCISE_VIDEO } from '../services/exerciseVideos.js';
 import { DeviceService } from '../services/deviceService.js';
 import { FinanceService } from '../services/financeService.js';
@@ -2621,6 +2622,11 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       exerciseVideos.send(res, exercise?.video_file);
     }));
   }
+  router.get('/exercise-catalog/:key/gif', handle(async (req, res) => {
+    await serveExerciseGif(res, req.params.key, {
+      cacheDir: dataDir ? path.join(dataDir, 'exercise-gifs') : undefined,
+    });
+  }));
 
   router.get('/workout-templates', requireInstructor, handle(async (_req, res) => res.json(gymService.listWorkoutTemplates())));
   router.post('/workout-templates', requireInstructor, handle(async (req, res) => res.status(201).json(gymService.saveWorkoutTemplate(req.body))));

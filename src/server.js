@@ -188,7 +188,7 @@ async function start() {
       || req.path.startsWith('/api/professor/')
       || req.path.startsWith('/api/public/')
       || req.path === '/api/health'
-      || /^\/api\/exercise-catalog\/[^/]+\/video$/.test(req.path)
+      || /^\/api\/exercise-catalog\/[^/]+\/(video|gif)$/.test(req.path)
     ) {
       return next();
     }

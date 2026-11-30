@@ -82,6 +82,17 @@
         position: relative;
         width: 100%;
         aspect-ratio: 4 / 3;
+        overflow: hidden;
+      }
+      .ex-anim-gif {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #ffffff;
+        z-index: 2;
+      }
         background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0b1220 100%);
         border: 1px solid rgba(148, 163, 184, 0.2);
         border-radius: 12px;
@@ -391,8 +402,10 @@
     size = ['sm', 'md', 'lg'].includes(size) ? size : 'md';
     if (findExercise(key).key === 'custom') return `<div class="ex-anim-wrap size-${size}"><span class="ex-anim-placeholder">Sem animação</span></div>`;
     const dur = Math.max(0.5, 2.2 / Number(speed || 1)).toFixed(2) + 's';
+    const gifUrl = `/api/exercise-catalog/${encodeURIComponent(key)}/gif`;
     return `<div class="ex-anim-wrap size-${size} ${paused ? 'is-paused' : ''} ${allowMotion ? 'allow-motion' : ''}" style="--ex-dur:${dur}">
       <svg class="ex-anim-svg" viewBox="0 0 200 150" aria-hidden="true">${svgScene(key)}</svg>
+      <img class="ex-anim-gif" src="${gifUrl}" alt="" loading="lazy" onerror="this.remove()" />
     </div>`;
   }
 
