@@ -127,7 +127,7 @@ function localDateIso(offsetDays = 0, now = new Date()) {
 }
 
 export class WhatsappService {
-  constructor(store, { authDir, sleepFn = sleep, fetchFn = globalThis.fetch, onReceiptMedia = null, onBotMessage = null, botDebounceMs = 2500 } = {}) {
+  constructor(store, { authDir, sleepFn = sleep, fetchFn = globalThis.fetch, onReceiptMedia = null, onBotMessage = null, botDebounceMs = 12000 } = {}) {
     this.store = store;
     this.botDebounceMs = Math.max(0, Number(botDebounceMs) || 0);
     this._botDebounceMap = new Map();
