@@ -1946,4 +1946,51 @@ export class GatewayService {
     }
     return { checked: rows.length, paidCount };
   }
+
+  async sendPixPayout({ amountCents, pixKey, description = 'Reserva diária', externalReference = null, settings = this.store.getSettings() } = {}) {
+    const cents = Math.round(Number(amountCents || 0));
+    const cleanKey = String(pixKey || '').trim();
+    if (!Number.isFinite(cents) || cents <= 0) {
+      throw this._badRequest('Valor para transferência Pix inválido.');
+    }
+    if (!cleanKey) {
+      throw this._badRequest('Informe a chave Pix de destino nas configurações do Cofrinho.');
+    }
+    const headers = this.getMpAuth(settings);
+    const ref = String(externalReference || `reserve_pix_${Date.now()}`).slice(0, 64);
+    const res = await this.fetch('https://api.mercadopago.com/v1/payouts', {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'X-Idempotency-Key': ref,
+      },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        transactions: [
+          {
+            amount: (cents / 100).toFixed(2),
+            currency_id: 'BRL',
+            description: String(description || 'Reserva diária').slice(0, 120),
+            external_reference: ref,
+            payout_method: {
+              type: 'pix',
+              key: cleanKey,
+            },
+          },
+        ],
+      }),
+    });
+    const data = await this.safeJson(res);
+    if (!res.ok) {
+      const msg = data?.message || data?.errors?.[0]?.message || data?.cause?.[0]?.description || `Mercado Pago recusou Payout (${res.status})`;
+      throw this._badRequest(msg);
+    }
+    const firstTx = Array.isArray(data?.transactions) ? data.transactions[0] : null;
+    return {
+      ok: true,
+      payoutId: data?.id || firstTx?.id || null,
+      status: firstTx?.status || data?.status || 'created',
+      data,
+    };
+  }
 }
