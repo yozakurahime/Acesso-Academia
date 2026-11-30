@@ -1,7 +1,7 @@
 const DEFAULT_CONFIG = {
   enabled: true,
   autoConfirm: true,
-  refreshSeconds: 8,
+  refreshSeconds: 4,
   apiUrl: 'https://sistema.academiaoxigenio.com',
   username: '',
   password: '',
@@ -12,11 +12,11 @@ async function getConfig() {
   return { ...DEFAULT_CONFIG, ...saved };
 }
 
-async function postSync(baseUrl, items, cfg, allowRelogin = true, provider = 'wellhub') {
-  const cleanUrl = String(baseUrl || DEFAULT_CONFIG.apiUrl).replace(/\/+$/, '');
+async function postSyncToTarget(cleanUrl, items, cfg, allowRelogin = true, provider = 'wellhub', timeoutMs = 8000) {
   const resp = await fetch(`${cleanUrl}/api/partners/wellhub/extension-sync`, {
     method: 'POST',
     credentials: 'include',
+    signal: AbortSignal.timeout(timeoutMs),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ provider, items }),
   });
@@ -25,6 +25,7 @@ async function postSync(baseUrl, items, cfg, allowRelogin = true, provider = 'we
     const loginResp = await fetch(`${cleanUrl}/api/auth/login`, {
       method: 'POST',
       credentials: 'include',
+      signal: AbortSignal.timeout(timeoutMs),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         username: cfg.username,
@@ -35,15 +36,30 @@ async function postSync(baseUrl, items, cfg, allowRelogin = true, provider = 'we
     if (!loginResp.ok) {
       throw new Error('Falha ao autenticar no sistema Oxigênio (verifique usuário/senha).');
     }
-    return postSync(cleanUrl, items, cfg, false, provider);
+    return postSyncToTarget(cleanUrl, items, cfg, false, provider, timeoutMs);
   }
 
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
-    throw new Error(err.error || `Erro HTTP ${resp.status} ao sincronizar.`);
+    const e = new Error(err.error || `Erro HTTP ${resp.status} ao sincronizar.`);
+    e.status = resp.status;
+    throw e;
   }
 
   return resp.json();
+}
+
+async function postSync(baseUrl, items, cfg, allowRelogin = true, provider = 'wellhub') {
+  const cleanUrl = String(baseUrl || DEFAULT_CONFIG.apiUrl).replace(/\/+$/, '');
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanUrl);
+  if (!isLocal) {
+    try {
+      return await postSyncToTarget('http://localhost:3000', items, cfg, allowRelogin, provider, 1500);
+    } catch {
+      // Se o servidor não estiver local ou sem sessão local, segue para a URL configurada
+    }
+  }
+  return postSyncToTarget(cleanUrl, items, cfg, allowRelogin, provider, 8000);
 }
 
 const WELLHUB_URL = 'https://partners.gympass.com/validation/academia-oxigenio--3';
@@ -95,7 +111,7 @@ chrome.alarms?.onAlarm?.addListener((alarm) => {
 });
 setInterval(() => {
   tickPartnerTabs().catch(() => {});
-}, 6000);
+}, 2500);
 
 chrome.tabs?.onCreated?.addListener(() => checkRequiredTabs().catch(() => {}));
 chrome.tabs?.onRemoved?.addListener(() => checkRequiredTabs().catch(() => {}));

@@ -2,7 +2,7 @@
   const DEFAULTS = {
     enabled: true,
     autoConfirm: true,
-    refreshSeconds: 8,
+    refreshSeconds: 4,
   };
 
   const isTotalpass = location.hostname.includes('totalpass.com');
@@ -88,14 +88,14 @@
 
   function clickRefreshButtons() {
     const now = Date.now();
-    const intervalMs = Math.max(4, Number(cfg.refreshSeconds) || 8) * 1000;
+    const intervalMs = Math.max(3, Number(cfg.refreshSeconds) || 4) * 1000;
     if (now - lastRefreshAt < intervalMs) return;
     lastRefreshAt = now;
 
     if (isTotalpass) {
-      // O painel TotalPass nao possui botao manual de atualizar; recarrega suavemente no intervalo configurado (min 15s), mesmo em segundo plano
-      const tpIntervalMs = Math.max(15000, intervalMs);
-      if (performance.now() > tpIntervalMs) {
+      // O painel TotalPass nao possui botao manual de atualizar; recarrega a cada 6s (ou refreshSeconds), sem interromper clique recem-disparado
+      const tpIntervalMs = Math.max(6000, intervalMs);
+      if (performance.now() > tpIntervalMs && now - lastConfirmClickAt > 2000) {
         location.reload();
       }
       return;
@@ -125,7 +125,7 @@
   function tryAutoConfirmPending() {
     if (!cfg.autoConfirm) return false;
     const now = Date.now();
-    if (now - lastConfirmClickAt < 2500) return true;
+    if (now - lastConfirmClickAt < 1200) return true;
 
     const dialogBtns = [...document.querySelectorAll('[role="dialog"] button')].filter((btn) => {
       if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
@@ -177,6 +177,7 @@
           syncItemsToSystem([{ name, cpf, time_text: timeText }]);
         }
       }
+      scheduleScan(650);
       return true;
     }
     return false;
@@ -351,15 +352,15 @@
     if (document.body) {
       const observer = new MutationObserver((mutations) => {
         const onlyBadge = mutations.every((m) => m.target?.id === 'oxigenio-wellhub-badge' || m.target?.closest?.('#oxigenio-wellhub-badge'));
-        if (!onlyBadge) scheduleScan(900);
+        if (!onlyBadge) scheduleScan(350);
       });
       observer.observe(document.body, { childList: true, subtree: true });
     }
     chrome.runtime.onMessage.addListener((msg) => {
       if (msg?.type === 'OXIGENIO_TICK_SCAN') scanAndSync();
     });
-    setInterval(scanAndSync, 3000);
-    setTimeout(scanAndSync, 2000);
+    setInterval(scanAndSync, 2000);
+    setTimeout(scanAndSync, 450);
   }
 
   init();
