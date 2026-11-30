@@ -115,7 +115,6 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'turnstile_notices',
   'antipassback_minutes',
   'reserve_daily_enabled',
-  'reserve_daily_auto_pix',
   'reserve_daily_phone',
   'reserve_daily_pct',
   'reserve_daily_pix_key',
@@ -1669,7 +1668,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   }));
 
   router.post('/finance/reserve-reminder/test', requireAdmin, handle(async (_req, res) => {
-    res.json(await financeService.sendDailyReserveReminder(whatsappService, { force: true, gatewayService }));
+    res.json(await financeService.sendDailyReserveReminder(whatsappService, { force: true }));
   }));
 
   // Pagamentos

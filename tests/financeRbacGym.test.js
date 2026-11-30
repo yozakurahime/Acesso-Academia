@@ -386,30 +386,4 @@ test('FinanceService.sendDailyReserveReminder calcula 5% bruto (mensalidades + l
   assert.equal(dupRes.sent, false);
   assert.equal(dupRes.reason, 'already_sent');
   assert.equal(sentMessages.length, 1);
-
-  // Auto Pix via Mercado Pago Payouts: sucesso e fallback quando falha
-  store.updateSettings({ reserve_daily_auto_pix: '1' });
-  const payoutCalls = [];
-  const fakeGatewayOk = {
-    sendPixPayout: async (args) => {
-      payoutCalls.push(args);
-      return { ok: true, payoutId: 'PAYOUT_123' };
-    },
-  };
-  const autoOk = await finance.sendDailyReserveReminder(fakeWa, { force: true, gatewayService: fakeGatewayOk });
-  assert.equal(autoOk.sent, true);
-  assert.equal(autoOk.autoPix, true);
-  assert.equal(autoOk.payoutId, 'PAYOUT_123');
-  assert.equal(payoutCalls[0].amountCents, 700);
-  assert.match(autoOk.message, /Já transferi automaticamente via Pix/);
-
-  const fakeGatewayErr = {
-    sendPixPayout: async () => {
-      throw new Error('Saldo insuficiente na conta MP');
-    },
-  };
-  const autoFallback = await finance.sendDailyReserveReminder(fakeWa, { force: true, gatewayService: fakeGatewayErr });
-  assert.equal(autoFallback.sent, true);
-  assert.equal(autoFallback.autoPix, false);
-  assert.match(autoFallback.message, /Saldo insuficiente na conta MP/);
 });

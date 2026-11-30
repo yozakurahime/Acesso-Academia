@@ -5620,9 +5620,6 @@ async function loadSettings() {
   }
   if (document.getElementById('sReserveEnabled')) {
     document.getElementById('sReserveEnabled').checked = s.reserve_daily_enabled === '1';
-    if (document.getElementById('sReserveAutoPix')) {
-      document.getElementById('sReserveAutoPix').checked = s.reserve_daily_auto_pix === '1';
-    }
     document.getElementById('sReservePhone').value = formatPhoneMask(s.reserve_daily_phone || '');
     document.getElementById('sReservePct').value = s.reserve_daily_pct || '5';
     document.getElementById('sReservePixKey').value = s.reserve_daily_pix_key || '';
@@ -8408,7 +8405,6 @@ document.getElementById('reserveSettingsForm')?.addEventListener('submit', async
   await withLoading(e.currentTarget, async () => {
     try {
       const enabled = document.getElementById('sReserveEnabled')?.checked ? '1' : '0';
-      const autoPix = document.getElementById('sReserveAutoPix')?.checked ? '1' : '0';
       const phone = String(document.getElementById('sReservePhone')?.value || '').replace(/\D+/g, '');
       const pct = String(document.getElementById('sReservePct')?.value || '5').trim() || '5';
       const pixKey = String(document.getElementById('sReservePixKey')?.value || '').trim();
@@ -8416,7 +8412,6 @@ document.getElementById('reserveSettingsForm')?.addEventListener('submit', async
         method: 'PUT',
         body: JSON.stringify({
           reserve_daily_enabled: enabled,
-          reserve_daily_auto_pix: autoPix,
           reserve_daily_phone: phone,
           reserve_daily_pct: pct,
           reserve_daily_pix_key: pixKey,
@@ -8440,23 +8435,16 @@ document.getElementById('btnTestReserveReminder')?.addEventListener('click', asy
         showToast('Informe o WhatsApp de destino antes de enviar.', true);
         return;
       }
-      const autoPix = document.getElementById('sReserveAutoPix')?.checked ? '1' : '0';
       await api('/api/settings', {
         method: 'PUT',
         body: JSON.stringify({
-          reserve_daily_auto_pix: autoPix,
           reserve_daily_phone: phone,
           reserve_daily_pct: pct,
           reserve_daily_pix_key: pixKey,
         }),
       });
       const res = await api('/api/finance/reserve-reminder/test', { method: 'POST' });
-      const statusLabel = res.autoPix
-        ? 'Pix automático enviado!'
-        : res.autoPixError
-          ? `Pix automático falhou (${res.autoPixError}), aviso enviado!`
-          : 'Resumo enviado!';
-      showToast(`${statusLabel} Total hoje: ${fmtMoney(res.grossCents)} • Guardar (${res.percent}%): ${fmtMoney(res.reserveCents)}`);
+      showToast(`Resumo enviado! Total hoje: ${fmtMoney(res.grossCents)} • Guardar (${res.percent}%): ${fmtMoney(res.reserveCents)}`);
     } catch (err) {
       showToast(err.message, true);
     }

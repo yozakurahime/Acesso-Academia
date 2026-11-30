@@ -496,7 +496,7 @@ export class FinanceService {
     );
   }
 
-  async sendDailyReserveReminder(whatsappService, { force = false, now = new Date(), gatewayService = null } = {}) {
+  async sendDailyReserveReminder(whatsappService, { force = false, now = new Date() } = {}) {
     if (!whatsappService || typeof whatsappService.sendImmediate !== 'function') {
       throw httpError('Serviço de WhatsApp indisponível.', 503);
     }
@@ -515,54 +515,11 @@ export class FinanceService {
       return { sent: false, reason: 'no_revenue', ...summary };
     }
 
-    const pixKey = String(settings.reserve_daily_pix_key || '').trim();
-    const shouldAutoPix = settings.reserve_daily_auto_pix === '1' && summary.reserveCents > 0 && Boolean(pixKey) && typeof gatewayService?.sendPixPayout === 'function';
-    let autoPix = false;
-    let payoutId = null;
-    let autoPixError = null;
-
-    if (shouldAutoPix) {
-      try {
-        const gymName = settings.gym_name || 'Academia Oxigênio';
-        const ref = `reserve_${todayIso}_${force ? Date.now() : 'daily'}`;
-        const payout = await gatewayService.sendPixPayout({
-          amountCents: summary.reserveCents,
-          pixKey,
-          description: `Cofrinho ${summary.percent}% (${formatDateBr(todayIso)}) - ${gymName}`,
-          externalReference: ref,
-          settings,
-        });
-        autoPix = Boolean(payout?.ok);
-        payoutId = payout?.payoutId || null;
-      } catch (err) {
-        autoPixError = err?.message || 'Falha ao enviar Pix automático no Mercado Pago.';
-      }
-    }
-
-    let message = this.buildDailyReserveMessage(summary, settings);
-    if (autoPix) {
-      const dateBr = formatDateBr(summary.date);
-      const totalStr = formatMoneyBr(summary.grossCents);
-      const reserveStr = formatMoneyBr(summary.reserveCents);
-      const pctStr = String(summary.percent).replace('.', ',');
-      const parts = [];
-      if (summary.paymentsCents > 0) parts.push(`${formatMoneyBr(summary.paymentsCents)} de mensalidades`);
-      if (summary.salesCents > 0) parts.push(`${formatMoneyBr(summary.salesCents)} da lojinha`);
-      const breakdownText = parts.length > 1 ? ` (${parts.join(' + ')})` : parts.length === 1 ? ` (${parts[0]})` : '';
-      message =
-        `Oi! Fechamento de hoje (${dateBr}) resolvido ✅\n\n` +
-        `Hoje entrou *${totalStr}* no caixa${breakdownText}.\n\n` +
-        `Já transferi automaticamente via Pix *${reserveStr}* (${pctStr}%) para o cofrinho:\n${pixKey}` +
-        `${payoutId ? `\nComprovante MP: ${payoutId}` : ''}\n\n` +
-        `Tudo guardado certinho. Bom descanso!`;
-    } else if (autoPixError) {
-      message += `\n\n⚠️ Não consegui fazer o Pix automático pelo Mercado Pago (${autoPixError}). Se puder, transfere manualmente usando a chave acima!`;
-    }
-
+    const message = this.buildDailyReserveMessage(summary, settings);
     await whatsappService.sendImmediate(phone, message, { kind: 'reserve_daily', senderType: 'system' });
     if (!force) {
       this.store.updateSettings({ reserve_daily_last_sent_date: todayIso });
     }
-    return { sent: true, autoPix, payoutId, autoPixError, phone, message, ...summary };
+    return { sent: true, phone, message, ...summary };
   }
 }
