@@ -482,3 +482,53 @@ test('WhatsappService consolida lembretes de vencimento e atraso em 1 mensagem q
   assert.match(overdueRows[0].message, /Lorena/);
   assert.match(overdueRows[0].message, /Keylla/);
 });
+
+test('PushService salva subscription, remove 410 Gone e WhatsappService espelha avisos para Push do aluno', async () => {
+  const store = await DatabaseStore.create(null);
+  const { PushService } = await import('../src/services/pushService.js');
+  const delivered = [];
+  const pushService = new PushService(store, {
+    sendNotificationFn: async (sub, payload) => {
+      if (sub.endpoint.includes('expired')) {
+        const err = new Error('Gone');
+        err.statusCode = 410;
+        throw err;
+      }
+      delivered.push({ endpoint: sub.endpoint, payload: JSON.parse(payload) });
+    },
+  });
+
+  const pubKey = pushService.getPublicKey();
+  assert.ok(pubKey && pubKey.length > 20);
+
+  const mId = store.run("INSERT INTO members (name, phone, access_role, status) VALUES ('Aluno Push', '62999990001', 'student', 'active')").lastInsertRowid;
+  pushService.saveSubscription({
+    role: 'student',
+    subjectId: mId,
+    subscription: { endpoint: 'https://push.example/valid', keys: { p256dh: 'key1', auth: 'auth1' } },
+  });
+  pushService.saveSubscription({
+    role: 'student',
+    subjectId: mId,
+    subscription: { endpoint: 'https://push.example/expired', keys: { p256dh: 'key2', auth: 'auth2' } },
+  });
+
+  const wa = new WhatsappService(store, { pushService });
+  wa.enqueueMessage({
+    memberId: mId,
+    phone: '62999990001',
+    kind: 'payment',
+    refKey: 'pay:999',
+    message: 'Pagamento confirmado de R$ 120,00!',
+  });
+
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].endpoint, 'https://push.example/valid');
+  assert.match(delivered[0].payload.title, /Pagamento confirmado/);
+  assert.match(delivered[0].payload.body, /120,00/);
+
+  // Endpoint 410 Gone deve ser removido automaticamente
+  const remaining = store.all('SELECT endpoint FROM push_subscriptions WHERE subject_id = ?', [mId]);
+  assert.deepEqual(remaining.map((r) => r.endpoint), ['https://push.example/valid']);
+});

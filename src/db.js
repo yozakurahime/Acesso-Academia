@@ -945,6 +945,18 @@ export class DatabaseStore {
     });
     this.db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_access_logs_edge_event_id ON access_logs(edge_event_id)');
     this.db.run(`
+      CREATE TABLE IF NOT EXISTS push_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        role TEXT NOT NULL DEFAULT 'student',
+        subject_id INTEGER NOT NULL,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        user_agent TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_push_subs_subject ON push_subscriptions(role, subject_id);
       CREATE INDEX IF NOT EXISTS idx_access_logs_event_occurred ON access_logs(event_code, occurred_at);
       CREATE INDEX IF NOT EXISTS idx_members_phone ON members(phone);
       CREATE INDEX IF NOT EXISTS idx_payments_status_paid_at ON payments(status, paid_at);

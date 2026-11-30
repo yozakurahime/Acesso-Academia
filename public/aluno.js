@@ -1211,6 +1211,82 @@ async function clearStudentOfflineCache() {
   navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_STUDENT_CACHE' });
 }
 
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
+async function setupStudentPushButton() {
+  const btn = document.getElementById('btnEnablePush');
+  if (!btn) return;
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (!('serviceWorker' in navigator)) return;
+  if (!('PushManager' in window) || !('Notification' in window)) {
+    if (isIos && !isStandalone) {
+      btn.classList.remove('hidden');
+      btn.textContent = '🔔 Notificações';
+      btn.onclick = () => showToast('No iPhone, toque em Compartilhar → "Adicionar à Tela de Início" e abra pelo app para ativar notificações.');
+    }
+    return;
+  }
+  btn.classList.remove('hidden');
+  const syncLabel = async () => {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      btn.textContent = sub && Notification.permission === 'granted' ? '🔔 Notificações ativas' : '🔔 Ativar notificações';
+    } catch {
+      btn.textContent = '🔔 Ativar notificações';
+    }
+  };
+  await syncLabel();
+  btn.addEventListener('click', async () => {
+    await withBusyButton(btn, async () => {
+      try {
+        if (isIos && !isStandalone) {
+          showToast('No iPhone, toque em Compartilhar → "Adicionar à Tela de Início" e abra pelo ícone instalado.');
+          return;
+        }
+        const reg = await navigator.serviceWorker.ready;
+        const existing = await reg.pushManager.getSubscription();
+        if (existing && Notification.permission === 'granted') {
+          await api('/api/student/me/push-subscribe', {
+            method: 'POST',
+            body: JSON.stringify({ subscription: existing.toJSON() }),
+          });
+          showToast('Notificações já estão ativas neste aparelho!');
+          await syncLabel();
+          return;
+        }
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+          showToast('Permissão de notificações não concedida.', true);
+          return;
+        }
+        const { publicKey } = await api('/api/public/push-vapid-key');
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey),
+        });
+        await api('/api/student/me/push-subscribe', {
+          method: 'POST',
+          body: JSON.stringify({ subscription: sub.toJSON() }),
+        });
+        await syncLabel();
+        showToast('Notificações ativadas! Você receberá os avisos direto no celular.');
+      } catch (err) {
+        showToast(err.message || 'Não foi possível ativar notificações.', true);
+      }
+    });
+  });
+}
+setupStudentPushButton();
+
 document.getElementById('btnStudentLogout').addEventListener('click', async (e) => {
   await withBusyButton(e.currentTarget, async () => {
     try {

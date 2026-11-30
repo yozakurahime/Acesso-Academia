@@ -15,6 +15,7 @@ import { BackupService } from '../services/backupService.js';
 import { GoogleDriveBackupService } from '../services/googleDriveBackupService.js';
 import { AuditService } from '../services/auditService.js';
 import { EdgeCloudHub } from '../services/edgeSyncService.js';
+import { PushService } from '../services/pushService.js';
 
 const SECRET_SETTING_KEYS = [
   'controlid_password',
@@ -238,8 +239,9 @@ const handle = (fn) => (req, res, next) => {
   });
 };
 
-export function createApiRouter({ store, controlId, toletus, accessService, gymService, importService, whatsappService, whatsappBotService = null, receiptService, gatewayService, authService = null, studentPortalService = null, googleDriveBackupService = null, hotkeyToken, exerciseVideos, dataDir = null, edgeCloudHub = null, edgeSyncToken = process.env.EDGE_SYNC_TOKEN || '' }) {
+export function createApiRouter({ store, controlId, toletus, accessService, gymService, importService, whatsappService, whatsappBotService = null, receiptService, gatewayService, authService = null, studentPortalService = null, googleDriveBackupService = null, pushService = null, hotkeyToken, exerciseVideos, dataDir = null, edgeCloudHub = null, edgeSyncToken = process.env.EDGE_SYNC_TOKEN || '' }) {
   const router = Router();
+  const resolvedPushService = pushService || new PushService(store);
   const portalService = studentPortalService || new StudentPortalService(store, gymService);
   const partnerService = new PartnerService(store);
   const deviceService = new DeviceService(store, controlId, toletus);
@@ -3076,6 +3078,58 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     }
     res.json({ ok: true });
   });
+
+  router.get('/public/push-vapid-key', (_req, res) => {
+    res.json({ publicKey: resolvedPushService.getPublicKey() });
+  });
+
+  router.post(
+    '/student/me/push-subscribe',
+    requireStudentAuth,
+    handle(async (req, res) => {
+      res.json(resolvedPushService.saveSubscription({
+        role: 'student',
+        subjectId: req.studentMemberId,
+        subscription: req.body?.subscription,
+        userAgent: req.get('user-agent') || '',
+      }));
+    }),
+  );
+
+  router.post(
+    '/student/me/push-unsubscribe',
+    requireStudentAuth,
+    handle(async (req, res) => {
+      res.json(resolvedPushService.removeSubscription(req.body?.endpoint, {
+        role: 'student',
+        subjectId: req.studentMemberId,
+      }));
+    }),
+  );
+
+  router.post(
+    '/professor/push-subscribe',
+    requireProfessorAuth,
+    handle(async (req, res) => {
+      res.json(resolvedPushService.saveSubscription({
+        role: 'professor',
+        subjectId: req.professorMemberId,
+        subscription: req.body?.subscription,
+        userAgent: req.get('user-agent') || '',
+      }));
+    }),
+  );
+
+  router.post(
+    '/professor/push-unsubscribe',
+    requireProfessorAuth,
+    handle(async (req, res) => {
+      res.json(resolvedPushService.removeSubscription(req.body?.endpoint, {
+        role: 'professor',
+        subjectId: req.professorMemberId,
+      }));
+    }),
+  );
 
   router.put(
     '/professor/me/password',

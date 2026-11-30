@@ -28,6 +28,7 @@ import { FinanceService } from './services/financeService.js';
 import { BackupService } from './services/backupService.js';
 import { GoogleDriveBackupService } from './services/googleDriveBackupService.js';
 import { EdgeCloudHub, EdgeSyncClient } from './services/edgeSyncService.js';
+import { PushService } from './services/pushService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -49,11 +50,13 @@ async function start() {
   const authService = new AuthService(store);
   const studentPortalService = new StudentPortalService(store, gymService);
   const financeService = new FinanceService(store);
+  const pushService = new PushService(store);
   const backupService = new BackupService(store, path.join(dataDir, 'backups'));
   const googleDriveBackupService = new GoogleDriveBackupService(store);
   const edgeRole = String(process.env.EDGE_ROLE || 'standalone').trim().toLowerCase();
   const edgeCloudHub = new EdgeCloudHub(store);
   accessService.setEdgeCloudHub(edgeCloudHub);
+  whatsappService.setPushService(pushService);
   whatsappService.setReceiptHandler((payload) => receiptService.processReceipt(payload));
   whatsappBotService.setGatewayService(gatewayService);
   whatsappBotService.setAccessService(accessService);
@@ -201,7 +204,7 @@ async function start() {
     if (req.method === 'POST') req.url = `/api${req.path}`;
     next();
   });
-  app.use('/api', createApiRouter({ store, controlId, toletus, accessService, gymService, importService, whatsappService, whatsappBotService, receiptService, gatewayService, authService, studentPortalService, googleDriveBackupService, hotkeyToken, exerciseVideos, dataDir, edgeCloudHub }));
+  app.use('/api', createApiRouter({ store, controlId, toletus, accessService, gymService, importService, whatsappService, whatsappBotService, receiptService, gatewayService, authService, studentPortalService, googleDriveBackupService, pushService, hotkeyToken, exerciseVideos, dataDir, edgeCloudHub }));
   app.use(express.static(path.join(rootDir, 'public'), {
     setHeaders(res, filePath) {
       if (/\.(html|js|css)$/i.test(filePath)) {

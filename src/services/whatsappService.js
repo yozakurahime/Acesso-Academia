@@ -95,6 +95,8 @@ function formatDateBr(iso) {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
+import { titleForNotificationKind } from './pushService.js';
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -127,8 +129,9 @@ function localDateIso(offsetDays = 0, now = new Date()) {
 }
 
 export class WhatsappService {
-  constructor(store, { authDir, sleepFn = sleep, fetchFn = globalThis.fetch, onReceiptMedia = null, onBotMessage = null, botDebounceMs = 12000 } = {}) {
+  constructor(store, { authDir, sleepFn = sleep, fetchFn = globalThis.fetch, onReceiptMedia = null, onBotMessage = null, pushService = null, botDebounceMs = 12000 } = {}) {
     this.store = store;
+    this.pushService = pushService || null;
     this.botDebounceMs = Math.max(0, Number(botDebounceMs) || 0);
     this._botDebounceMap = new Map();
     this.authDir = authDir || null;
@@ -151,6 +154,10 @@ export class WhatsappService {
 
   setReceiptHandler(handler) {
     this.onReceiptMedia = handler;
+  }
+
+  setPushService(pushService) {
+    this.pushService = pushService || null;
   }
 
   setBotHandler(handler) {
@@ -916,7 +923,19 @@ export class WhatsappService {
        VALUES (?, ?, ?, ?, ?, ?, ?, 'queued')`,
       [memberId, normalizedPhone, kind, refKey, message.trim(), templateName || null, Array.isArray(templateParams) ? JSON.stringify(templateParams) : null],
     );
-    return this.store.get('SELECT * FROM whatsapp_logs WHERE id = ?', [res.lastInsertRowid]);
+    const row = this.store.get('SELECT * FROM whatsapp_logs WHERE id = ?', [res.lastInsertRowid]);
+    if (row && memberId && this.pushService && typeof this.pushService.sendToSubject === 'function') {
+      const gymName = this.store.getSettings()?.gym_name || 'Academia Oxigênio';
+      this.pushService.sendToSubject({
+        role: 'student',
+        subjectId: memberId,
+        title: titleForNotificationKind(kind, gymName),
+        body: message.trim(),
+        url: '/aluno',
+        tag: `oxigenio-${kind || 'notice'}`,
+      }).catch(() => {});
+    }
+    return row;
   }
 
   async enqueuePaymentReceipt({ member, payment, plan }) {
@@ -1684,7 +1703,19 @@ export class WhatsappService {
       [memberId, normalizedPhone, kind, cleanMessage],
     );
     this._recordOutboundChatMessage(normalizedPhone, cleanMessage, senderType);
-    return this.store.get('SELECT * FROM whatsapp_logs WHERE id = ?', [res.lastInsertRowid]);
+    const row = this.store.get('SELECT * FROM whatsapp_logs WHERE id = ?', [res.lastInsertRowid]);
+    if (row && memberId && this.pushService && typeof this.pushService.sendToSubject === 'function') {
+      const gymName = this.store.getSettings()?.gym_name || 'Academia Oxigênio';
+      this.pushService.sendToSubject({
+        role: 'student',
+        subjectId: memberId,
+        title: titleForNotificationKind(kind, gymName),
+        body: message.trim(),
+        url: '/aluno',
+        tag: `oxigenio-${kind || 'notice'}`,
+      }).catch(() => {});
+    }
+    return row;
   }
 
   async _enrichMessageWithPaymentLink(item, settings) {

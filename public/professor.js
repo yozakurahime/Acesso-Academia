@@ -767,8 +767,70 @@
   window.addEventListener('online', syncOfflineBanner);
   window.addEventListener('offline', syncOfflineBanner);
   syncOfflineBanner();
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i += 1) outputArray[i] = rawData.charCodeAt(i);
+    return outputArray;
+  }
+
+  async function setupProfPushButton() {
+    const btn = document.getElementById('btnProfEnablePush');
+    if (!btn || !('serviceWorker' in navigator)) return;
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+    const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!('PushManager' in window) || !('Notification' in window)) {
+      if (isIos && !isStandalone) {
+        btn.classList.remove('hidden');
+        btn.addEventListener('click', () => showToast('No iPhone, toque em Compartilhar → "Adicionar à Tela de Início" e abra pelo app para ativar notificações.'));
+      }
+      return;
+    }
+    btn.classList.remove('hidden');
+    const syncLabel = async () => {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        btn.textContent = sub && Notification.permission === 'granted' ? '🔔 Notificações ativas' : '🔔 Ativar notificações';
+      } catch {
+        btn.textContent = '🔔 Ativar notificações';
+      }
+    };
+    await syncLabel();
+    btn.addEventListener('click', async () => {
+      try {
+        if (isIos && !isStandalone) {
+          showToast('No iPhone, toque em Compartilhar → "Adicionar à Tela de Início" e abra pelo ícone instalado.');
+          return;
+        }
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+          showToast('Permissão de notificações não concedida.', true);
+          return;
+        }
+        const reg = await navigator.serviceWorker.ready;
+        const existing = await reg.pushManager.getSubscription();
+        const sub = existing || await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array((await api('/api/public/push-vapid-key')).publicKey),
+        });
+        await api('/api/professor/push-subscribe', {
+          method: 'POST',
+          body: JSON.stringify({ subscription: sub.toJSON() }),
+        });
+        await syncLabel();
+        showToast('Notificações ativadas!');
+      } catch (err) {
+        showToast(err.message || 'Erro ao ativar notificações.', true);
+      }
+    });
+  }
+
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
+    setupProfPushButton();
   }
 
   init();
