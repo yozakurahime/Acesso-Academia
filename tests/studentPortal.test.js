@@ -12,6 +12,7 @@ import { StudentPortalService } from '../src/services/studentPortalService.js';
 import { createApiRouter } from '../src/routes/api.js';
 import { fitnessToday, saveFitnessPreferences } from '../src/services/fitnessProgress.js';
 import { getExerciseGifFilename, serveExerciseGif } from '../src/services/exerciseGifs.js';
+import { importVitalPack, loadVitalAnimationsMap } from '../src/services/vitalImport.js';
 
 const TINY_JPEG_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
 
@@ -525,5 +526,40 @@ test('serveExerciseGif resolve exercicio mapeado, faz cache em disco e retorna 4
     assert.equal(fetchCalls, 1, 'segunda chamada deve usar o cache em disco');
   } finally {
     fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test('importVitalPack vincula videos MP4 do pacote Vital Animations ao catalogo sem sobrescrever existentes', async () => {
+  const vitalMap = loadVitalAnimationsMap();
+  assert.ok(Object.keys(vitalMap).length >= 220);
+  assert.equal(vitalMap.supino_reto?.vitalId, 'EX-041');
+
+  const store = await DatabaseStore.create(null);
+  const { seedExerciseCatalog } = await import('../src/services/exerciseCatalog.js');
+  seedExerciseCatalog(store);
+  store.run('UPDATE exercise_catalog SET video_file = ? WHERE key = ?', ['professor-custom.mp4', 'agachamento']);
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ox-vital-'));
+  const sourceDir = path.join(tmpRoot, 'pack');
+  const videoDir = path.join(tmpRoot, 'videos');
+  fs.mkdirSync(path.join(sourceDir, 'Chest'), { recursive: true });
+  fs.mkdirSync(path.join(sourceDir, 'Legs'), { recursive: true });
+  fs.writeFileSync(path.join(sourceDir, 'Chest', 'EX-041_Barbell_Bench_Press_Flat.mp4'), Buffer.from('mp4-supino'));
+  fs.writeFileSync(path.join(sourceDir, 'Legs', 'Barbell Back Squat.mp4'), Buffer.from('mp4-agachamento'));
+
+  try {
+    const res = importVitalPack(store, sourceDir, { videoDir });
+    assert.equal(res.scannedFiles, 2);
+    assert.equal(res.imported, 2);
+    assert.equal(res.skippedExisting, 1);
+
+    const supinoRow = store.get('SELECT video_file FROM exercise_catalog WHERE key = ?', ['supino_reto']);
+    assert.ok(supinoRow?.video_file && supinoRow.video_file.endsWith('.mp4'));
+    assert.ok(fs.existsSync(path.join(videoDir, supinoRow.video_file)));
+
+    const agachRow = store.get('SELECT video_file FROM exercise_catalog WHERE key = ?', ['agachamento']);
+    assert.equal(agachRow?.video_file, 'professor-custom.mp4');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
