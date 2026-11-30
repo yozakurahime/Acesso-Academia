@@ -409,4 +409,117 @@ export class FinanceService {
       date: todayIso,
     };
   }
+
+  getDailyReserveSummary({ dateIso = localDateIso(0), percent = null } = {}) {
+    const settings = this.store.getSettings();
+    const nextDateObj = new Date(`${dateIso}T12:00:00`);
+    nextDateObj.setDate(nextDateObj.getDate() + 1);
+    const nextIso = `${nextDateObj.getFullYear()}-${String(nextDateObj.getMonth() + 1).padStart(2, '0')}-${String(nextDateObj.getDate()).padStart(2, '0')}`;
+
+    const payRow = this.store.get(
+      `SELECT COALESCE(SUM(amount_cents), 0) AS total, COUNT(*) AS count
+       FROM payments
+       WHERE status = 'paid' AND COALESCE(method, '') <> 'debt'
+         AND paid_at >= ? AND paid_at < ?`,
+      [dateIso, nextIso],
+    );
+    const saleRow = this.store.get(
+      `SELECT COALESCE(SUM(total_cents), 0) AS total, COUNT(*) AS count
+       FROM sales
+       WHERE COALESCE(method, '') <> 'debt'
+         AND sold_at >= ? AND sold_at < ?`,
+      [dateIso, nextIso],
+    );
+
+    const paymentsCents = Number(payRow?.total || 0);
+    const salesCents = Number(saleRow?.total || 0);
+    const grossCents = paymentsCents + salesCents;
+    const rawPct = Number(percent ?? settings.reserve_daily_pct ?? 5);
+    const resolvedPct = Number.isFinite(rawPct) && rawPct > 0 ? Math.min(100, rawPct) : 5;
+    const reserveCents = Math.round(grossCents * (resolvedPct / 100));
+
+    return {
+      date: dateIso,
+      paymentsCents,
+      paymentsCount: Number(payRow?.count || 0),
+      salesCents,
+      salesCount: Number(saleRow?.count || 0),
+      grossCents,
+      percent: resolvedPct,
+      reserveCents,
+    };
+  }
+
+  buildDailyReserveMessage(summary, settings = this.store.getSettings()) {
+    const gymName = settings.gym_name || 'Academia Oxigênio';
+    const dateBr = formatDateBr(summary.date);
+    const totalStr = formatMoneyBr(summary.grossCents);
+    const reserveStr = formatMoneyBr(summary.reserveCents);
+    const pctStr = String(summary.percent).replace('.', ',');
+    const pixKey = String(settings.reserve_daily_pix_key || '').trim();
+
+    if (summary.grossCents <= 0) {
+      return (
+        `Oi! Passei no fechamento de hoje (${dateBr}) na ${gymName} só pra avisar que ainda não entrou nenhum recebimento no sistema hoje.\n\n` +
+        `Quando tiver entrada no caixa, te mando o valor certinho dos ${pctStr}% pro cofrinho! 😊`
+      );
+    }
+
+    const parts = [];
+    if (summary.paymentsCents > 0) parts.push(`${formatMoneyBr(summary.paymentsCents)} de mensalidades`);
+    if (summary.salesCents > 0) parts.push(`${formatMoneyBr(summary.salesCents)} da lojinha`);
+    const breakdownText = parts.length > 1 ? ` (${parts.join(' + ')})` : parts.length === 1 ? ` (${parts[0]})` : '';
+    const pixBlock = pixKey ? `\n\n🔑 Chave Pix para transferir:\n${pixKey}` : '';
+
+    const dayIndex = Number(String(summary.date).slice(-2) || 0) % 3;
+    if (dayIndex === 0) {
+      return (
+        `Oi! Passando aqui no fechamento de hoje (${dateBr}) 💛\n\n` +
+        `Hoje entrou *${totalStr}* no caixa${breakdownText}.\n\n` +
+        `Pra manter aquele combinado do cofrinho em dia, vale separar *${reserveStr}* (${pctStr}% de hoje).${pixBlock}\n\n` +
+        `Devagar e sempre, essa reserva faz uma baita diferença lá na frente. Bom descanso!`
+      );
+    }
+    if (dayIndex === 1) {
+      return (
+        `Boa noite! Fechei a conta do dia (${dateBr}) aqui na ${gymName} ✨\n\n` +
+        `O movimento de hoje somou *${totalStr}*${breakdownText}.\n\n` +
+        `Os *${pctStr}%* pro nosso cofrinho ficam em *${reserveStr}* para guardar hoje.${pixBlock}\n\n` +
+        `Mais um dia vencido e mais um tijolinho na reserva! Até amanhã!`
+      );
+    }
+    return (
+      `E aí, tudo certo por aí? Resuminho rápido de hoje (${dateBr}) 📊\n\n` +
+      `Recebemos *${totalStr}* ao todo${breakdownText}.\n\n` +
+      `Separando os *${pctStr}%* do cofrinho, dá *${reserveStr}* pra transferir hoje.${pixBlock}\n\n` +
+      `Consistência é tudo — mais um dia garantindo o futuro da academia. Bom descanso!`
+    );
+  }
+
+  async sendDailyReserveReminder(whatsappService, { force = false, now = new Date() } = {}) {
+    if (!whatsappService || typeof whatsappService.sendImmediate !== 'function') {
+      throw httpError('Serviço de WhatsApp indisponível.', 503);
+    }
+    const settings = this.store.getSettings();
+    const phone = String(settings.reserve_daily_phone || '').trim();
+    if (!phone) {
+      throw httpError('Informe o número de WhatsApp de destino nas configurações do Cofrinho.', 400);
+    }
+    const todayIso = localDateIso(0, now);
+    if (!force && settings.reserve_daily_last_sent_date === todayIso) {
+      return { sent: false, reason: 'already_sent', date: todayIso };
+    }
+
+    const summary = this.getDailyReserveSummary({ dateIso: todayIso });
+    if (!force && summary.grossCents <= 0) {
+      return { sent: false, reason: 'no_revenue', ...summary };
+    }
+
+    const message = this.buildDailyReserveMessage(summary, settings);
+    await whatsappService.sendImmediate(phone, message, { kind: 'reserve_daily', senderType: 'system' });
+    if (!force) {
+      this.store.updateSettings({ reserve_daily_last_sent_date: todayIso });
+    }
+    return { sent: true, phone, message, ...summary };
+  }
 }

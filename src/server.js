@@ -266,6 +266,14 @@ async function start() {
     }
   });
 
+  cron.schedule('30 21 * * *', () => {
+    if (store.getSettings().reserve_daily_enabled === '1') {
+      financeService.sendDailyReserveReminder(whatsappService).catch((err) => {
+        console.error('[DAILY RESERVE CRON]', err.message);
+      });
+    }
+  });
+
   const runScheduledBackup = async () => {
     try {
       const backup = backupService.createBackup();
