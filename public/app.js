@@ -1272,7 +1272,6 @@ async function renderBalcaoQuickResults(rawQuery = '') {
         </div>`;
     })
     .join('');
-  tray.innerHTML = `${photoCards}${requestCards}`;
 }
 
 document.getElementById('balcaoQuickResults')?.addEventListener('click', async (event) => {
@@ -2251,7 +2250,6 @@ function renderBillingPlanPicker() {
         </div>`;
     })
     .join('');
-  tray.innerHTML = `${photoCards}${requestCards}`;
 }
 
 document.getElementById('billingModalityPills')?.addEventListener('click', (e) => {
@@ -7201,7 +7199,6 @@ async function loadReceipts() {
         </div>`;
     })
     .join('');
-  tray.innerHTML = `${photoCards}${requestCards}`;
 }
 
 document.getElementById('btnRefreshReceipts')?.addEventListener('click', () => loadReceipts().catch((e) => showToast(e.message, true)));
