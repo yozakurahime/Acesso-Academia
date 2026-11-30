@@ -419,6 +419,7 @@ export class AccessService {
 
     const matched = [];
     const unmatched = [];
+    const createdMembers = [];
     const seenMemberIds = new Set();
 
     for (const rawItem of list) {
@@ -458,6 +459,51 @@ export class AccessService {
               const allMatches = candidates.filter((c) => matchesTokensInOrder(c.name));
               if (allMatches.length === 1) member = allMatches[0];
             }
+          }
+        }
+      }
+
+      let createdNow = false;
+      if (!member) {
+        const cleanTokens = normalizeName(name).split(' ').filter((t) => t.length >= 2);
+        const canAutoCreate = Boolean(name && (cleanTokens.length >= 2 || (targetProvider === 'totalpass' && cpfRaw.length === 11)));
+        if (canAutoCreate) {
+          try {
+            const providerLabel = targetProvider === 'wellhub' ? 'Wellhub' : 'TotalPass';
+            const created = await this.createMember({
+              name,
+              document: cpfRaw.length === 11 ? cpfRaw : null,
+              partner_provider: targetProvider,
+              wellhub_id: targetProvider === 'wellhub' ? wellhubId : null,
+              access_role: 'student',
+              notes: `Cadastro automático via check-in ${providerLabel} (solicitar foto facial).`,
+            });
+            member = created;
+            candidates.push({
+              id: created.id,
+              name: created.name,
+              document: created.document,
+              partner_provider: created.partner_provider,
+              wellhub_id: created.wellhub_id,
+              status: created.status,
+              access_role: created.access_role,
+            });
+            createdNow = true;
+            createdMembers.push({
+              member_id: created.id,
+              name: created.name,
+              document: created.document || null,
+              provider: targetProvider,
+            });
+            this._emitPartnerRequest('partner_new_member_photo', {
+              member_id: created.id,
+              member_name: created.name,
+              document: created.document || null,
+              provider: targetProvider,
+              created_at: new Date().toISOString(),
+            });
+          } catch {
+            // Se falhar (ex. documento inválido/colisão), cai em unmatched normalmente
           }
         }
       }
@@ -511,6 +557,7 @@ export class AccessService {
         name: member.name,
         already_checked: alreadyChecked,
         approved_request: Boolean(pendingReq),
+        created_member: createdNow,
         checkin_id: checkin?.id || null,
       });
     }
@@ -518,6 +565,8 @@ export class AccessService {
     return {
       ok: true,
       syncedCount: matched.filter((m) => !m.already_checked || m.approved_request).length,
+      createdCount: createdMembers.length,
+      createdMembers,
       matched,
       unmatched,
     };

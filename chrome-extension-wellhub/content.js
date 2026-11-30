@@ -313,7 +313,9 @@
         const k = (item.cpf || item.name || '').toLowerCase();
         if (k) sentNamesToday.add(k);
       });
-      updateBadge(`Oxigênio Bot (${providerLabel}): ${res.matched?.length || 0} liberado(s) · ${res.unmatched?.length || 0} não encontrado(s)`);
+      const createdCount = Number(res.createdCount || 0);
+      const createdSuffix = createdCount > 0 ? ` · 📸 ${createdCount} novo(s) — pedir foto!` : '';
+      updateBadge(`Oxigênio Bot (${providerLabel}): ${res.matched?.length || 0} liberado(s)${createdSuffix} · ${res.unmatched?.length || 0} não encontrado(s)`);
     });
     return true;
   }

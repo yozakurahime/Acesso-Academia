@@ -145,15 +145,37 @@ function showToast(msg, isError = false) {
 
 let turnstileEventSource = null;
 let pendingPartnerRequests = [];
+let pendingPartnerPhotoAlerts = [];
 
 function renderPartnerRequestNotifications() {
   const tray = document.getElementById('partnerRequestNotifications');
   if (!tray) return;
-  if (!pendingPartnerRequests.length) {
+  if (!pendingPartnerRequests.length && !pendingPartnerPhotoAlerts.length) {
     tray.innerHTML = '';
     return;
   }
-  tray.innerHTML = pendingPartnerRequests
+  const photoCards = pendingPartnerPhotoAlerts
+    .map((alert) => {
+      const providerLabel = alert.provider === 'wellhub' ? 'Wellhub (Gympass)' : 'TotalPass';
+      const docPart = alert.document ? `CPF ${escapeHtml(alert.document)} · ` : '';
+      return `
+        <div class="partner-request-card" data-partner-photo-member="${alert.member_id}">
+          <div class="partner-request-head">
+            <span class="badge badge-active">Novo · ${escapeHtml(providerLabel)}</span>
+            <span class="muted" style="font-size:12px;">Pedir foto facial</span>
+          </div>
+          <div class="partner-request-body">
+            <strong>📸 ${escapeHtml(alert.member_name || 'Novo aluno')} (#${alert.member_id})</strong>
+            <span class="muted" style="font-size:12px;">${docPart}Cadastrado automaticamente no check-in. Cadastre a foto para liberar a catraca.</span>
+          </div>
+          <div class="partner-request-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-open-partner-member="${alert.member_id}" data-dismiss-photo-alert="${alert.member_id}">Cadastrar Foto</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-dismiss-photo-alert="${alert.member_id}">Dispensar</button>
+          </div>
+        </div>`;
+    })
+    .join('');
+  const requestCards = pendingPartnerRequests
     .map((req) => {
       const providerLabel = req.provider === 'wellhub' ? 'Wellhub (Gympass)' : 'TotalPass';
       const docPart = req.provider === 'wellhub'
@@ -177,6 +199,7 @@ function renderPartnerRequestNotifications() {
         </div>`;
     })
     .join('');
+  tray.innerHTML = `${photoCards}${requestCards}`;
 }
 
 async function loadPendingPartnerRequests() {
@@ -191,6 +214,13 @@ async function loadPendingPartnerRequests() {
 }
 
 document.getElementById('partnerRequestNotifications')?.addEventListener('click', async (event) => {
+  const dismissPhotoBtn = event.target.closest('[data-dismiss-photo-alert]');
+  if (dismissPhotoBtn) {
+    const mid = Number(dismissPhotoBtn.dataset.dismissPhotoAlert);
+    pendingPartnerPhotoAlerts = pendingPartnerPhotoAlerts.filter((a) => Number(a.member_id) !== mid);
+    renderPartnerRequestNotifications();
+  }
+
   const openBtn = event.target.closest('button[data-open-partner-member]');
   if (openBtn) {
     const memberId = Number(openBtn.dataset.openPartnerMember);
@@ -300,6 +330,20 @@ function startTurnstileEventsStream() {
       if (!ev?.id) return;
       pendingPartnerRequests = pendingPartnerRequests.filter((r) => Number(r.id) !== Number(ev.id));
       renderPartnerRequestNotifications();
+    } catch {
+      // Ignora payload malformado.
+    }
+  });
+  es.addEventListener('partner_new_member_photo', (msg) => {
+    try {
+      const ev = JSON.parse(msg.data);
+      if (!ev?.member_id) return;
+      if (!pendingPartnerPhotoAlerts.some((a) => Number(a.member_id) === Number(ev.member_id))) {
+        pendingPartnerPhotoAlerts.unshift(ev);
+      }
+      renderPartnerRequestNotifications();
+      const label = ev.provider === 'wellhub' ? 'Wellhub' : 'TotalPass';
+      showToast(`📸 Novo aluno ${label}: ${ev.member_name} — cadastre a foto facial!`);
     } catch {
       // Ignora payload malformado.
     }
@@ -1228,6 +1272,7 @@ async function renderBalcaoQuickResults(rawQuery = '') {
         </div>`;
     })
     .join('');
+  tray.innerHTML = `${photoCards}${requestCards}`;
 }
 
 document.getElementById('balcaoQuickResults')?.addEventListener('click', async (event) => {
@@ -2206,6 +2251,7 @@ function renderBillingPlanPicker() {
         </div>`;
     })
     .join('');
+  tray.innerHTML = `${photoCards}${requestCards}`;
 }
 
 document.getElementById('billingModalityPills')?.addEventListener('click', (e) => {
@@ -7155,6 +7201,7 @@ async function loadReceipts() {
         </div>`;
     })
     .join('');
+  tray.innerHTML = `${photoCards}${requestCards}`;
 }
 
 document.getElementById('btnRefreshReceipts')?.addEventListener('click', () => loadReceipts().catch((e) => showToast(e.message, true)));

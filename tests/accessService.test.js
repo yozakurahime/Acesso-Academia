@@ -1043,17 +1043,28 @@ test('syncWellhubExtensionCheckins registra check-in por nome e aprova solicitac
     [partnerMember.id],
   );
 
+  const photoAlerts = [];
+  service.onPartnerRequest((type, payload) => {
+    if (type === 'partner_new_member_photo') photoAlerts.push(payload);
+  });
+
   const res = await service.syncWellhubExtensionCheckins([
     { name: 'ordely rodrigues de sousa', modality: 'Musculação', time_text: '26 de nov., 18:10' },
     { name: 'Thais Vitoria', modality: 'Musculação', time_text: '26 de nov., 20:04' },
     { name: 'Pessoa Nao Cadastrada', modality: 'Musculação' },
+    { name: 'Visitante', modality: 'Musculação' },
   ]);
 
-  assert.equal(res.syncedCount, 2);
-  assert.equal(res.matched.length, 2);
+  assert.equal(res.syncedCount, 3);
+  assert.equal(res.createdCount, 1);
+  assert.equal(res.matched.length, 3);
   assert.equal(res.matched[0].member_id, partnerMember.id);
   assert.equal(res.matched[0].approved_request, true);
   assert.equal(res.matched[1].member_id, partialMember.id);
+  assert.equal(res.matched[2].name, 'Pessoa Nao Cadastrada');
+  assert.equal(res.matched[2].created_member, true);
+  assert.equal(photoAlerts.length, 1);
+  assert.equal(photoAlerts[0].member_name, 'Pessoa Nao Cadastrada');
   assert.equal(res.unmatched.length, 1);
 
   const tpCpf = nextCpf();
