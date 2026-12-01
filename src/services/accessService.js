@@ -1396,7 +1396,7 @@ export class AccessService {
   }
 
   _saveProfilePhotoIfMissing(memberId, buffer) {
-    if (!buffer || buffer.length === 0 || buffer.length > 512 * 1024) return false;
+    if (!buffer || buffer.length === 0 || buffer.length > 1024 * 1024) return false;
     const row = this.store.get('SELECT profile_photo FROM members WHERE id = ?', [memberId]);
     if (!row || row.profile_photo) return false;
     const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`;
@@ -1410,6 +1410,14 @@ export class AccessService {
   async getMemberPhoto(memberId) {
     const member = this.getMember(memberId);
     if (!member) return null;
+
+    if (typeof member.profile_photo === 'string' && member.profile_photo.startsWith('data:image/')) {
+      const idx = member.profile_photo.indexOf(';base64,');
+      if (idx > 0) {
+        const buf = Buffer.from(member.profile_photo.slice(idx + 8), 'base64');
+        if (buf.length > 0) return buf;
+      }
+    }
 
     const filePath = this.getPhotoPath(member.id, member);
     if (filePath && fs.existsSync(filePath)) {
