@@ -495,25 +495,42 @@ export class ToletusClient {
   }
 
   /** Libera entrada, saida ou ambos os lados. */
-  async releaseDirection(direction = 'entry', message = 'LIBERADO', override = null) {
+  async releaseDirection(direction = 'entry', message = 'BEM VINDO(A)', override = null) {
+    const effectiveMsg = !message || message === 'LIBERADO' || message === 'BEM VINDO' ? 'BEM VINDO(A)' : message;
     const releaseType = direction === 'exit' ? 'Out' : direction === 'both' ? 'Both' : 'In';
     return this._withLiteNet3Fallback(
       override,
       async () => {
-        if (direction === 'exit') return this.releaseExit(message, override);
+        if (direction === 'exit') return this.releaseExit(effectiveMsg, override);
         if (direction === 'both') {
-          const entry = await this.releaseEntry(message, override);
-          const exit = await this.releaseExit(message, override);
+          const entry = await this.releaseEntry(effectiveMsg, override);
+          const exit = await this.releaseExit(effectiveMsg, override);
           return { ok: true, direction: 'both', entry, exit };
         }
-        return this.releaseEntry(message, override);
+        return this.releaseEntry(effectiveMsg, override);
       },
       (cfg) => this._sendLiteNet3Json(cfg.ip, cfg.port, {
         action: 'litenet3',
         data: {
           release: releaseType,
-          topRow: 'OXIGENIO',
-          bottomRow: String(message || 'BEM VINDO!').slice(0, 16),
+          topRow: '    OXIGENIO    ',
+          bottomRow: effectiveMsg === 'BEM VINDO(A)' ? '  BEM VINDO(A)  ' : String(effectiveMsg).slice(0, 16),
+        },
+      }),
+    );
+  }
+
+  /** Configura a mensagem padrao do visor em espera (LiteNet3). */
+  async setDisplayMessage(topRow = '    OXIGENIO    ', bottomRow = '  BEM VINDO(A)  ', override = null) {
+    return this._withLiteNet3Fallback(
+      override,
+      async () => ({ ok: true, skipped: true }),
+      (cfg) => this._sendLiteNet3Json(cfg.ip, cfg.port, {
+        update: 'display',
+        data: {
+          topRow: String(topRow || '    OXIGENIO    ').slice(0, 16),
+          bottomRow: String(bottomRow || '  BEM VINDO(A)  ').slice(0, 16),
+          mode: 'message',
         },
       }),
     );

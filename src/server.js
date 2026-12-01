@@ -474,9 +474,10 @@ async function start() {
       for (const t of deviceService.listTurnstiles()) {
         if (t.active && t.driver === 'toletus') {
           toletus.testConnection({ ip: t.ip, port: t.port, enabled: true })
-            .then((res) => {
+            .then(async (res) => {
               if (res?.protocol === 'litenet3-ws') {
-                return deviceService.applyTurnstileConfig(t.id).catch(() => {});
+                await deviceService.applyTurnstileConfig(t.id).catch(() => {});
+                await toletus.setDisplayMessage('    OXIGENIO    ', '  BEM VINDO(A)  ', { ip: t.ip, port: t.port, enabled: true }).catch(() => {});
               }
             })
             .catch(() => {});
