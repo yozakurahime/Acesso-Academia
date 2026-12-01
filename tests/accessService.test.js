@@ -671,7 +671,7 @@ test('deleteMember remove aluno com partner_access_requests e gateway_charges vi
   const { store, service } = await createTestEnv();
   const plan = service.listPlans()[0];
   const member = await service.createMember({ name: 'Aluno Excluir FK', document: nextCpf(), plan_id: plan.id });
-  const charge = service.createMembershipCharge(member.id, { due: '2026-12-01', amount: plan.price_cents });
+  const charge = service.createMembershipCharge(member.id, { due: '2099-01-15', amount: plan.price_cents });
 
   store.run(
     "INSERT INTO partner_access_requests (member_id, provider, status) VALUES (?, 'wellhub', 'pending')",
