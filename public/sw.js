@@ -1,6 +1,7 @@
-const CACHE_VERSION = 'v37';
+const CACHE_VERSION = 'v38';
 const SHELL_CACHE = `oxigenio-aluno-shell-${CACHE_VERSION}`;
 const API_CACHE = `oxigenio-aluno-api-${CACHE_VERSION}`;
+const MEDIA_CACHE = 'oxigenio-media-v1';
 
 const SHELL_ASSETS = [
   '/',
@@ -103,6 +104,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (
+    /^\/api\/student\/me\/exercises\/\d+\/video$/.test(url.pathname) ||
+    /^\/api\/exercise-catalog\/[^/]+\/(video|gif)$/.test(url.pathname)
+  ) {
+    event.respondWith(cacheFirstExerciseMedia(request, url));
+    return;
+  }
+
   if (url.pathname.startsWith('/api/')) return;
 
   const isStudentNavigate =
@@ -132,6 +141,49 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(staleWhileRevalidateShell(event, request, url));
   }
 });
+
+async function buildMediaResponse(fullResponse, rangeHeader) {
+  if (!rangeHeader) return fullResponse;
+  const buf = await fullResponse.arrayBuffer();
+  const total = buf.byteLength;
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!match) {
+    return new Response(buf, { status: 200, headers: fullResponse.headers });
+  }
+  const start = match[1] ? Number(match[1]) : 0;
+  const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+  if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': `bytes */${total}` },
+    });
+  }
+  const slice = buf.slice(start, end + 1);
+  const headers = new Headers(fullResponse.headers);
+  headers.set('Content-Range', `bytes ${start}-${end}/${total}`);
+  headers.set('Content-Length', String(slice.byteLength));
+  headers.set('Accept-Ranges', 'bytes');
+  return new Response(slice, { status: 206, statusText: 'Partial Content', headers });
+}
+
+async function cacheFirstExerciseMedia(request, url) {
+  const cache = await caches.open(MEDIA_CACHE);
+  const rangeHeader = request.headers.get('range');
+  const cached = await cache.match(url.pathname);
+  if (cached) {
+    return buildMediaResponse(cached, rangeHeader);
+  }
+  try {
+    const fullRes = await fetch(url.pathname, { credentials: 'same-origin' });
+    if (fullRes && fullRes.status === 200) {
+      await cache.put(url.pathname, fullRes.clone());
+      return buildMediaResponse(fullRes, rangeHeader);
+    }
+    return fullRes;
+  } catch {
+    return new Response('', { status: 503 });
+  }
+}
 
 async function networkFirstWorkouts(request) {
   const cache = await caches.open(API_CACHE);
