@@ -476,77 +476,107 @@ export class ToletusClient {
     return this.sendPacket(packet, override);
   }
 
-  /** Libera entrada, saida ou ambos os lados. */
-  async releaseDirection(direction = 'entry', message = 'LIBERADO', override = null) {
+  async _withLiteNet3Fallback(override, tcpFn, liteNet3Fn) {
     const cfg = this.getConfig(override);
     if (cfg.mockMode || cfg.enabled === false) {
-      if (direction === 'exit') return this.releaseExit(message, override);
-      if (direction === 'both') {
-        const entry = await this.releaseEntry(message, override);
-        const exit = await this.releaseExit(message, override);
-        return { ok: true, direction: 'both', entry, exit };
-      }
-      return this.releaseEntry(message, override);
+      return tcpFn();
     }
-    const releaseType = direction === 'exit' ? 'Out' : direction === 'both' ? 'Both' : 'In';
-    const sendLiteNet3 = () => this._sendLiteNet3Json(cfg.ip, cfg.port, {
-      action: 'litenet3',
-      data: {
-        release: releaseType,
-        topRow: 'OXIGENIO',
-        bottomRow: String(message || 'BEM VINDO!').slice(0, 16),
-      },
-    });
-
     if (this._ipToSerial.has(cfg.ip)) {
-      return sendLiteNet3();
+      return liteNet3Fn(cfg);
     }
-
     try {
-      if (direction === 'exit') return await this.releaseExit(message, override);
-      if (direction === 'both') {
-        const entry = await this.releaseEntry(message, override);
-        const exit = await this.releaseExit(message, override);
-        return { ok: true, direction: 'both', entry, exit };
-      }
-      return await this.releaseEntry(message, override);
+      return await tcpFn();
     } catch (err) {
       if (err?.code === 'ECONNREFUSED' || err?.code === 'ETIMEDOUT' || /ECONNREFUSED|ETIMEDOUT|Timeout/i.test(err?.message || '')) {
-        return sendLiteNet3();
+        return liteNet3Fn(cfg);
       }
       throw err;
     }
   }
 
-  /** Configura o tempo de liberacao (0x020A) em milissegundos na placa LiteNet2. */
-  async setReleaseDuration(seconds = 5, override = null) {
-    const ms = Math.max(1000, Math.min(60000, Math.round(Number(seconds || 5) * 1000)));
-    const payload = Buffer.alloc(16, 0x00);
-    payload.writeUInt32LE(ms, 0);
-    return this.sendPacket(this.buildBinaryPacket(0x020a, payload), override);
+  /** Libera entrada, saida ou ambos os lados. */
+  async releaseDirection(direction = 'entry', message = 'LIBERADO', override = null) {
+    const releaseType = direction === 'exit' ? 'Out' : direction === 'both' ? 'Both' : 'In';
+    return this._withLiteNet3Fallback(
+      override,
+      async () => {
+        if (direction === 'exit') return this.releaseExit(message, override);
+        if (direction === 'both') {
+          const entry = await this.releaseEntry(message, override);
+          const exit = await this.releaseExit(message, override);
+          return { ok: true, direction: 'both', entry, exit };
+        }
+        return this.releaseEntry(message, override);
+      },
+      (cfg) => this._sendLiteNet3Json(cfg.ip, cfg.port, {
+        action: 'litenet3',
+        data: {
+          release: releaseType,
+          topRow: 'OXIGENIO',
+          bottomRow: String(message || 'BEM VINDO!').slice(0, 16),
+        },
+      }),
+    );
   }
 
-  /** Configura o controle de fluxo / lado liberado (0x0202 legado + 0x020F estendido com pictogramas ligados). */
+  /** Configura o tempo de liberacao (0x020A) em milissegundos na placa LiteNet2 ou segundos na LiteNet3. */
+  async setReleaseDuration(seconds = 5, override = null) {
+    const ms = Math.max(1000, Math.min(60000, Math.round(Number(seconds || 5) * 1000)));
+    return this._withLiteNet3Fallback(
+      override,
+      () => {
+        const payload = Buffer.alloc(16, 0x00);
+        payload.writeUInt32LE(ms, 0);
+        return this.sendPacket(this.buildBinaryPacket(0x020a, payload), override);
+      },
+      (cfg) => this._sendLiteNet3Json(cfg.ip, cfg.port, {
+        update: 'litenet3',
+        data: { releaseTime: Math.round(ms / 1000) },
+      }),
+    );
+  }
+
+  /** Configura o controle de fluxo / lado liberado e pictogramas laterais (X e seta). */
   async setFlowControl(freeSide = 'none', override = null) {
-    const legacyModes = { both: 0, exit: 1, entry: 2, none: 3 };
-    const defaultDir = String(override?.defaultDirection || '').trim().toLowerCase();
-    const noneExtCode = defaultDir === 'entry' ? 1 : defaultDir === 'exit' ? 4 : 2;
-    const extendedModes = { exit: 0, none: noneExtCode, entry: 3, both: 5 };
-    const legacyCode = Object.hasOwn(legacyModes, freeSide) ? legacyModes[freeSide] : 3;
-    const extCode = Object.hasOwn(extendedModes, freeSide) ? extendedModes[freeSide] : noneExtCode;
+    return this._withLiteNet3Fallback(
+      override,
+      async () => {
+        const legacyModes = { both: 0, exit: 1, entry: 2, none: 3 };
+        const defaultDir = String(override?.defaultDirection || '').trim().toLowerCase();
+        const noneExtCode = defaultDir === 'entry' ? 1 : defaultDir === 'exit' ? 4 : 2;
+        const extendedModes = { exit: 0, none: noneExtCode, entry: 3, both: 5 };
+        const legacyCode = Object.hasOwn(legacyModes, freeSide) ? legacyModes[freeSide] : 3;
+        const extCode = Object.hasOwn(extendedModes, freeSide) ? extendedModes[freeSide] : noneExtCode;
 
-    const legacyPayload = Buffer.alloc(16, 0x00);
-    legacyPayload[0] = legacyCode;
-    const legacyRes = await this.sendPacket(this.buildBinaryPacket(0x0202, legacyPayload), override);
+        const legacyPayload = Buffer.alloc(16, 0x00);
+        legacyPayload[0] = legacyCode;
+        const legacyRes = await this.sendPacket(this.buildBinaryPacket(0x0202, legacyPayload), override);
 
-    const extPayload = Buffer.alloc(16, 0x00);
-    extPayload[0] = extCode;
-    extPayload[1] = 0; // 0 = Pictogramas (seta verde / X vermelho) ligados na entrada e na saída
-    try {
-      await this.sendPacket(this.buildBinaryPacket(0x020f, extPayload), override);
-    } catch {
-      // Placas com firmware anterior à V2.1.0 podem ignorar 0x020F; mantém resposta do 0x0202.
-    }
-    return legacyRes;
+        const extPayload = Buffer.alloc(16, 0x00);
+        extPayload[0] = extCode;
+        extPayload[1] = 0; // 0 = Pictogramas (seta verde / X vermelho) ligados na entrada e na saída
+        try {
+          await this.sendPacket(this.buildBinaryPacket(0x020f, extPayload), override);
+        } catch {
+          // Placas com firmware anterior à V2.1.0 podem ignorar 0x020F; mantém resposta do 0x0202.
+        }
+        return legacyRes;
+      },
+      (cfg) => {
+        const inMode = freeSide === 'both' || freeSide === 'entry' ? 'Free' : 'Controlled';
+        const outMode = freeSide === 'both' || freeSide === 'exit' ? 'Free' : 'Controlled';
+        return this._sendLiteNet3Json(cfg.ip, cfg.port, {
+          update: 'flow',
+          data: {
+            inverted: false,
+            In: inMode,
+            Out: outMode,
+            frontWait: 'On',
+            pictoWaitIn: 1,
+            pictoWaitOut: 1,
+          },
+        });
+      },
+    );
   }
 }

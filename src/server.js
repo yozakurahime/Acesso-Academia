@@ -473,7 +473,13 @@ async function start() {
     const warmupTimer = setTimeout(() => {
       for (const t of deviceService.listTurnstiles()) {
         if (t.active && t.driver === 'toletus') {
-          toletus.testConnection({ ip: t.ip, port: t.port, enabled: true }).catch(() => {});
+          toletus.testConnection({ ip: t.ip, port: t.port, enabled: true })
+            .then((res) => {
+              if (res?.protocol === 'litenet3-ws') {
+                return deviceService.applyTurnstileConfig(t.id).catch(() => {});
+              }
+            })
+            .catch(() => {});
         }
       }
     }, 1500);
