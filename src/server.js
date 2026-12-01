@@ -469,7 +469,19 @@ async function start() {
     });
   }
 
+  if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() !== 'cloud' && process.env.NODE_ENV !== 'test') {
+    const warmupTimer = setTimeout(() => {
+      for (const t of deviceService.listTurnstiles()) {
+        if (t.active && t.driver === 'toletus') {
+          toletus.testConnection({ ip: t.ip, port: t.port, enabled: true }).catch(() => {});
+        }
+      }
+    }, 1500);
+    warmupTimer.unref?.();
+  }
+
   const shutdown = () => {
+    try { toletus._wsServer?.close?.(); } catch {}
     try { edgeSyncClient?.stop(); } catch {}
     try { unsubscribeDesktopNotifier(); } catch {}
     try { unsubscribeDesktopDenied(); } catch {}
