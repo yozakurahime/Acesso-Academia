@@ -288,6 +288,128 @@ export const DEFAULT_WORKOUT_TEMPLATES = [
     ],
   },
 
+  // --- INTERMEDIÁRIO (ABCD - 4x/SEMANA) ---
+  {
+    title: 'Intermediário - A: Peito e Tríceps',
+    goal: 'Hipertrofia e força de peitoral e tríceps (Intermediário)',
+    notes: 'Controle a descida em 2 segundos e mantenha escápulas estabilizadas.',
+    exercises: [
+      { key: 'supino_reto', sets: 4, reps: '8 a 12', rest_seconds: 90 },
+      { key: 'lib_supino_inclinado_com_barra', sets: 3, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'lib_crucifixo_no_peck_deck', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'triceps_pulley', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'triceps_testa', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'lib_triceps_frances_com_halter', sets: 3, reps: '12', rest_seconds: 60 },
+    ],
+  },
+  {
+    title: 'Intermediário - B: Costas e Bíceps',
+    goal: 'Hipertrofia de dorsais e bíceps (Intermediário)',
+    notes: 'Puxe com os cotovelos sem balançar o tronco.',
+    exercises: [
+      { key: 'puxada_frente', sets: 4, reps: '8 a 12', rest_seconds: 75 },
+      { key: 'remada_baixa', sets: 4, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'lib_remada_unilateral_com_halter', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'lib_face_pull', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'rosca_direta', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'rosca_martelo', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+    ],
+  },
+  {
+    title: 'Intermediário - C: Pernas Completo',
+    goal: 'Força e hipertrofia de membros inferiores (Intermediário)',
+    notes: 'Mantenha joelhos alinhados aos pés e coluna neutra.',
+    exercises: [
+      { key: 'agachamento', sets: 4, reps: '8 a 12', rest_seconds: 90 },
+      { key: 'leg_press', sets: 4, reps: '10 a 12', rest_seconds: 90 },
+      { key: 'cadeira_extensora', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_cadeira_flexora', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'levantamento_romeno', sets: 3, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'panturrilha', sets: 4, reps: '15 a 20', rest_seconds: 45 },
+    ],
+  },
+  {
+    title: 'Intermediário - D: Ombros e Abdômen',
+    goal: 'Desenvolvimento de deltoides e core (Intermediário)',
+    notes: 'Evite elevar os trapézios nas elevações laterais.',
+    exercises: [
+      { key: 'desenvolvimento', sets: 4, reps: '8 a 12', rest_seconds: 75 },
+      { key: 'elevacao_lateral', sets: 4, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_elevacao_frontal_com_halteres', sets: 3, reps: '12', rest_seconds: 60 },
+      { key: 'lib_crucifixo_inverso_com_halteres', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'abdominal_supra', sets: 3, reps: '15 a 20', rest_seconds: 45 },
+      { key: 'prancha', sets: 3, reps: '40 s', rest_seconds: 45 },
+    ],
+  },
+
+  // --- AVANÇADO (5x/SEMANA) ---
+  {
+    title: 'Avançado - A: Peito e Abdômen',
+    goal: 'Hipertrofia máxima de peitoral e core (Avançado)',
+    notes: 'Alta intensidade com progressão de carga semanal.',
+    exercises: [
+      { key: 'supino_reto', sets: 4, reps: '6 a 10', rest_seconds: 90 },
+      { key: 'lib_supino_inclinado_com_barra', sets: 4, reps: '8 a 12', rest_seconds: 90 },
+      { key: 'lib_supino_reto_com_halteres', sets: 3, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'lib_crucifixo_na_polia_alta', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_abdominal_ajoelhado_na_polia', sets: 4, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_abdominal_reverso', sets: 3, reps: '15', rest_seconds: 45 },
+    ],
+  },
+  {
+    title: 'Avançado - B: Costas e Trapézio',
+    goal: 'Largura, densidade dorsal e trapézio (Avançado)',
+    notes: 'Controle o retorno do peso sem soltar os ombros.',
+    exercises: [
+      { key: 'barra_fixa', sets: 4, reps: '6 a 10', rest_seconds: 90 },
+      { key: 'lib_remada_curvada_com_barra', sets: 4, reps: '8 a 10', rest_seconds: 90 },
+      { key: 'puxada_frente', sets: 4, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'lib_remada_unilateral_com_halter', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'lib_remada_cavalinho', sets: 3, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'lib_encolhimento_com_halteres', sets: 4, reps: '12 a 15', rest_seconds: 60 },
+    ],
+  },
+  {
+    title: 'Avançado - C: Pernas Intenso',
+    goal: 'Hipertrofia intensa de quadríceps, posteriores e panturrilha (Avançado)',
+    notes: 'Amplitude máxima preservando a lombar.',
+    exercises: [
+      { key: 'agachamento', sets: 4, reps: '6 a 10', rest_seconds: 120 },
+      { key: 'lib_agachamento_hack', sets: 4, reps: '8 a 12', rest_seconds: 90 },
+      { key: 'leg_press', sets: 4, reps: '10 a 12', rest_seconds: 90 },
+      { key: 'cadeira_extensora', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'levantamento_romeno', sets: 4, reps: '8 a 12', rest_seconds: 90 },
+      { key: 'lib_cadeira_flexora', sets: 4, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_panturrilha_em_pe_com_halteres', sets: 4, reps: '15 a 20', rest_seconds: 45 },
+    ],
+  },
+  {
+    title: 'Avançado - D: Ombros Completo',
+    goal: 'Desenvolvimento completo de deltoides anterior, lateral e posterior (Avançado)',
+    notes: 'Evite elevar os ombros em direção às orelhas nas elevações.',
+    exercises: [
+      { key: 'lib_desenvolvimento_militar_com_barra', sets: 4, reps: '8 a 10', rest_seconds: 90 },
+      { key: 'lib_desenvolvimento_arnold', sets: 3, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'elevacao_lateral', sets: 4, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_elevacao_lateral_na_polia', sets: 3, reps: '12 a 15', rest_seconds: 45 },
+      { key: 'lib_elevacao_frontal_com_halteres', sets: 3, reps: '12', rest_seconds: 60 },
+      { key: 'lib_crucifixo_inverso_com_halteres', sets: 4, reps: '12 a 15', rest_seconds: 60 },
+    ],
+  },
+  {
+    title: 'Avançado - E: Braços (Bíceps e Tríceps)',
+    goal: 'Volume e definição de bíceps e tríceps (Avançado)',
+    notes: 'Mantenha os cotovelos fixos ao lado do corpo.',
+    exercises: [
+      { key: 'rosca_direta', sets: 4, reps: '8 a 12', rest_seconds: 60 },
+      { key: 'lib_rosca_no_banco_inclinado', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'rosca_martelo', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'triceps_testa', sets: 4, reps: '8 a 12', rest_seconds: 60 },
+      { key: 'lib_triceps_frances_com_halter', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'triceps_pulley', sets: 3, reps: '12 a 15', rest_seconds: 45 },
+    ],
+  },
+
   // --- EMAGRECIMENTO & GLÚTEOS ---
   {
     title: 'Emagrecimento - Circuito Metabólico (Aparelhos + Cardio)',

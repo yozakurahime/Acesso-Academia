@@ -369,6 +369,23 @@ async function applyWorkoutPackageToSelectedMember(pkg) {
 document.getElementById('btnApplyAbcPkg')?.addEventListener('click', () => applyWorkoutPackageToSelectedMember('ABC'));
 document.getElementById('btnApplyAbcdePkg')?.addEventListener('click', () => applyWorkoutPackageToSelectedMember('ABCDE'));
 
+document.getElementById('btnEditQuickTemplate')?.addEventListener('click', async () => {
+  const templateKey = document.getElementById('profQuickTemplateSelect')?.value || '';
+  document.querySelector('dialog[open]')?.close?.();
+  if (typeof switchTab === 'function') switchTab('workouts');
+  if (typeof loadTab === 'function') await loadTab('workouts');
+  if (templateKey && !templateKey.startsWith('package:') && typeof getWorkoutTemplate === 'function' && typeof editWorkoutTemplate === 'function') {
+    const tpl = getWorkoutTemplate(templateKey);
+    if (tpl) {
+      editWorkoutTemplate(tpl);
+      document.getElementById('workoutTemplateForm')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+  }
+  document.getElementById('workoutTemplatesList')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  showToast('Escolha o modelo abaixo e clique em Editar para trocar aparelhos ou exercícios.');
+});
+
 document.getElementById('btnQuickAddTemplate')?.addEventListener('click', async () => {
   const templateKey = document.getElementById('profQuickTemplateSelect')?.value;
   if (!templateKey) return showToast('Escolha um modelo predefinido na lista.', true);
