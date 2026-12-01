@@ -568,11 +568,11 @@ test('seedDefaultWorkoutTemplates cria modelos com e sem aparelhos sem duplicar'
   const store = await DatabaseStore.create(null);
   const { seedDefaultWorkoutTemplates } = await import('../src/services/exerciseCatalog.js');
   const first = seedDefaultWorkoutTemplates(store);
-  assert.equal(first, 6);
+  assert.equal(first, 13);
   const second = seedDefaultWorkoutTemplates(store);
   assert.equal(second, 0);
   const rows = store.all('SELECT title, exercises FROM workout_templates');
-  assert.equal(rows.length, 6);
+  assert.equal(rows.length, 13);
   for (const row of rows) {
     const parsed = JSON.parse(row.exercises);
     assert.ok(parsed.length >= 6, `${row.title} deve ter pelo menos 6 exercicios`);
@@ -607,4 +607,8 @@ test('applyAbcPackage aplica os 3 treinos A, B e C de uma vez sem duplicar exist
   const second = gymService.applyAbcPackage(memberId);
   assert.equal(second.createdCount, 0);
   assert.equal(second.workouts.length, 3);
+
+  const abcde = gymService.applyAbcPackage(memberId, null, { prefix: 'ABCDE' });
+  assert.equal(abcde.createdCount, 5);
+  assert.equal(abcde.workouts.length, 8);
 });

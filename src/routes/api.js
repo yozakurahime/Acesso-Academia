@@ -2660,7 +2660,9 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     '/members/:id/workouts/apply-abc',
     requireInstructor,
     handle(async (req, res) => {
-      res.status(201).json(gymService.applyAbcPackage(req.params.id, req.body?.instructor_id || null));
+      res.status(201).json(gymService.applyAbcPackage(req.params.id, req.body?.instructor_id || null, {
+        prefix: req.body?.package || 'ABC',
+      }));
     }),
   );
 
@@ -3235,7 +3237,9 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     '/professor/members/:id/workouts/apply-abc',
     requireProfessorAuth,
     handle(async (req, res) => {
-      res.status(201).json(gymService.applyAbcPackage(req.params.id, req.professorMemberId));
+      res.status(201).json(gymService.applyAbcPackage(req.params.id, req.professorMemberId, {
+        prefix: req.body?.package || 'ABC',
+      }));
     }),
   );
   router.post('/professor/workout-templates', requireProfessorAuth, handle(async (req, res) => res.status(201).json(gymService.saveWorkoutTemplate(req.body))));

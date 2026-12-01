@@ -433,17 +433,22 @@
   });
 
   document.getElementById('btnProfNewWorkout')?.addEventListener('click', () => openWorkoutForm(null));
-  document.getElementById('btnProfApplyAbc')?.addEventListener('click', async () => {
+  const applyPackage = async (pkg) => {
     const student = state.selectedStudent;
     if (!student) return;
     try {
-      const res = await api(`/api/professor/members/${student.id}/workouts/apply-abc`, { method: 'POST', body: '{}' });
+      const res = await api(`/api/professor/members/${student.id}/workouts/apply-abc`, {
+        method: 'POST',
+        body: JSON.stringify({ package: pkg }),
+      });
       await loadMemberWorkouts(student.id);
-      showToast(res.createdCount ? `Pacote ABC aplicado (${res.createdCount} treino(s) adicionados)!` : 'Este aluno já possui todos os treinos ABC.');
+      showToast(res.createdCount ? `Pacote ${pkg} aplicado (${res.createdCount} treino(s) adicionados)!` : `Este aluno já possui todos os treinos ${pkg}.`);
     } catch (err) {
       showToast(err.message, true);
     }
-  });
+  };
+  document.getElementById('btnProfApplyAbc')?.addEventListener('click', () => applyPackage('ABC'));
+  document.getElementById('btnProfApplyAbcde')?.addEventListener('click', () => applyPackage('ABCDE'));
   document.getElementById('btnProfCancelWorkout')?.addEventListener('click', () => document.getElementById('profWorkoutForm').classList.add('hidden'));
   document.getElementById('btnProfAddExRow')?.addEventListener('click', () => {
     document.getElementById('pwExercisesList').insertAdjacentHTML('beforeend', buildExerciseRowHtml({}));

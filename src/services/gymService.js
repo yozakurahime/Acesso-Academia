@@ -1034,19 +1034,21 @@ export class GymService {
     return this.getWorkoutById(workoutId);
   }
 
-  applyAbcPackage(memberId, instructorId = null) {
+  applyAbcPackage(memberId, instructorId = null, { prefix = 'ABC' } = {}) {
     const id = Number(memberId);
     const member = this.store.get('SELECT id FROM members WHERE id = ?', [id]);
     if (!member) throw new Error('Aluno não encontrado.');
 
+    const cleanPrefix = String(prefix || 'ABC').toUpperCase() === 'ABCDE' ? 'ABCDE' : 'ABC';
+    const matcher = new RegExp(`^${cleanPrefix}\\s*[-–]`, 'i');
     const savedTemplates = this.listWorkoutTemplates();
-    const abcTemplates = savedTemplates.filter((t) => /^ABC\s*[-–]/i.test(String(t.title || '')));
+    const pkgTemplates = savedTemplates.filter((t) => matcher.test(String(t.title || '')));
     const catalogByKey = new Map(
       this.store.all('SELECT key, name, muscle_group FROM exercise_catalog').map((r) => [r.key, r]),
     );
-    const sourceList = abcTemplates.length >= 3
-      ? abcTemplates
-      : DEFAULT_WORKOUT_TEMPLATES.filter((t) => /^ABC\s*[-–]/i.test(t.title)).map((t) => ({
+    const sourceList = pkgTemplates.length
+      ? pkgTemplates
+      : DEFAULT_WORKOUT_TEMPLATES.filter((t) => matcher.test(t.title)).map((t) => ({
           ...t,
           exercises: t.exercises
             .map((item) => {
