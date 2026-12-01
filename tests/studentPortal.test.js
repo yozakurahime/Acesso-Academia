@@ -590,3 +590,21 @@ test('findStudentByIdentifier aceita identificador textual como TesteAdmin no do
   const auth = portal.authenticateStudent('TesteAdmin', 'TesteSenha');
   assert.equal(auth.id, memberId);
 });
+
+test('applyAbcPackage aplica os 3 treinos A, B e C de uma vez sem duplicar existentes', async () => {
+  const store = await DatabaseStore.create(null);
+  const { seedDefaultWorkoutTemplates } = await import('../src/services/exerciseCatalog.js');
+  seedDefaultWorkoutTemplates(store);
+  const gymService = new GymService(store);
+  const memberId = store.run(
+    "INSERT INTO members (name, document, access_role, status) VALUES ('Aluno ABC', '11122233344', 'student', 'active')",
+  ).lastInsertRowid;
+
+  const first = gymService.applyAbcPackage(memberId);
+  assert.equal(first.createdCount, 3);
+  assert.equal(first.workouts.length, 3);
+
+  const second = gymService.applyAbcPackage(memberId);
+  assert.equal(second.createdCount, 0);
+  assert.equal(second.workouts.length, 3);
+});

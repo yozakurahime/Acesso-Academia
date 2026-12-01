@@ -586,6 +586,21 @@ function renderPortal() {
   renderFitness();
 }
 
+function pickSuggestedWorkout(workouts, fitness) {
+  if (!workouts.length) return null;
+  const completedIds = new Set((fitness?.completedToday || []).map((id) => Number(id)));
+  const lastId = Number(fitness?.lastCompletedWorkoutId || 0);
+  if (lastId) {
+    const lastIdx = workouts.findIndex((w) => Number(w.id) === lastId);
+    if (lastIdx >= 0) {
+      // If the last completed workout was done today, keep it visible until tomorrow; otherwise rotate to the next (A -> B -> C)
+      if (completedIds.has(lastId)) return workouts[lastIdx];
+      return workouts[(lastIdx + 1) % workouts.length];
+    }
+  }
+  return workouts.find((w) => !completedIds.has(Number(w.id))) || workouts[0];
+}
+
 function renderHome(d) {
   const greetingEl = document.getElementById('stHomeGreeting');
   const cardEl = document.getElementById('stHomeTodayCard');
@@ -610,7 +625,7 @@ function renderHome(d) {
   }
 
   const completedIds = new Set((d?.fitness?.completedToday || []).map((id) => Number(id)));
-  const todayWorkout = workouts.find((w) => !completedIds.has(Number(w.id))) || workouts[0];
+  const todayWorkout = pickSuggestedWorkout(workouts, d?.fitness) || workouts[0];
   const doneToday = completedIds.has(Number(todayWorkout.id));
   const exs = todayWorkout.exercises || [];
   const doneMap = getTodayDoneMap();
@@ -837,7 +852,7 @@ function renderWorkouts() {
   const completedTodayIds = new Set((fitness?.completedToday || []).map((id) => Number(id)));
 
   if (!workouts.some((w) => Number(w.id) === Number(studentState.selectedWorkoutId))) {
-    const nextSuggested = workouts.find((w) => !completedTodayIds.has(Number(w.id))) || workouts[0];
+    const nextSuggested = pickSuggestedWorkout(workouts, fitness) || workouts[0];
     studentState.selectedWorkoutId = nextSuggested.id;
   }
 

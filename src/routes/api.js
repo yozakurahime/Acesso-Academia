@@ -2656,6 +2656,14 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     }),
   );
 
+  router.post(
+    '/members/:id/workouts/apply-abc',
+    requireInstructor,
+    handle(async (req, res) => {
+      res.status(201).json(gymService.applyAbcPackage(req.params.id, req.body?.instructor_id || null));
+    }),
+  );
+
   router.put(
     '/workouts/:workoutId',
     requireInstructor,
@@ -3223,6 +3231,13 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   );
 
   router.get('/professor/workout-templates', requireProfessorAuth, handle(async (_req, res) => res.json(gymService.listWorkoutTemplates())));
+  router.post(
+    '/professor/members/:id/workouts/apply-abc',
+    requireProfessorAuth,
+    handle(async (req, res) => {
+      res.status(201).json(gymService.applyAbcPackage(req.params.id, req.professorMemberId));
+    }),
+  );
   router.post('/professor/workout-templates', requireProfessorAuth, handle(async (req, res) => res.status(201).json(gymService.saveWorkoutTemplate(req.body))));
   router.put('/professor/workout-templates/:id', requireProfessorAuth, handle(async (req, res) => res.json(gymService.saveWorkoutTemplate(req.body, req.params.id))));
   router.delete('/professor/workout-templates/:id', requireProfessorAuth, handle(async (req, res) => res.json(gymService.deleteWorkoutTemplate(req.params.id))));

@@ -173,6 +173,10 @@ export function studentFitnessProgress(store, memberId, date = fitnessToday()) {
   const completed = store.all('SELECT workout_id, completed_on FROM student_workout_completions WHERE member_id = ? AND completed_on BETWEEN ? AND ?',
     [memberId, start, date]);
   const firstWorkout = store.get('SELECT 1 FROM student_workout_completions WHERE member_id = ? LIMIT 1', [memberId]);
+  const lastCompleted = store.get(
+    'SELECT workout_id FROM student_workout_completions WHERE member_id = ? ORDER BY completed_on DESC, rowid DESC LIMIT 1',
+    [memberId],
+  );
   return {
     date, start, end: addDays(start, 6), goal, visits,
     monthVisits,
@@ -181,6 +185,7 @@ export function studentFitnessProgress(store, memberId, date = fitnessToday()) {
     alias: store.get('SELECT ranking_alias FROM student_fitness_preferences WHERE member_id = ?', [memberId])?.ranking_alias ?? '',
     workoutsThisWeek: completed.length,
     completedToday: completed.filter((row) => row.completed_on === date).map((row) => row.workout_id),
+    lastCompletedWorkoutId: lastCompleted?.workout_id ?? null,
     achievements: [
       { name: 'Primeiro treino', description: 'Conclua um treino no portal.', earned: Boolean(firstWorkout) },
       { name: 'Meta da semana', description: 'Alcance sua meta de visitas nesta semana.', earned: visits.length >= goal },

@@ -2,6 +2,7 @@ import { formatCpf, isValidCpf, normalizeCpf } from '../utils/cpf.js';
 import { normalizePartnerInput } from './partnerService.js';
 import { calculatePaymentFee } from './feeUtils.js';
 import { hasVitalVideo } from './vitalImport.js';
+import { DEFAULT_WORKOUT_TEMPLATES } from './exerciseCatalog.js';
 
 function normalizeMemberName(name) {
   return String(name || '').normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -1031,6 +1032,55 @@ export class GymService {
     });
 
     return this.getWorkoutById(workoutId);
+  }
+
+  applyAbcPackage(memberId, instructorId = null) {
+    const id = Number(memberId);
+    const member = this.store.get('SELECT id FROM members WHERE id = ?', [id]);
+    if (!member) throw new Error('Aluno não encontrado.');
+
+    const savedTemplates = this.listWorkoutTemplates();
+    const abcTemplates = savedTemplates.filter((t) => /^ABC\s*[-–]/i.test(String(t.title || '')));
+    const catalogByKey = new Map(
+      this.store.all('SELECT key, name, muscle_group FROM exercise_catalog').map((r) => [r.key, r]),
+    );
+    const sourceList = abcTemplates.length >= 3
+      ? abcTemplates
+      : DEFAULT_WORKOUT_TEMPLATES.filter((t) => /^ABC\s*[-–]/i.test(t.title)).map((t) => ({
+          ...t,
+          exercises: t.exercises
+            .map((item) => {
+              const meta = catalogByKey.get(item.key);
+              if (!meta) return null;
+              return {
+                exercise_key: meta.key,
+                exercise_name: meta.name,
+                muscle_group: meta.muscle_group,
+                sets: item.sets,
+                reps: item.reps,
+                rest_seconds: item.rest_seconds,
+              };
+            })
+            .filter(Boolean),
+        }));
+
+    const existingTitles = new Set(
+      this.store.all('SELECT title FROM workouts WHERE member_id = ? AND active = 1', [id])
+        .map((w) => String(w.title || '').trim().toLowerCase()),
+    );
+    const created = [];
+    for (const tpl of sourceList) {
+      if (existingTitles.has(String(tpl.title || '').trim().toLowerCase())) continue;
+      created.push(this.createWorkout({
+        member_id: id,
+        title: tpl.title,
+        goal: tpl.goal,
+        instructor_id: instructorId,
+        notes: tpl.notes,
+        exercises: tpl.exercises,
+      }));
+    }
+    return { createdCount: created.length, workouts: this.listWorkoutsByMember(id) };
   }
 
   updateWorkout(workoutId, { title, goal, instructor_id, notes, active, exercises }) {

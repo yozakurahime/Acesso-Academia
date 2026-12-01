@@ -433,6 +433,17 @@
   });
 
   document.getElementById('btnProfNewWorkout')?.addEventListener('click', () => openWorkoutForm(null));
+  document.getElementById('btnProfApplyAbc')?.addEventListener('click', async () => {
+    const student = state.selectedStudent;
+    if (!student) return;
+    try {
+      const res = await api(`/api/professor/members/${student.id}/workouts/apply-abc`, { method: 'POST', body: '{}' });
+      await loadMemberWorkouts(student.id);
+      showToast(res.createdCount ? `Pacote ABC aplicado (${res.createdCount} treino(s) adicionados)!` : 'Este aluno já possui todos os treinos ABC.');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
   document.getElementById('btnProfCancelWorkout')?.addEventListener('click', () => document.getElementById('profWorkoutForm').classList.add('hidden'));
   document.getElementById('btnProfAddExRow')?.addEventListener('click', () => {
     document.getElementById('pwExercisesList').insertAdjacentHTML('beforeend', buildExerciseRowHtml({}));
