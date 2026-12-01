@@ -97,6 +97,8 @@ function switchProgressSubtab(subtab) {
 function switchStudentTab(tab) {
   const scrollToProgress = tab === 'progress';
   const targetTab = scrollToProgress ? 'profile' : tab;
+  const portalView = document.getElementById('studentPortalView');
+  if (portalView) portalView.dataset.activeTab = targetTab;
   document.querySelectorAll('.student-tab-btn').forEach((b) => {
     const active = b.dataset.stTab === targetTab;
     b.classList.toggle('active', active);
