@@ -441,6 +441,11 @@ html, body { overscroll-behavior-y: contain; }
   grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
   gap: 8px;
 }
+.profile-progress-section {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
 .student-checklist { margin: 0; font-weight: 650; color: var(--accent-text); }
 .workout-progress-wrap { margin-bottom: 15px; padding: 12px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-alt); }
 .workout-progress-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 9px; margin-bottom: 9px; }

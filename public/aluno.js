@@ -95,17 +95,21 @@ function switchProgressSubtab(subtab) {
 }
 
 function switchStudentTab(tab) {
+  const scrollToProgress = tab === 'progress';
+  const targetTab = scrollToProgress ? 'profile' : tab;
   document.querySelectorAll('.student-tab-btn').forEach((b) => {
-    const active = b.dataset.stTab === tab;
+    const active = b.dataset.stTab === targetTab;
     b.classList.toggle('active', active);
     b.setAttribute('aria-selected', String(active));
     b.tabIndex = active ? 0 : -1;
   });
-  document.getElementById('stTabHome')?.classList.toggle('hidden', tab !== 'home');
-  document.getElementById('stTabWorkouts').classList.toggle('hidden', tab !== 'workouts');
-  document.getElementById('stTabProgress').classList.toggle('hidden', tab !== 'progress');
-  document.getElementById('stTabPayments').classList.toggle('hidden', tab !== 'payments');
-  document.getElementById('stTabProfile').classList.toggle('hidden', tab !== 'profile');
+  document.getElementById('stTabHome')?.classList.toggle('hidden', targetTab !== 'home');
+  document.getElementById('stTabWorkouts').classList.toggle('hidden', targetTab !== 'workouts');
+  document.getElementById('stTabPayments').classList.toggle('hidden', targetTab !== 'payments');
+  document.getElementById('stTabProfile').classList.toggle('hidden', targetTab !== 'profile');
+  if (scrollToProgress) {
+    document.getElementById('stTabProgress')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function resetStudentUi() {
