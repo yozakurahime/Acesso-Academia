@@ -6,10 +6,16 @@ import { hasVitalVideo } from './vitalImport.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let extraVitalExercises = [];
+let movekitMapKeys = null;
 try {
   extraVitalExercises = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'config', 'vitalExtraCatalog.json'), 'utf8'));
 } catch {
   extraVitalExercises = [];
+}
+try {
+  movekitMapKeys = new Set(Object.keys(JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'config', 'movekitMap.json'), 'utf8'))));
+} catch {
+  movekitMapKeys = null;
 }
 
 const baseExercises = globalThis.EXERCISE_LIBRARY.EXERCISE_CATALOG.filter(({ key }) => key !== 'custom');
@@ -74,15 +80,22 @@ const seed = [
   ...variants.flatMap(([equipment, muscle_group, names]) =>
     names.split('|').map((name) => ({ key: 'lib_' + slug(name), name, muscle_group, equipment }))),
   ...extraVitalExercises,
-];
+].filter(({ key }) => !movekitMapKeys || movekitMapKeys.has(key));
 
 export function seedExerciseCatalog(store) {
-  if (seed.every(({ key }) => store.get('SELECT 1 FROM exercise_catalog WHERE key = ?', [key]))) return;
   store.transaction(() => {
     for (const { key, name, muscle_group, equipment, tips } of seed) {
       store.run(`INSERT OR IGNORE INTO exercise_catalog (key, name, muscle_group, equipment, tips, uses_equipment)
         VALUES (?, ?, ?, ?, ?, ?)`,
       [key, name, muscle_group, equipment, tips || '', Number(!['Peso corporal', 'Colchonete'].includes(equipment))]);
+    }
+    if (movekitMapKeys) {
+      const rows = store.all("SELECT key FROM exercise_catalog WHERE video_file IS NULL AND key NOT LIKE 'ox_%'");
+      for (const row of rows) {
+        if (!movekitMapKeys.has(row.key) && !store.get('SELECT 1 FROM workout_exercises WHERE exercise_key = ? LIMIT 1', [row.key])) {
+          store.run('DELETE FROM exercise_catalog WHERE key = ?', [row.key]);
+        }
+      }
     }
   });
 }
