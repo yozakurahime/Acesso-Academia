@@ -894,5 +894,1441 @@
   "lib_triceps_unilateral_na_polia": {
     "vitalId": "EX-023",
     "vitalName": "Single Arm Pull Rope"
+  },
+  "vital_ab_roll_workout": {
+    "vitalId": "0001",
+    "vitalName": "ab roll workout"
+  },
+  "vital_captain_s_chair_leg_raises": {
+    "vitalId": "0003",
+    "vitalName": "captain's chair leg raises"
+  },
+  "vital_hanging_leg_raise": {
+    "vitalId": "0004",
+    "vitalName": "hanging leg raise"
+  },
+  "vital_kettlebell_sit_ups_to_press": {
+    "vitalId": "0005",
+    "vitalName": "kettlebell sit-ups to press"
+  },
+  "vital_plank_hold_weighted": {
+    "vitalId": "0006",
+    "vitalName": "plank hold weighted"
+  },
+  "vital_russian_twist_weighted": {
+    "vitalId": "0007",
+    "vitalName": "russian twist weighted"
+  },
+  "vital_band_pushups": {
+    "vitalId": "0008",
+    "vitalName": "band pushups"
+  },
+  "vital_concentration_curl_seated": {
+    "vitalId": "0014",
+    "vitalName": "concentration curl (seated)"
+  },
+  "vital_dumbbell_curl": {
+    "vitalId": "0015",
+    "vitalName": "dumbbell curl"
+  },
+  "vital_dumbbell_spider_curl": {
+    "vitalId": "0018",
+    "vitalName": "dumbbell spider curl"
+  },
+  "vital_landmine_press_single_arm": {
+    "vitalId": "0020",
+    "vitalName": "landmine press (single arm)"
+  },
+  "vital_weighted_push_up": {
+    "vitalId": "0026",
+    "vitalName": "weighted push up"
+  },
+  "vital_wide_dumbbell_push_up": {
+    "vitalId": "0027",
+    "vitalName": "wide dumbbell push up"
+  },
+  "vital_barbell_shrug": {
+    "vitalId": "0029",
+    "vitalName": "barbell shrug"
+  },
+  "vital_hyperextensions_back_extensions": {
+    "vitalId": "0036",
+    "vitalName": "hyperextensions (back extensions)"
+  },
+  "vital_seated_chest_supported_machine": {
+    "vitalId": "0040",
+    "vitalName": "seated chest supported machine"
+  },
+  "vital_dips_chest_focus_leaning_forward": {
+    "vitalId": "0045",
+    "vitalName": "dips (chest focus - leaning forward)"
+  },
+  "vital_svend_press_chest": {
+    "vitalId": "0052",
+    "vitalName": "svend press chest"
+  },
+  "vital_barbell_march": {
+    "vitalId": "0058",
+    "vitalName": "barbell march"
+  },
+  "vital_dumbbell_hip_hinge": {
+    "vitalId": "0065",
+    "vitalName": "dumbbell hip hinge"
+  },
+  "vital_dumbbell_jump_squat": {
+    "vitalId": "0066",
+    "vitalName": "dumbbell jump squat"
+  },
+  "vital_kettlebell_hold_march": {
+    "vitalId": "0070",
+    "vitalName": "kettlebell hold march"
+  },
+  "vital_seated_overhead_press": {
+    "vitalId": "0080",
+    "vitalName": "seated overhead press"
+  },
+  "vital_stepmill_machine_version_1": {
+    "vitalId": "0082",
+    "vitalName": "stepmill machine version 1"
+  },
+  "vital_stiff_legged_deadlift_machine": {
+    "vitalId": "0084",
+    "vitalName": "stiff-legged deadlift machine"
+  },
+  "vital_dumbbell_overhead_standard": {
+    "vitalId": "0090",
+    "vitalName": "dumbbell overhead standard"
+  },
+  "vital_dumbbell_upright_row": {
+    "vitalId": "0091",
+    "vitalName": "dumbbell upright row"
+  },
+  "vital_front_raise_weighted_plate": {
+    "vitalId": "0093",
+    "vitalName": "front raise (weighted plate)"
+  },
+  "vital_kettlebell_overhead_press": {
+    "vitalId": "0094",
+    "vitalName": "kettlebell overhead press"
+  },
+  "vital_cable_cross_lateral_raise": {
+    "vitalId": "0095",
+    "vitalName": "cable cross lateral raise"
+  },
+  "vital_military_press_seated_smith_machine": {
+    "vitalId": "0098",
+    "vitalName": "military press (seated - smith machine)"
+  },
+  "vital_rear_delt_fly_reverse_pec_deck": {
+    "vitalId": "0099",
+    "vitalName": "rear delt fly (reverse pec deck)"
+  },
+  "vital_rear_delt_cable_fly": {
+    "vitalId": "0100",
+    "vitalName": "rear delt cable fly"
+  },
+  "vital_ab_wheel_workout": {
+    "vitalId": "1107",
+    "vitalName": "ab wheel workout"
+  },
+  "vital_ardha_matsyendrasana_seated_spinal_twist": {
+    "vitalId": "1108",
+    "vitalName": "ardha matsyendrasana (seated spinal twist)"
+  },
+  "vital_arm_stretch": {
+    "vitalId": "1109",
+    "vitalName": "arm stretch"
+  },
+  "vital_bird_dog_advanced_both_hands_raise": {
+    "vitalId": "1110",
+    "vitalName": "bird dog advanced (both hands raise)"
+  },
+  "vital_bridge_pose_wheel_prep_bridge": {
+    "vitalId": "1112",
+    "vitalName": "bridge pose - wheel prep bridge"
+  },
+  "vital_butt_kick_jog_cardio": {
+    "vitalId": "1115",
+    "vitalName": "butt kick jog cardio"
+  },
+  "vital_cat_pose_stretching": {
+    "vitalId": "1116",
+    "vitalName": "cat pose stretching"
+  },
+  "vital_chaturanga_to_upward_dog": {
+    "vitalId": "1117",
+    "vitalName": "chaturanga to upward dog"
+  },
+  "vital_child_pose": {
+    "vitalId": "1118",
+    "vitalName": "child pose"
+  },
+  "vital_clap_push_up": {
+    "vitalId": "1119",
+    "vitalName": "clap push up"
+  },
+  "vital_close_grip_push_ups": {
+    "vitalId": "1120",
+    "vitalName": "close grip push ups"
+  },
+  "vital_resistance_band_supine_hamstring_stretch": {
+    "vitalId": "1121",
+    "vitalName": "resistance band supine hamstring stretch"
+  },
+  "vital_controlled_kick_forearm_stand_flow": {
+    "vitalId": "1122",
+    "vitalName": "controlled kick forearm stand flow"
+  },
+  "vital_cow_pose_stretch": {
+    "vitalId": "1123",
+    "vitalName": "cow pose stretch"
+  },
+  "vital_cross_body_shoulder_stretch": {
+    "vitalId": "1124",
+    "vitalName": "cross-body shoulder stretch"
+  },
+  "vital_crow_pose": {
+    "vitalId": "1125",
+    "vitalName": "crow pose"
+  },
+  "vital_decline_push_ups": {
+    "vitalId": "1126",
+    "vitalName": "decline push ups"
+  },
+  "vital_depth_jump": {
+    "vitalId": "1127",
+    "vitalName": "depth jump"
+  },
+  "vital_diamond_push_up": {
+    "vitalId": "1128",
+    "vitalName": "diamond push up"
+  },
+  "vital_dolphin_plank_hold": {
+    "vitalId": "1129",
+    "vitalName": "dolphin plank hold"
+  },
+  "vital_downward_dog_hold": {
+    "vitalId": "1130",
+    "vitalName": "downward dog hold"
+  },
+  "vital_dragon_flags_core_mastery": {
+    "vitalId": "1131",
+    "vitalName": "dragon flags - core mastery"
+  },
+  "vital_dynamic_arms_stretch": {
+    "vitalId": "1132",
+    "vitalName": "dynamic arms stretch"
+  },
+  "vital_dynamic_upper_body_stretch": {
+    "vitalId": "1133",
+    "vitalName": "dynamic upper body stretch"
+  },
+  "vital_fast_feet_sprint_low_stance": {
+    "vitalId": "1134",
+    "vitalName": "fast feet sprint (low stance)"
+  },
+  "vital_fold_with_hinge": {
+    "vitalId": "1135",
+    "vitalName": "fold with hinge"
+  },
+  "vital_full_wheel_entry_wheel_prep_bridge": {
+    "vitalId": "1137",
+    "vitalName": "full wheel entry - wheel prep bridge"
+  },
+  "vital_gentle_fold_seated_forward_fold": {
+    "vitalId": "1138",
+    "vitalName": "gentle fold seated forward fold"
+  },
+  "vital_goblet_squat_entry": {
+    "vitalId": "1140",
+    "vitalName": "goblet squat entry"
+  },
+  "vital_half_lift_transition_yoga": {
+    "vitalId": "1141",
+    "vitalName": "half lift transition yoga"
+  },
+  "vital_hanging_leg_raises": {
+    "vitalId": "1142",
+    "vitalName": "hanging leg raises"
+  },
+  "vital_high_knee_butt_kick": {
+    "vitalId": "1143",
+    "vitalName": "high knee butt kick"
+  },
+  "vital_high_knee_cardio": {
+    "vitalId": "1144",
+    "vitalName": "high knee cardio"
+  },
+  "vital_hip_circle_version_2": {
+    "vitalId": "1145",
+    "vitalName": "hip circle version 2"
+  },
+  "vital_hip_stretch": {
+    "vitalId": "1147",
+    "vitalName": "hip stretch"
+  },
+  "vital_hips_flexor_lunges": {
+    "vitalId": "1148",
+    "vitalName": "hips flexor lunges"
+  },
+  "vital_hollow_hold": {
+    "vitalId": "1149",
+    "vitalName": "hollow hold"
+  },
+  "vital_inchworm_walkout": {
+    "vitalId": "1150",
+    "vitalName": "inchworm walkout"
+  },
+  "vital_incline_push_ups": {
+    "vitalId": "1151",
+    "vitalName": "incline push ups"
+  },
+  "vital_jump_box": {
+    "vitalId": "1152",
+    "vitalName": "jump box"
+  },
+  "vital_jump_squats": {
+    "vitalId": "1153",
+    "vitalName": "jump squats"
+  },
+  "vital_jumping_jack_with_high_knee": {
+    "vitalId": "1154",
+    "vitalName": "jumping jack with high knee"
+  },
+  "vital_kapalabhati_pulses_pranayama_ladder": {
+    "vitalId": "1156",
+    "vitalName": "kapalabhati pulses pranayama ladder"
+  },
+  "vital_knuckle_push_ups": {
+    "vitalId": "1157",
+    "vitalName": "knuckle push ups"
+  },
+  "vital_l_sit_hold": {
+    "vitalId": "1158",
+    "vitalName": "l-sit hold"
+  },
+  "vital_lateral_sprint_shuffles": {
+    "vitalId": "1159",
+    "vitalName": "lateral sprint shuffles"
+  },
+  "vital_leg_lift_progression_headstand_preparation": {
+    "vitalId": "1160",
+    "vitalName": "leg lift progression - headstand preparation"
+  },
+  "vital_leg_stretch_hand_on_hips": {
+    "vitalId": "1161",
+    "vitalName": "leg stretch hand on hips"
+  },
+  "vital_leg_swing_front_to_back": {
+    "vitalId": "1162",
+    "vitalName": "leg swing front to back"
+  },
+  "vital_leg_swing_in_circle": {
+    "vitalId": "1163",
+    "vitalName": "leg swing in circle"
+  },
+  "vital_leg_swing_side_to_side": {
+    "vitalId": "1164",
+    "vitalName": "leg swing side to side"
+  },
+  "vital_leg_swing": {
+    "vitalId": "1165",
+    "vitalName": "leg swing"
+  },
+  "vital_mountain_pose_mountain_to_forward_fold_flow": {
+    "vitalId": "1167",
+    "vitalName": "mountain pose - mountain-to-forward-fold-flow"
+  },
+  "vital_neck_half_circle": {
+    "vitalId": "1168",
+    "vitalName": "neck half circle"
+  },
+  "vital_negative_pull_up": {
+    "vitalId": "1169",
+    "vitalName": "negative pull up"
+  },
+  "vital_one_arm_push_ups": {
+    "vitalId": "1170",
+    "vitalName": "one arm push ups"
+  },
+  "vital_open_chest_triangle_pose_detail": {
+    "vitalId": "1171",
+    "vitalName": "open chest triangle pose detail"
+  },
+  "vital_pike_push_ups": {
+    "vitalId": "1172",
+    "vitalName": "pike push ups"
+  },
+  "vital_pistol_squat": {
+    "vitalId": "1173",
+    "vitalName": "pistol squat"
+  },
+  "vital_plank_jack_advanced": {
+    "vitalId": "1176",
+    "vitalName": "plank jack advanced"
+  },
+  "vital_plank_jack": {
+    "vitalId": "1177",
+    "vitalName": "plank jack"
+  },
+  "vital_reach_hinge_triangle_pose_detail": {
+    "vitalId": "1181",
+    "vitalName": "reach hinge triangle pose detail"
+  },
+  "vital_shoulder_car": {
+    "vitalId": "1182",
+    "vitalName": "shoulder car"
+  },
+  "vital_shoulder_circle": {
+    "vitalId": "1183",
+    "vitalName": "shoulder circle"
+  },
+  "vital_shoulder_stretch_warm_up": {
+    "vitalId": "1184",
+    "vitalName": "shoulder stretch warm up"
+  },
+  "vital_shoulder_stretch": {
+    "vitalId": "1185",
+    "vitalName": "shoulder stretch"
+  },
+  "vital_side_plank_hold_on_elbow": {
+    "vitalId": "1186",
+    "vitalName": "side plank hold on elbow"
+  },
+  "vital_side_to_side_dynamic_leg_swings": {
+    "vitalId": "1187",
+    "vitalName": "side to side dynamic leg swings"
+  },
+  "vital_sit_ups_version_1": {
+    "vitalId": "1188",
+    "vitalName": "sit ups version 1"
+  },
+  "vital_spinal_wave_into_squats": {
+    "vitalId": "1189",
+    "vitalName": "spinal wave into squats"
+  },
+  "vital_sprint_interval_fast_running": {
+    "vitalId": "1190",
+    "vitalName": "sprint interval fast running"
+  },
+  "vital_sprint_intervals_fast_running": {
+    "vitalId": "1191",
+    "vitalName": "sprint intervals fast running"
+  },
+  "vital_standard_push_up": {
+    "vitalId": "1192",
+    "vitalName": "standard push up"
+  },
+  "vital_standing_front_to_back_kick": {
+    "vitalId": "1193",
+    "vitalName": "standing front to back kick"
+  },
+  "vital_standing_hamstring_stretch": {
+    "vitalId": "1194",
+    "vitalName": "standing hamstring stretch"
+  },
+  "vital_standing_hips_stretch": {
+    "vitalId": "1195",
+    "vitalName": "standing hips stretch"
+  },
+  "vital_standing_quadriceps_stretch": {
+    "vitalId": "1196",
+    "vitalName": "standing quadriceps stretch"
+  },
+  "vital_supine_recovery_breathing": {
+    "vitalId": "1198",
+    "vitalName": "supine recovery breathing"
+  },
+  "vital_supine_setup_pnf_hamstring_stretch": {
+    "vitalId": "1199",
+    "vitalName": "supine setup - pnf hamstring stretch"
+  },
+  "vital_tabletop_start_thoracic_bridge": {
+    "vitalId": "1200",
+    "vitalName": "tabletop start - thoracic bridge"
+  },
+  "vital_tall_spine_seated_forward_fold": {
+    "vitalId": "1201",
+    "vitalName": "tall spine seated forward fold"
+  },
+  "vital_tripod_base_headstand": {
+    "vitalId": "1202",
+    "vitalName": "tripod base headstand"
+  },
+  "vital_twisted_sit_ups": {
+    "vitalId": "1203",
+    "vitalName": "twisted sit-ups"
+  },
+  "vital_ujjayi_heat_pranayama_ladder": {
+    "vitalId": "1204",
+    "vitalName": "ujjayi heat pranayama ladder"
+  },
+  "vital_upper_body_cool_down_stretch": {
+    "vitalId": "1205",
+    "vitalName": "upper body cool down stretch"
+  },
+  "vital_uttanasana_standing_forward_fold": {
+    "vitalId": "1206",
+    "vitalName": "uttanasana (standing forward fold)"
+  },
+  "vital_warrior_1_alignment": {
+    "vitalId": "1207",
+    "vitalName": "warrior 1 alignment"
+  },
+  "vital_wide_grip_push_up": {
+    "vitalId": "1208",
+    "vitalName": "wide grip push up"
+  },
+  "vital_agility_ladder_squat_jump_in_out": {
+    "vitalId": "1517",
+    "vitalName": "agility ladder squat jump in out"
+  },
+  "vital_balls_slam_on_wall_squat": {
+    "vitalId": "1518",
+    "vitalName": "balls slam on wall squat"
+  },
+  "vital_band_row_to_triceps": {
+    "vitalId": "1519",
+    "vitalName": "band row to triceps"
+  },
+  "vital_band_single_leg_pistol_squat": {
+    "vitalId": "1520",
+    "vitalName": "band single leg pistol squat"
+  },
+  "vital_barbell_bench_wide_grip_press": {
+    "vitalId": "1521",
+    "vitalName": "barbell bench wide grip press"
+  },
+  "vital_barbell_close_grip_bench_press": {
+    "vitalId": "1522",
+    "vitalName": "barbell close grip bench press"
+  },
+  "vital_barbell_deadlift_to_press": {
+    "vitalId": "1523",
+    "vitalName": "barbell deadlift to press"
+  },
+  "vital_barbell_elevated_back_squat": {
+    "vitalId": "1524",
+    "vitalName": "barbell elevated back squat"
+  },
+  "vital_barbell_elevated_front_squats": {
+    "vitalId": "1525",
+    "vitalName": "barbell elevated front squats"
+  },
+  "vital_barbell_good_morning_to_behind_neck_shoulder_press": {
+    "vitalId": "1526",
+    "vitalName": "barbell good morning to behind neck shoulder press"
+  },
+  "vital_barbell_reverse_lunge_press": {
+    "vitalId": "1527",
+    "vitalName": "barbell reverse lunge press"
+  },
+  "vital_barbell_deadlift_to_curl": {
+    "vitalId": "1528",
+    "vitalName": "barbell deadlift to curl"
+  },
+  "vital_battle_rope_alternate_slam_in_out": {
+    "vitalId": "1529",
+    "vitalName": "battle rope alternate slam in out"
+  },
+  "vital_battle_rope_russian_twist": {
+    "vitalId": "1530",
+    "vitalName": "battle rope russian twist"
+  },
+  "vital_bench_frog_barbell_glute": {
+    "vitalId": "1531",
+    "vitalName": "bench frog barbell glute"
+  },
+  "vital_bench_frog_kick_band": {
+    "vitalId": "1532",
+    "vitalName": "bench frog kick band"
+  },
+  "vital_boating": {
+    "vitalId": "1533",
+    "vitalName": "boating"
+  },
+  "vital_bosu_ball_dumbbell_deadlift_to_curl_press": {
+    "vitalId": "1534",
+    "vitalName": "bosu ball dumbbell deadlift to curl press"
+  },
+  "vital_bosu_ball_dumbbell_deadlift_to_lateral_raises": {
+    "vitalId": "1535",
+    "vitalName": "bosu ball dumbbell deadlift to lateral raises"
+  },
+  "vital_bosu_ball_kneeling_ball_slam": {
+    "vitalId": "1536",
+    "vitalName": "bosu ball kneeling ball slam"
+  },
+  "vital_bosu_ball_lateral_battle_rope_shuffle": {
+    "vitalId": "1537",
+    "vitalName": "bosu ball lateral battle rope shuffle"
+  },
+  "vital_bosu_ball_plank_toe_tap": {
+    "vitalId": "1538",
+    "vitalName": "bosu ball plank toe tap"
+  },
+  "vital_box_lateral_shuffle": {
+    "vitalId": "1539",
+    "vitalName": "box lateral shuffle"
+  },
+  "vital_burpee_to_broad_jump": {
+    "vitalId": "1540",
+    "vitalName": "burpee to broad jump"
+  },
+  "vital_burpee_to_tuck_jump": {
+    "vitalId": "1541",
+    "vitalName": "burpee to tuck jump"
+  },
+  "vital_cross_country": {
+    "vitalId": "1542",
+    "vitalName": "cross country"
+  },
+  "vital_diamond_cobra_push_up": {
+    "vitalId": "1543",
+    "vitalName": "diamond cobra push up"
+  },
+  "vital_dragon_flag": {
+    "vitalId": "1544",
+    "vitalName": "dragon flag"
+  },
+  "vital_dumbbell_close_chest_press": {
+    "vitalId": "1545",
+    "vitalName": "dumbbell close chest press"
+  },
+  "vital_dumbbell_deadlift_to_biceps_curl": {
+    "vitalId": "1546",
+    "vitalName": "dumbbell deadlift to biceps curl"
+  },
+  "vital_dumbbell_drop_step": {
+    "vitalId": "1547",
+    "vitalName": "dumbbell drop step"
+  },
+  "vital_dumbbell_elevated_goblet_squats": {
+    "vitalId": "1548",
+    "vitalName": "dumbbell elevated goblet squats"
+  },
+  "vital_dumbbell_elevated_squat_front_lunge": {
+    "vitalId": "1549",
+    "vitalName": "dumbbell elevated squat front lunge"
+  },
+  "vital_dumbbell_goblet_squat_to_reverse_lunge": {
+    "vitalId": "1550",
+    "vitalName": "dumbbell goblet squat to reverse lunge"
+  },
+  "vital_dumbbell_hammer_press": {
+    "vitalId": "1551",
+    "vitalName": "dumbbell hammer press"
+  },
+  "vital_dumbbell_incline_close_chest_press": {
+    "vitalId": "1552",
+    "vitalName": "dumbbell incline close chest press"
+  },
+  "vital_dumbbell_kneeling_hammer_curl_to_hammer_press": {
+    "vitalId": "1553",
+    "vitalName": "dumbbell kneeling hammer curl to hammer press"
+  },
+  "vital_dumbbell_lateral_raise_to_front_raise": {
+    "vitalId": "1554",
+    "vitalName": "dumbbell lateral raise to front raise"
+  },
+  "vital_dumbbell_reverse_step": {
+    "vitalId": "1555",
+    "vitalName": "dumbbell reverse step"
+  },
+  "vital_dumbbell_single_leg_arm_squat_press": {
+    "vitalId": "1556",
+    "vitalName": "dumbbell single leg & arm squat press"
+  },
+  "vital_dumbbell_single_leg_deadlift_to_upright_row": {
+    "vitalId": "1557",
+    "vitalName": "dumbbell single leg deadlift to upright row"
+  },
+  "vital_dumbbell_step_up_box": {
+    "vitalId": "1558",
+    "vitalName": "dumbbell step up box"
+  },
+  "vital_dumbbell_transverse_lunges": {
+    "vitalId": "1559",
+    "vitalName": "dumbbell transverse lunges"
+  },
+  "vital_dumbbell_windmill": {
+    "vitalId": "1560",
+    "vitalName": "dumbbell windmill"
+  },
+  "vital_dumbbell_single_leg_arm_deadlift_to_upright_row": {
+    "vitalId": "1561",
+    "vitalName": "dumbbell single leg & arm deadlift to upright row"
+  },
+  "vital_elevated_kettlebell_sumo_deadlift": {
+    "vitalId": "1563",
+    "vitalName": "elevated kettlebell sumo deadlift"
+  },
+  "vital_exercise_ball_chest_press": {
+    "vitalId": "1564",
+    "vitalName": "exercise ball chest press"
+  },
+  "vital_exercise_ball_dumbbell_press_glute_bridge": {
+    "vitalId": "1565",
+    "vitalName": "exercise ball dumbbell press glute bridge"
+  },
+  "vital_exercise_ball_incline_chest_press": {
+    "vitalId": "1566",
+    "vitalName": "exercise ball incline chest press"
+  },
+  "vital_exercise_ball_reverse_superman": {
+    "vitalId": "1567",
+    "vitalName": "exercise ball reverse superman"
+  },
+  "vital_exercise_ball_windmill": {
+    "vitalId": "1568",
+    "vitalName": "exercise ball windmill"
+  },
+  "vital_exercise_oblique_rotation_exercise_ball_kettlebell": {
+    "vitalId": "1569",
+    "vitalName": "exercise oblique rotation exercise ball kettlebell"
+  },
+  "vital_hex_bar_deadlift_to_shrug": {
+    "vitalId": "1570",
+    "vitalName": "hex bar deadlift to shrug"
+  },
+  "vital_hex_bar_deadlift": {
+    "vitalId": "1571",
+    "vitalName": "hex bar deadlift"
+  },
+  "vital_icky_shuffle_ladder_drill": {
+    "vitalId": "1572",
+    "vitalName": "icky shuffle ladder drill"
+  },
+  "vital_incline_bench_press_alternate_arm": {
+    "vitalId": "1573",
+    "vitalName": "incline bench press alternate arm"
+  },
+  "vital_incline_hammer_press_to_hammer_curl": {
+    "vitalId": "1574",
+    "vitalName": "incline hammer press to hammer curl"
+  },
+  "vital_kettlebell_elevated_squat_to_front_lunges": {
+    "vitalId": "1575",
+    "vitalName": "kettlebell elevated squat to front lunges"
+  },
+  "vital_kettlebell_elevated_squat": {
+    "vitalId": "1576",
+    "vitalName": "kettlebell elevated squat"
+  },
+  "vital_kettlebell_plyo_deadlift_to_box_jump": {
+    "vitalId": "1579",
+    "vitalName": "kettlebell plyo deadlift to box jump"
+  },
+  "vital_kettlebell_staggered_stance_stiff_deadlift": {
+    "vitalId": "1581",
+    "vitalName": "kettlebell staggered stance stiff deadlift"
+  },
+  "vital_kettlebell_walking_lateral_squat": {
+    "vitalId": "1582",
+    "vitalName": "kettlebell walking lateral squat"
+  },
+  "vital_kneeling_ball_slam": {
+    "vitalId": "1584",
+    "vitalName": "kneeling ball slam"
+  },
+  "vital_kneeling_hammer_curl_to_hammer_shoulder_press": {
+    "vitalId": "1585",
+    "vitalName": "kneeling hammer curl to hammer shoulder press"
+  },
+  "vital_kneeling_kettlebell_around_the_world": {
+    "vitalId": "1586",
+    "vitalName": "kneeling kettlebell around the world"
+  },
+  "vital_kneeling_landmine_oblique_twist": {
+    "vitalId": "1587",
+    "vitalName": "kneeling landmine oblique twist"
+  },
+  "vital_kneeling_quad_extension": {
+    "vitalId": "1588",
+    "vitalName": "kneeling quad extension"
+  },
+  "vital_kneeling_single_arm_arnold_shoulder_press": {
+    "vitalId": "1589",
+    "vitalName": "kneeling single arm arnold shoulder press"
+  },
+  "vital_landmine_sissy_squat": {
+    "vitalId": "1590",
+    "vitalName": "landmine sissy squat"
+  },
+  "vital_landmine_kneeling_hip_thrust": {
+    "vitalId": "1591",
+    "vitalName": "landmine kneeling hip thrust"
+  },
+  "vital_landmine_reverse_lunges_twist": {
+    "vitalId": "1592",
+    "vitalName": "landmine reverse lunges twist"
+  },
+  "vital_landmine_sit_ups": {
+    "vitalId": "1593",
+    "vitalName": "landmine sit ups"
+  },
+  "vital_landmine_squat_to_press": {
+    "vitalId": "1594",
+    "vitalName": "landmine squat to press"
+  },
+  "vital_landmine_stiff_stance_deadlift": {
+    "vitalId": "1595",
+    "vitalName": "landmine stiff stance deadlift"
+  },
+  "vital_lateral_burpee_box_step_overs": {
+    "vitalId": "1596",
+    "vitalName": "lateral burpee box step overs"
+  },
+  "vital_lateral_shuffle_battle_rope": {
+    "vitalId": "1597",
+    "vitalName": "lateral shuffle battle rope"
+  },
+  "vital_lateral_walking_lunges": {
+    "vitalId": "1598",
+    "vitalName": "lateral walking lunges"
+  },
+  "vital_lunges_alternate_biceps_curl": {
+    "vitalId": "1599",
+    "vitalName": "lunges alternate biceps curl"
+  },
+  "vital_med_ball_slam_burpee": {
+    "vitalId": "1600",
+    "vitalName": "med ball slam burpee"
+  },
+  "vital_med_ball_slam_on_floor_in_lunges": {
+    "vitalId": "1601",
+    "vitalName": "med ball slam on floor in lunges"
+  },
+  "vital_med_ball_throw_behind_shoulder": {
+    "vitalId": "1602",
+    "vitalName": "med ball throw behind shoulder"
+  },
+  "vital_medicine_ball_squat_throw": {
+    "vitalId": "1603",
+    "vitalName": "medicine ball squat throw"
+  },
+  "vital_medicine_ball_walking_lunge_twist": {
+    "vitalId": "1604",
+    "vitalName": "medicine ball walking lunge twist"
+  },
+  "vital_plank_ball_slap": {
+    "vitalId": "1605",
+    "vitalName": "plank ball slap"
+  },
+  "vital_plank_dumbbell_drag": {
+    "vitalId": "1606",
+    "vitalName": "plank dumbbell drag"
+  },
+  "vital_plank_in_out": {
+    "vitalId": "1607",
+    "vitalName": "plank in out"
+  },
+  "vital_plank_pose_sliding_around_the_kettlebell": {
+    "vitalId": "1608",
+    "vitalName": "plank pose sliding around the kettlebell"
+  },
+  "vital_plank_single_arm_dumbbell_triceps": {
+    "vitalId": "1609",
+    "vitalName": "plank single arm dumbbell triceps"
+  },
+  "vital_plank_t_twist": {
+    "vitalId": "1610",
+    "vitalName": "plank t twist"
+  },
+  "vital_plyo_step_up": {
+    "vitalId": "1611",
+    "vitalName": "plyo step up"
+  },
+  "vital_plyometric_push_ups": {
+    "vitalId": "1612",
+    "vitalName": "plyometric push-ups"
+  },
+  "vital_resistance_band_arms_raise": {
+    "vitalId": "1613",
+    "vitalName": "resistance band arms raise"
+  },
+  "vital_resistance_band_kettlebell_swing": {
+    "vitalId": "1614",
+    "vitalName": "resistance band kettlebell swing"
+  },
+  "vital_resistance_band_kneeling_crunch": {
+    "vitalId": "1615",
+    "vitalName": "resistance band kneeling crunch"
+  },
+  "vital_resistance_band_row_to_triceps": {
+    "vitalId": "1616",
+    "vitalName": "resistance band row to triceps"
+  },
+  "vital_resistance_band_stepper_in_out_jump": {
+    "vitalId": "1617",
+    "vitalName": "resistance band stepper in out jump"
+  },
+  "vital_resistance_band_single_leg_glute": {
+    "vitalId": "1618",
+    "vitalName": "resistance band single leg glute"
+  },
+  "vital_reverse_lunges_slider_lateral_raise": {
+    "vitalId": "1619",
+    "vitalName": "reverse lunges slider lateral raise"
+  },
+  "vital_seated_row_machine": {
+    "vitalId": "1620",
+    "vitalName": "seated row machine"
+  },
+  "vital_single_arm_leg_dumbbell_deadlift_to_upright_row": {
+    "vitalId": "1621",
+    "vitalName": "single arm leg dumbbell deadlift to upright row"
+  },
+  "vital_single_leg_arm_dumbbell_shoulder_press": {
+    "vitalId": "1622",
+    "vitalName": "single leg & arm dumbbell shoulder press"
+  },
+  "vital_single_leg_box_jump": {
+    "vitalId": "1623",
+    "vitalName": "single leg box jump"
+  },
+  "vital_single_leg_dumbbell_shoulder_press": {
+    "vitalId": "1624",
+    "vitalName": "single leg dumbbell shoulder press"
+  },
+  "vital_single_leg_glute_raise_holds_single_arm_dumbbell": {
+    "vitalId": "1625",
+    "vitalName": "single leg glute raise holds & single arm dumbbell"
+  },
+  "vital_single_leg_glute_raise_holds_with_dumbbell_chest_press": {
+    "vitalId": "1626",
+    "vitalName": "single leg glute raise holds with dumbbell chest press"
+  },
+  "vital_single_leg_hop_jump": {
+    "vitalId": "1627",
+    "vitalName": "single leg hop jump"
+  },
+  "vital_single_leg_ball_slam": {
+    "vitalId": "1628",
+    "vitalName": "single leg ball slam"
+  },
+  "vital_slam_ball_hurdle_squat": {
+    "vitalId": "1629",
+    "vitalName": "slam ball hurdle squat"
+  },
+  "vital_sled_drag": {
+    "vitalId": "1630",
+    "vitalName": "sled drag"
+  },
+  "vital_slider_split": {
+    "vitalId": "1631",
+    "vitalName": "slider split"
+  },
+  "vital_slider_upright_row": {
+    "vitalId": "1632",
+    "vitalName": "slider upright row"
+  },
+  "vital_slow_eccentric_slider_hamstring_curl": {
+    "vitalId": "1633",
+    "vitalName": "slow eccentric slider hamstring curl"
+  },
+  "vital_standing_dumbbell_shoulder_press": {
+    "vitalId": "1635",
+    "vitalName": "standing dumbbell shoulder press"
+  },
+  "vital_standing_kettlebell_around_the_world": {
+    "vitalId": "1636",
+    "vitalName": "standing kettlebell around the world"
+  },
+  "vital_stepper_lateral_shuffle": {
+    "vitalId": "1637",
+    "vitalName": "stepper lateral shuffle"
+  },
+  "vital_sumo_kettlebell_single_arm_upright_row": {
+    "vitalId": "1638",
+    "vitalName": "sumo kettlebell single arm upright row"
+  },
+  "vital_t_bar_deadlift_to_row": {
+    "vitalId": "1639",
+    "vitalName": "t-bar deadlift to row"
+  },
+  "vital_trx_band_pistol_squat": {
+    "vitalId": "1640",
+    "vitalName": "trx band pistol squat"
+  },
+  "vital_trx_band_seated_in_out": {
+    "vitalId": "1641",
+    "vitalName": "trx band seated in & out"
+  },
+  "vital_trx_band_with_glute_raise_curl": {
+    "vitalId": "1642",
+    "vitalName": "trx band with glute raise curl"
+  },
+  "vital_trx_kettlebell_deadlift_to_curl": {
+    "vitalId": "1643",
+    "vitalName": "trx kettlebell deadlift to curl"
+  },
+  "vital_viking_press_trunk_rotation": {
+    "vitalId": "1644",
+    "vitalName": "viking press trunk rotation"
+  },
+  "vital_vipr_lateral_shuffle": {
+    "vitalId": "1645",
+    "vitalName": "vipr lateral shuffle"
+  },
+  "vital_ab_wheel_rollout_kneeling": {
+    "vitalId": "0101",
+    "vitalName": "ab wheel rollout (kneeling)"
+  },
+  "vital_cable_crunch": {
+    "vitalId": "0103",
+    "vitalName": "cable crunch"
+  },
+  "vital_cross_body_mountain_climbers": {
+    "vitalId": "0104",
+    "vitalName": "cross-body mountain climbers"
+  },
+  "vital_decline_bench_crunch": {
+    "vitalId": "0106",
+    "vitalName": "decline bench crunch"
+  },
+  "vital_decline_elbow_plank": {
+    "vitalId": "0107",
+    "vitalName": "decline elbow plank"
+  },
+  "vital_dumbbell_chopper": {
+    "vitalId": "0108",
+    "vitalName": "dumbbell chopper"
+  },
+  "vital_dumbbell_drag": {
+    "vitalId": "0109",
+    "vitalName": "dumbbell drag"
+  },
+  "vital_flutter_kick": {
+    "vitalId": "0110",
+    "vitalName": "flutter kick"
+  },
+  "vital_half_sit_ups": {
+    "vitalId": "0113",
+    "vitalName": "half sit ups"
+  },
+  "vital_plank_hip_dip": {
+    "vitalId": "0120",
+    "vitalName": "plank hip dip"
+  },
+  "vital_russian_twist_dumbbell": {
+    "vitalId": "0121",
+    "vitalName": "russian twist dumbbell"
+  },
+  "vital_standard_plank": {
+    "vitalId": "0126",
+    "vitalName": "standard plank"
+  },
+  "vital_toe_touch_crunch": {
+    "vitalId": "0127",
+    "vitalName": "toe touch crunch"
+  },
+  "vital_v_up": {
+    "vitalId": "0128",
+    "vitalName": "v-up"
+  },
+  "vital_barbell_curl_narrow_grip": {
+    "vitalId": "0132",
+    "vitalName": "barbell curl narrow grip"
+  },
+  "vital_biceps_curl": {
+    "vitalId": "0134",
+    "vitalName": "biceps curl"
+  },
+  "vital_cable_pull": {
+    "vitalId": "0138",
+    "vitalName": "cable pull"
+  },
+  "vital_cable_triceps_pushdown_v_bar_attachment": {
+    "vitalId": "0139",
+    "vitalName": "cable triceps pushdown (v-bar attachment)"
+  },
+  "vital_close_grip_barbell_bench_press": {
+    "vitalId": "0141",
+    "vitalName": "close grip barbell bench press"
+  },
+  "vital_cross_body_hammer_curl": {
+    "vitalId": "0143",
+    "vitalName": "cross-body hammer curl"
+  },
+  "vital_dumbbell_biceps_curl_up": {
+    "vitalId": "0147",
+    "vitalName": "dumbbell biceps curl up"
+  },
+  "vital_dumbbell_forearms_curl": {
+    "vitalId": "0148",
+    "vitalName": "dumbbell forearms curl"
+  },
+  "vital_dumbbell_waiter_curl": {
+    "vitalId": "0151",
+    "vitalName": "dumbbell waiter curl"
+  },
+  "vital_dumbbell_weighted_arm_circle": {
+    "vitalId": "0152",
+    "vitalName": "dumbbell weighted arm circle"
+  },
+  "vital_ez_bar_curl": {
+    "vitalId": "0155",
+    "vitalName": "ez bar curl"
+  },
+  "vital_machine_seated_row": {
+    "vitalId": "0157",
+    "vitalName": "machine seated row"
+  },
+  "vital_meadows_row": {
+    "vitalId": "0158",
+    "vitalName": "meadows row"
+  },
+  "vital_seated_lateral_raise": {
+    "vitalId": "0164",
+    "vitalName": "seated lateral raise"
+  },
+  "vital_seated_overhead_dumbbell_extension": {
+    "vitalId": "0165",
+    "vitalName": "seated overhead dumbbell extension"
+  },
+  "vital_side_plank_one_arm_lift": {
+    "vitalId": "0168",
+    "vitalName": "side plank one arm lift"
+  },
+  "vital_standing_barbell_extension": {
+    "vitalId": "0170",
+    "vitalName": "standing barbell extension"
+  },
+  "vital_standing_barbell_overhead_extension": {
+    "vitalId": "0171",
+    "vitalName": "standing barbell overhead extension"
+  },
+  "vital_standing_cable_concentration_curls": {
+    "vitalId": "0172",
+    "vitalName": "standing cable concentration curls"
+  },
+  "vital_standing_single_arm_overhead_extension": {
+    "vitalId": "0173",
+    "vitalName": "standing single arm overhead extension"
+  },
+  "vital_standing_supinated_bicep_curl": {
+    "vitalId": "0174",
+    "vitalName": "standing supinated bicep curl"
+  },
+  "vital_straight_barbell_curl": {
+    "vitalId": "0175",
+    "vitalName": "straight barbell curl"
+  },
+  "vital_tate_press": {
+    "vitalId": "0176",
+    "vitalName": "tate press"
+  },
+  "vital_triceps_cable_pushdown_rope_attachment": {
+    "vitalId": "0177",
+    "vitalName": "triceps cable pushdown (rope attachment)"
+  },
+  "vital_triceps_cable_pushdown_straight_bar_attachment": {
+    "vitalId": "0178",
+    "vitalName": "triceps cable pushdown (straight bar attachment)"
+  },
+  "vital_triceps_bench_dip": {
+    "vitalId": "0179",
+    "vitalName": "triceps bench dip"
+  },
+  "vital_wide_grip_barbell_curl": {
+    "vitalId": "0180",
+    "vitalName": "wide grip barbell curl"
+  },
+  "vital_wide_grip_seated_cable_row": {
+    "vitalId": "0181",
+    "vitalName": "wide grip seated cable row"
+  },
+  "vital_yates_row": {
+    "vitalId": "0182",
+    "vitalName": "yates row"
+  },
+  "vital_zottman_curl": {
+    "vitalId": "0183",
+    "vitalName": "zottman curl"
+  },
+  "vital_45_degree_hyperextension_machine": {
+    "vitalId": "0184",
+    "vitalName": "45-degree hyperextension machine"
+  },
+  "vital_banded_overhead_press": {
+    "vitalId": "0185",
+    "vitalName": "banded overhead press"
+  },
+  "vital_bent_over_barbell_row": {
+    "vitalId": "0188",
+    "vitalName": "bent over barbell row"
+  },
+  "vital_conventional_deadlift": {
+    "vitalId": "0191",
+    "vitalName": "conventional deadlift"
+  },
+  "vital_good_morning": {
+    "vitalId": "0192",
+    "vitalName": "good morning"
+  },
+  "vital_gorilla_row": {
+    "vitalId": "0193",
+    "vitalName": "gorilla row"
+  },
+  "vital_plank_to_downward_dog": {
+    "vitalId": "0196",
+    "vitalName": "plank to downward dog"
+  },
+  "vital_prone_back_extension": {
+    "vitalId": "0197",
+    "vitalName": "prone back extension"
+  },
+  "vital_rear_delt_dumbbell_fly": {
+    "vitalId": "0198",
+    "vitalName": "rear delt dumbbell fly"
+  },
+  "vital_renegade_row": {
+    "vitalId": "0199",
+    "vitalName": "renegade row"
+  },
+  "vital_resistance_band_deadlift": {
+    "vitalId": "0200",
+    "vitalName": "resistance band deadlift"
+  },
+  "vital_resistance_band_w_raise": {
+    "vitalId": "0202",
+    "vitalName": "resistance band w-raise"
+  },
+  "vital_dumbbell_single_leg_deadlift": {
+    "vitalId": "0204",
+    "vitalName": "dumbbell single leg deadlift"
+  },
+  "vital_superman_hold": {
+    "vitalId": "0205",
+    "vitalName": "superman hold"
+  },
+  "vital_dumbbell_bent_over_row": {
+    "vitalId": "0207",
+    "vitalName": "dumbbell bent-over row"
+  },
+  "vital_bear_crawl": {
+    "vitalId": "0209",
+    "vitalName": "bear crawl"
+  },
+  "vital_box_jump": {
+    "vitalId": "0210",
+    "vitalName": "box jump"
+  },
+  "vital_butt_kick": {
+    "vitalId": "0212",
+    "vitalName": "butt kick"
+  },
+  "vital_high_knee": {
+    "vitalId": "0213",
+    "vitalName": "high knee"
+  },
+  "vital_kick_boxing": {
+    "vitalId": "0215",
+    "vitalName": "kick boxing"
+  },
+  "vital_medicine_ball_slam": {
+    "vitalId": "0217",
+    "vitalName": "medicine ball slam"
+  },
+  "vital_place_jog": {
+    "vitalId": "0218",
+    "vitalName": "place jog"
+  },
+  "vital_plank_jack_modification": {
+    "vitalId": "0219",
+    "vitalName": "plank jack modification"
+  },
+  "vital_run": {
+    "vitalId": "0220",
+    "vitalName": "run"
+  },
+  "vital_clap_push_up_0222": {
+    "vitalId": "0222",
+    "vitalName": "clap push-up"
+  },
+  "vital_close_grip_diamond_push_up": {
+    "vitalId": "0223",
+    "vitalName": "close grip (diamond) push-up"
+  },
+  "vital_dumbbell_glute_bridge_chest_press": {
+    "vitalId": "0225",
+    "vitalName": "dumbbell glute bridge chest press"
+  },
+  "vital_fingers_push_up": {
+    "vitalId": "0226",
+    "vitalName": "fingers push-up"
+  },
+  "vital_flat_dumbbell_bench_press": {
+    "vitalId": "0227",
+    "vitalName": "flat dumbbell bench press"
+  },
+  "vital_handstand_push_up": {
+    "vitalId": "0228",
+    "vitalName": "handstand push-up"
+  },
+  "vital_incline_barbell_bench_press": {
+    "vitalId": "0229",
+    "vitalName": "incline barbell bench press"
+  },
+  "vital_incline_dumbbell_bench_press": {
+    "vitalId": "0230",
+    "vitalName": "incline dumbbell bench press"
+  },
+  "vital_machine_pec_deck_fly": {
+    "vitalId": "0232",
+    "vitalName": "machine pec deck fly"
+  },
+  "vital_one_hand_push_up": {
+    "vitalId": "0233",
+    "vitalName": "one hand push-up"
+  },
+  "vital_parallettes_push_up": {
+    "vitalId": "0234",
+    "vitalName": "parallettes push-up"
+  },
+  "vital_resistance_band_chest_press": {
+    "vitalId": "0235",
+    "vitalName": "resistance band chest press"
+  },
+  "vital_resistance_band_push_up": {
+    "vitalId": "0236",
+    "vitalName": "resistance band push-up"
+  },
+  "vital_banded_seated_abduction": {
+    "vitalId": "0242",
+    "vitalName": "banded seated abduction"
+  },
+  "vital_barbell_march_standing": {
+    "vitalId": "0246",
+    "vitalName": "barbell march standing"
+  },
+  "vital_barbell_standing_calf_raise": {
+    "vitalId": "0248",
+    "vitalName": "barbell standing calf raise"
+  },
+  "vital_barbell_sumo_deadlift": {
+    "vitalId": "0249",
+    "vitalName": "barbell sumo deadlift"
+  },
+  "vital_donkey_single_leg_kick": {
+    "vitalId": "0253",
+    "vitalName": "donkey single leg kick"
+  },
+  "vital_dumbbell_shoulder_press": {
+    "vitalId": "0257",
+    "vitalName": "dumbbell shoulder press"
+  },
+  "vital_dumbbell_sumo_deadlift": {
+    "vitalId": "0258",
+    "vitalName": "dumbbell sumo deadlift"
+  },
+  "vital_dumbbell_thruster": {
+    "vitalId": "0259",
+    "vitalName": "dumbbell thruster"
+  },
+  "vital_goblet_squat": {
+    "vitalId": "0261",
+    "vitalName": "goblet squat"
+  },
+  "vital_hammer_raise_front": {
+    "vitalId": "0262",
+    "vitalName": "hammer raise front"
+  },
+  "vital_hamstring_stretch": {
+    "vitalId": "0263",
+    "vitalName": "hamstring stretch"
+  },
+  "vital_jefferson_squat": {
+    "vitalId": "0264",
+    "vitalName": "jefferson squat"
+  },
+  "vital_jumping_jack_with_resistance_band": {
+    "vitalId": "0266",
+    "vitalName": "jumping jack with resistance band"
+  },
+  "vital_kettlebell_dumbbell_swing": {
+    "vitalId": "0267",
+    "vitalName": "kettlebell dumbbell swing"
+  },
+  "vital_lying_leg_lift_up": {
+    "vitalId": "0272",
+    "vitalName": "lying leg lift up"
+  },
+  "vital_resistance_band_good_morning": {
+    "vitalId": "0274",
+    "vitalName": "resistance band good morning"
+  },
+  "vital_resistance_band_squat_with_lateral_raise": {
+    "vitalId": "0276",
+    "vitalName": "resistance band squat with lateral raise"
+  },
+  "vital_resistance_band_squat": {
+    "vitalId": "0277",
+    "vitalName": "resistance band squat"
+  },
+  "vital_squat_machine": {
+    "vitalId": "0280",
+    "vitalName": "squat machine"
+  },
+  "vital_walking_lunge": {
+    "vitalId": "0283",
+    "vitalName": "walking lunge"
+  },
+  "vital_weighted_step_up": {
+    "vitalId": "0284",
+    "vitalName": "weighted step-up"
+  },
+  "vital_banded_pull_apart_rear_delt_focus": {
+    "vitalId": "0286",
+    "vitalName": "banded pull-apart (rear delt focus)"
+  },
+  "vital_cable_upright_row": {
+    "vitalId": "0287",
+    "vitalName": "cable upright row"
+  },
+  "vital_dumb_waiter_dumbbell": {
+    "vitalId": "0288",
+    "vitalName": "dumb waiter dumbbell"
+  },
+  "vital_dumbbell_y_raise": {
+    "vitalId": "0290",
+    "vitalName": "dumbbell y-raise"
+  },
+  "vital_elevated_pike_push_up": {
+    "vitalId": "0291",
+    "vitalName": "elevated pike push-up"
+  },
+  "vital_incline_bench_rear_delt_fly": {
+    "vitalId": "0292",
+    "vitalName": "incline bench rear delt fly"
+  },
+  "vital_rear_delt_fly_machine": {
+    "vitalId": "0293",
+    "vitalName": "rear delt fly machine"
+  },
+  "vital_resistance_band_high_side_pull": {
+    "vitalId": "0294",
+    "vitalName": "resistance band high side pull"
+  },
+  "vital_reverse_grip_barbell_upright_row": {
+    "vitalId": "0296",
+    "vitalName": "reverse grip barbell upright row"
+  },
+  "vital_seated_behind_the_neck_press": {
+    "vitalId": "0297",
+    "vitalName": "seated behind-the-neck press"
+  },
+  "vital_shoulder_landmine_press": {
+    "vitalId": "0298",
+    "vitalName": "shoulder landmine press"
+  },
+  "vital_standing_arnold_press": {
+    "vitalId": "0299",
+    "vitalName": "standing arnold press"
+  },
+  "vital_standing_overhead_military_press": {
+    "vitalId": "0300",
+    "vitalName": "standing overhead military press"
   }
 }

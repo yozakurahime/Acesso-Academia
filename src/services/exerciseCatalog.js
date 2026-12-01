@@ -1,5 +1,16 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import '../../public/exercises.js';
 import { hasVitalVideo } from './vitalImport.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let extraVitalExercises = [];
+try {
+  extraVitalExercises = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'config', 'vitalExtraCatalog.json'), 'utf8'));
+} catch {
+  extraVitalExercises = [];
+}
 
 const baseExercises = globalThis.EXERCISE_LIBRARY.EXERCISE_CATALOG.filter(({ key }) => key !== 'custom');
 const variants = [
@@ -58,8 +69,12 @@ const variants = [
 
 const normalized = (value) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const slug = (value) => normalized(value).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-const seed = [...baseExercises, ...variants.flatMap(([equipment, muscle_group, names]) =>
-  names.split('|').map((name) => ({ key: 'lib_' + slug(name), name, muscle_group, equipment })))];
+const seed = [
+  ...baseExercises,
+  ...variants.flatMap(([equipment, muscle_group, names]) =>
+    names.split('|').map((name) => ({ key: 'lib_' + slug(name), name, muscle_group, equipment }))),
+  ...extraVitalExercises,
+];
 
 export function seedExerciseCatalog(store) {
   if (seed.every(({ key }) => store.get('SELECT 1 FROM exercise_catalog WHERE key = ?', [key]))) return;

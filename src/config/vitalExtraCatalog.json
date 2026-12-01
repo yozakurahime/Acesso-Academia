@@ -1,0 +1,2874 @@
+[
+  {
+    "key": "vital_ab_roll_workout",
+    "name": "Ab Roll Workout",
+    "muscle_group": "Abdômen",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Kneel on the floor and grip an ab wheel or barbell with both hands, shoulder-width apart. Position the wheel directly beneath your shoulders with your arms fully extended. Slowly roll the wheel forward, extending your body towards the ground while keeping your core tight."
+  },
+  {
+    "key": "vital_captain_s_chair_leg_raises",
+    "name": "Captain's Chair Leg Raises",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Mount a captain's chair apparatus and grip the handles firmly with your arms bent at 90 degrees. Allow your legs to hang straight down and engage your core. Keeping your legs together, raise them upward until your thighs are parallel to the floor."
+  },
+  {
+    "key": "vital_hanging_leg_raise",
+    "name": "Hanging Leg Raise",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Hang from a pull-up bar with an overhand grip, arms fully extended and feet off the floor. Engage your core and keep your body stable to minimize swinging. Raise your legs upward by flexing at the hips, keeping your legs straight or slightly bent."
+  },
+  {
+    "key": "vital_kettlebell_sit_ups_to_press",
+    "name": "Kettlebell Sit-ups To Press",
+    "muscle_group": "Abdômen",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Lie flat on your back with your knees bent and feet flat on the floor, holding a kettlebell at chest level with both hands. Engage your core and perform a full sit-up, rising to an upright seated position. At the top of the sit-up, press the kettlebell overhead until your arms are fully extended."
+  },
+  {
+    "key": "vital_plank_hold_weighted",
+    "name": "Prancha Hold Weighted",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Place a weight plate on your upper back and assume a forearm plank position with your elbows directly beneath your shoulders. Keep your body in a straight line from head to heels, engaging your core and glutes. Maintain a neutral spine and avoid letting your hips sag or rise."
+  },
+  {
+    "key": "vital_russian_twist_weighted",
+    "name": "Russian Twist Weighted",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit on the floor with your knees bent and feet slightly elevated, holding a weight plate or dumbbell with both hands. Lean back slightly to create tension in your core, keeping your spine straight. Rotate your torso to the right, bringing the weight towards the floor beside your hip."
+  },
+  {
+    "key": "vital_band_pushups",
+    "name": "Elástico Pushups",
+    "muscle_group": "Tríceps",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Loop a resistance band across your upper back and hold each end in your hands, placing your palms flat on the floor. Position yourself in a standard push-up stance with your hands slightly wider than shoulder-width apart. Lower your chest towards the floor by bending your elbows, keeping your body in a straight line."
+  },
+  {
+    "key": "vital_concentration_curl_seated",
+    "name": "Concentration Rosca (Sentado)",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Sit on a bench with your feet flat on the floor and a dumbbell in one hand. Rest the back of your upper arm against the inside of your thigh for support. Curl the dumbbell upward towards your shoulder by contracting your bicep."
+  },
+  {
+    "key": "vital_dumbbell_curl",
+    "name": "Halter Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand upright holding a dumbbell in each hand with your arms hanging by your sides and palms facing forward. Keep your upper arms stationary and close to your torso. Curl the dumbbells upward by contracting your biceps until they reach shoulder level."
+  },
+  {
+    "key": "vital_dumbbell_spider_curl",
+    "name": "Halter Spider Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Set an incline bench to approximately 45 degrees and lie face down with your chest against the pad. Hold a dumbbell in each hand with your arms hanging straight down and palms facing forward. Curl the dumbbells upward by contracting your biceps, keeping your upper arms perpendicular to the floor."
+  },
+  {
+    "key": "vital_landmine_press_single_arm",
+    "name": "Landmine Press (Unilateral)",
+    "muscle_group": "Ombros",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Secure one end of a barbell into a landmine attachment or wedge it into a corner. Stand facing the barbell and grasp the free end with one hand at shoulder height. Stagger your stance for balance and keep your core braced."
+  },
+  {
+    "key": "vital_weighted_push_up",
+    "name": "Weighted Flexão",
+    "muscle_group": "Tríceps",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Place a weight plate on your upper back and assume a standard push-up position with your hands slightly wider than shoulder-width apart. Keep your body in a straight line from head to heels and engage your core. Lower your chest towards the floor by bending your elbows, keeping them at approximately 45 degrees from your body."
+  },
+  {
+    "key": "vital_wide_dumbbell_push_up",
+    "name": "Wide Halter Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Place two dumbbells on the floor wider than shoulder-width apart and grip each handle. Assume a push-up position with your arms fully extended, hands gripping the dumbbells. Lower your chest towards the floor between the dumbbells by bending your elbows."
+  },
+  {
+    "key": "vital_barbell_shrug",
+    "name": "Barra Encolhimento",
+    "muscle_group": "Costas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand upright with feet shoulder-width apart and hold a barbell in front of your thighs with an overhand grip. Allow your arms to hang straight down, keeping your back straight and chest up. Elevate your shoulders as high as possible towards your ears in a shrugging motion."
+  },
+  {
+    "key": "vital_hyperextensions_back_extensions",
+    "name": "Hyperextensions (back Extensions)",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Position yourself face down on a hyperextension bench with your hips at the edge of the pad and feet secured. Cross your arms over your chest or place your hands behind your head. Lower your torso toward the floor in a controlled manner, bending at the waist."
+  },
+  {
+    "key": "vital_seated_chest_supported_machine",
+    "name": "Sentado Chest Supported Máquina",
+    "muscle_group": "Costas",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Sit facing a chest-supported row machine and press your chest firmly against the pad. Grip the handles with both hands using a neutral or overhand grip. Pull the handles back towards your body by retracting your shoulder blades and driving your elbows back."
+  },
+  {
+    "key": "vital_dips_chest_focus_leaning_forward",
+    "name": "Dips (chest Focus - Leaning Forward)",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Grip the parallel bars of a dip station and lift yourself up to the starting position with arms extended. Lean your torso forward at approximately 30-45 degrees and allow your elbows to flare slightly outward. Lower yourself by bending your elbows until you feel a stretch in your chest."
+  },
+  {
+    "key": "vital_svend_press_chest",
+    "name": "Svend Press Chest",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright and hold a pair of weight plates pressed together at chest level with both palms. Press the plates outward from your chest until your arms are nearly fully extended. Squeeze the plates together throughout the entire movement to engage the inner chest."
+  },
+  {
+    "key": "vital_barbell_march",
+    "name": "Barra March",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Hold a barbell across your upper traps as in a back squat position with feet hip-width apart. Brace your core and maintain an upright posture. Lift one knee upward to hip height in a marching motion while keeping your stance foot flat."
+  },
+  {
+    "key": "vital_dumbbell_hip_hinge",
+    "name": "Halter Hip Hinge",
+    "muscle_group": "Corpo inteiro",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet hip-width apart holding a dumbbell in each hand at your sides. Keep a slight bend in your knees and your back flat throughout the movement. Hinge at the hips and push them back as you lower your torso toward the floor."
+  },
+  {
+    "key": "vital_dumbbell_jump_squat",
+    "name": "Halter Salto Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a light dumbbell in each hand at your sides. Perform a squat by bending your knees and pushing your hips back to thigh-parallel depth. Explosively drive through your heels to jump off the ground as high as possible."
+  },
+  {
+    "key": "vital_kettlebell_hold_march",
+    "name": "Kettlebell Hold March",
+    "muscle_group": "Pernas",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand upright holding a kettlebell in each hand at your sides. Brace your core and maintain an upright posture with shoulders back. Lift one knee upward to hip height in a controlled marching motion."
+  },
+  {
+    "key": "vital_seated_overhead_press",
+    "name": "Sentado Desenvolvimento",
+    "muscle_group": "Ombros",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Sit on a shoulder press machine and adjust the seat so the handles are at shoulder height. Grip the handles with both hands and plant your feet flat on the floor. Press the handles upward until your arms are fully extended overhead."
+  },
+  {
+    "key": "vital_stepmill_machine_version_1",
+    "name": "Stepmill Máquina Version 1",
+    "muscle_group": "Pernas",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Step onto the stepmill machine and grip the handrails lightly for balance. Set your desired speed on the control panel. Begin stepping at a comfortable pace, placing your full foot on each step."
+  },
+  {
+    "key": "vital_stiff_legged_deadlift_machine",
+    "name": "Stiff-legged Levantamento Terra Máquina",
+    "muscle_group": "Corpo inteiro",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Stand on the platform of a deadlift machine with feet hip-width apart and grip the handles. Keep your legs nearly straight with a slight bend in your knees. Hinge at the hips and lower the handles along your legs until you feel a deep hamstring stretch."
+  },
+  {
+    "key": "vital_dumbbell_overhead_standard",
+    "name": "Halter Overhead Standard",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and hold a dumbbell in each hand at shoulder height, palms facing forward. Brace your core and maintain an upright posture. Press the dumbbells upward until your arms are fully extended overhead."
+  },
+  {
+    "key": "vital_dumbbell_upright_row",
+    "name": "Halter Upright Remada",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand upright holding a dumbbell in each hand with a neutral grip in front of your thighs. Pull the dumbbells upward along your body by raising your elbows above the level of your hands. Continue pulling until the dumbbells reach chest height and your elbows are at shoulder level."
+  },
+  {
+    "key": "vital_front_raise_weighted_plate",
+    "name": "Elevação Frontal (weighted Plate)",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright and hold a weight plate with both hands at the 3 and 9 o'clock positions in front of your thighs. Keep a slight bend in your elbows and your core engaged. Raise the plate forward and upward in a controlled arc until your arms are parallel to the floor."
+  },
+  {
+    "key": "vital_kettlebell_overhead_press",
+    "name": "Kettlebell Desenvolvimento",
+    "muscle_group": "Ombros",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and hold a kettlebell in one hand at shoulder height in the rack position. Brace your core and keep your elbow pointing forward. Press the kettlebell straight overhead until your arm is fully extended."
+  },
+  {
+    "key": "vital_cable_cross_lateral_raise",
+    "name": "Polia Cross Elevação Lateral",
+    "muscle_group": "Corpo inteiro",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Stand between two low cable pulleys and grasp the opposite handle with each hand so the cables cross in front of your body. Stand upright with your feet shoulder-width apart, keep your core braced, and maintain a slight bend in your elbows. Raise both arms out to your sides until they are approximately parallel to the floor."
+  },
+  {
+    "key": "vital_military_press_seated_smith_machine",
+    "name": "Desenvolvimento Militar (Sentado - Smith Máquina)",
+    "muscle_group": "Ombros",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Set a bench inside a smith machine and adjust the bar to shoulder height. Sit on the bench and grip the bar with an overhand grip slightly wider than shoulder-width. Unrack the bar and hold it at the front of your shoulders."
+  },
+  {
+    "key": "vital_rear_delt_fly_reverse_pec_deck",
+    "name": "Rear Delt Crucifixo (Inverso Pec Deck)",
+    "muscle_group": "Ombros",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Sit facing the pec deck machine and adjust the seat so your arms are parallel to the floor. Grip the handles with a neutral grip and keep a slight bend in your elbows. Pull the handles outward and backward in a wide arcing motion by squeezing your rear delts and shoulder blades together."
+  },
+  {
+    "key": "vital_rear_delt_cable_fly",
+    "name": "Rear Delt Polia Crucifixo",
+    "muscle_group": "Ombros",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Stand between two cable pulleys set at shoulder height. Grasp the opposite cable handle with each hand and step back until there is tension on the cables. Maintain a slight bend in your elbows and keep your chest up throughout the movement."
+  },
+  {
+    "key": "vital_ab_wheel_workout",
+    "name": "Ab Wheel Workout",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Kneel on the floor and grip the ab wheel handles with both hands, positioning it directly beneath your shoulders. Engage your core and slowly roll the wheel forward, extending your body towards the ground. Continue rolling out as far as you can while keeping your back flat and hips from sagging."
+  },
+  {
+    "key": "vital_ardha_matsyendrasana_seated_spinal_twist",
+    "name": "Ardha Matsyendrasana (Sentado Spinal Twist)",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit on the floor with your legs extended straight in front of you. Bend your right knee and place your right foot flat on the floor outside your left thigh. Place your right hand behind you on the floor for support and wrap your left arm around your right knee."
+  },
+  {
+    "key": "vital_arm_stretch",
+    "name": "Arm Alongamento",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet shoulder-width apart and your back straight. Slowly raise both arms out to your sides simultaneously. Continue lifting until your arms are fully extended and parallel to the floor."
+  },
+  {
+    "key": "vital_bird_dog_advanced_both_hands_raise",
+    "name": "Bird Dog Advanced (both Hands Raise)",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin on all fours with your hands directly under your shoulders and knees under your hips. Engage your core to stabilize your spine and keep your back flat. Simultaneously raise both arms straight forward while extending both legs behind you, balancing on your torso."
+  },
+  {
+    "key": "vital_bridge_pose_wheel_prep_bridge",
+    "name": "Bridge Pose - Wheel Prep Bridge",
+    "muscle_group": "Glúteos",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with your knees bent and feet flat on the floor, hip-width apart. Place your arms alongside your body with palms facing down. Press through your feet and engage your glutes to lift your hips off the floor until your body forms a straight line from shoulders to knees."
+  },
+  {
+    "key": "vital_butt_kick_jog_cardio",
+    "name": "Butt Kick Jog Cardio",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand tall with your feet hip-width apart and your arms bent at 90 degrees at your sides. Begin jogging in place at a moderate pace. With each stride, kick your heel up towards your glutes as high as comfortably possible."
+  },
+  {
+    "key": "vital_cat_pose_stretching",
+    "name": "Cat Pose Alongamento",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin on all fours with your wrists directly under your shoulders and your knees under your hips. Inhale to prepare, then exhale and round your spine upward toward the ceiling, tucking your chin to your chest and your tailbone under. Hold the rounded position for 2-3 seconds, feeling the stretch through your back."
+  },
+  {
+    "key": "vital_chaturanga_to_upward_dog",
+    "name": "Chaturanga To Upward Dog",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a high plank position with your hands placed slightly narrower than shoulder-width apart. Lower your body slowly by bending your elbows close to your sides until your upper arms are parallel to the floor. Hold the chaturanga position briefly, then press through your hands and extend your arms while lifting your chest and rolling over your toes into upward-facing dog."
+  },
+  {
+    "key": "vital_child_pose",
+    "name": "Child Pose",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Kneel on the floor with your big toes together and knees hip-width apart. Sit back onto your heels, then fold your torso forward and extend your arms straight out in front of you on the floor. Rest your forehead gently on the ground and relax your shoulders toward the floor."
+  },
+  {
+    "key": "vital_clap_push_up",
+    "name": "Clap Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a standard push-up position with your hands slightly wider than shoulder-width apart. Lower your chest toward the floor in a controlled manner, keeping your body in a straight line. Explosively push up with maximum force so your hands leave the ground."
+  },
+  {
+    "key": "vital_close_grip_push_ups",
+    "name": "Pegada Fechada Flexões",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a plank position with your hands placed directly under your chest, closer than shoulder-width apart. Keep your elbows close to your sides throughout the movement. Lower your chest toward the floor in a controlled manner, keeping your core engaged and your body in a straight line."
+  },
+  {
+    "key": "vital_resistance_band_supine_hamstring_stretch",
+    "name": "Elástico Supine Hamstring Alongamento",
+    "muscle_group": "Pernas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Lie flat on your back on the floor. Loop a resistance band or long strap around the arch of one foot, holding the ends of the band with your hands. Keep your opposite leg resting flat on the floor."
+  },
+  {
+    "key": "vital_controlled_kick_forearm_stand_flow",
+    "name": "Controlled Kick Forearm Stand Flow",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a forearm plank position with your elbows directly under your shoulders and forearms flat on the floor. Walk your feet in toward your elbows, lifting your hips high to create an inverted V shape. Engage your core and kick one leg upward while pressing firmly into your forearms."
+  },
+  {
+    "key": "vital_cow_pose_stretch",
+    "name": "Cow Pose Alongamento",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin on all fours with your wrists directly under your shoulders and knees under your hips. Inhale and slowly let your belly drop toward the floor, lifting your head and tailbone upward. Hold the arched position for 2-3 seconds, feeling the stretch through your chest and lower back."
+  },
+  {
+    "key": "vital_cross_body_shoulder_stretch",
+    "name": "Cross-body Shoulder Alongamento",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand or sit upright with your back straight and core engaged. Extend one arm straight across your body at chest height. Use your opposite forearm or hand to press the arm gently toward your chest."
+  },
+  {
+    "key": "vital_crow_pose",
+    "name": "Crow Pose",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Squat down and place your hands flat on the floor, shoulder-width apart, with fingers spread wide. Bend your elbows slightly and place your knees on the backs of your upper arms, as high up as possible. Lean your weight forward into your hands and slowly lift one foot off the floor, then the other."
+  },
+  {
+    "key": "vital_decline_push_ups",
+    "name": "Declinado Flexões",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Place your feet on an elevated surface such as a bench or step and position your hands on the floor, slightly wider than shoulder-width apart. Ensure your body forms a straight line from head to heels with your core engaged. Lower your chest toward the floor by bending your elbows, keeping them at roughly a 45-degree angle to your body."
+  },
+  {
+    "key": "vital_depth_jump",
+    "name": "Depth Salto",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand on top of a sturdy box or elevated platform with your feet hip-width apart. Step off the box and land with both feet simultaneously on the floor below. Upon landing, immediately and explosively jump upward as high as possible with your arms swinging overhead."
+  },
+  {
+    "key": "vital_diamond_push_up",
+    "name": "Diamond Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a plank position and bring your hands together beneath your sternum, touching your thumbs and index fingers to form a diamond shape. Keep your elbows close to your body throughout the movement and engage your core. Lower your chest toward your hands in a controlled manner until it nearly touches the floor."
+  },
+  {
+    "key": "vital_dolphin_plank_hold",
+    "name": "Dolphin Prancha Hold",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a forearm plank position with your elbows directly beneath your shoulders and forearms flat on the floor. Engage your core, glutes, and legs to maintain a straight line from head to heels. Press your forearms firmly into the floor and keep your hips level, avoiding any sagging or piking."
+  },
+  {
+    "key": "vital_downward_dog_hold",
+    "name": "Downward Dog Hold",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a plank position with your hands shoulder-width apart and fingers spread wide. Press through your palms and lift your hips toward the ceiling, straightening your legs and lowering your heels toward the floor. Your body should form an inverted V-shape with your head positioned between your arms."
+  },
+  {
+    "key": "vital_dragon_flags_core_mastery",
+    "name": "Dragon Flags - Core Mastery",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back on the floor and reach behind your head to firmly grip a sturdy vertical pole with both hands. Brace your core and lift your legs, hips, and lower back off the floor, keeping your body in a rigid, straight line. Raise your body upward until your weight is supported entirely by your upper back and shoulders."
+  },
+  {
+    "key": "vital_dynamic_arms_stretch",
+    "name": "Dynamic Arms Alongamento",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet shoulder-width apart and your arms resting by your sides. Engage your core and keep your shoulders relaxed. Slowly raise both arms out to your sides simultaneously."
+  },
+  {
+    "key": "vital_dynamic_upper_body_stretch",
+    "name": "Dynamic Upper Body Alongamento",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet wider than shoulder-width apart. Raise both arms overhead, keeping your elbows slightly bent so your hands frame your head. Engage your core and slowly bend your torso to one side, keeping your chest facing forward."
+  },
+  {
+    "key": "vital_fast_feet_sprint_low_stance",
+    "name": "Fast Feet Sprint (low Stance)",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand in a low athletic stance with your knees slightly bent, feet hip-width apart, and your weight on the balls of your feet. Lower your hips slightly as if in a quarter squat, keeping your chest up and back straight. Begin rapidly alternating your feet in short, quick steps while maintaining the low stance."
+  },
+  {
+    "key": "vital_fold_with_hinge",
+    "name": "Fold With Hinge",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet hip-width apart and a slight bend in your knees. Hinge forward at the hips, pushing your hips backward while keeping your back flat and chest lifted. Lower your torso until you feel a deep stretch in your hamstrings, then allow your torso to round gently into a full forward fold."
+  },
+  {
+    "key": "vital_full_wheel_entry_wheel_prep_bridge",
+    "name": "Full Wheel Entry - Wheel Prep Bridge",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie on your back with your knees bent and feet flat on the floor near your glutes. Place your hands beside your ears on the floor with your fingers pointing toward your shoulders. Press into your hands and feet simultaneously to lift your hips, then your torso, off the floor."
+  },
+  {
+    "key": "vital_gentle_fold_seated_forward_fold",
+    "name": "Gentle Fold Sentado Forward Fold",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit on the floor with your legs extended straight in front of you and your feet flexed. Sit up tall with your spine lengthened and your hands resting beside your thighs. Inhale to lengthen your spine, then exhale and gently hinge forward from your hips, reaching your hands toward your feet."
+  },
+  {
+    "key": "vital_goblet_squat_entry",
+    "name": "Goblet Agachamento Entry",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet slightly wider than shoulder-width apart and toes turned out slightly. Clasp your hands together at chest height or hold them as if gripping an imaginary weight at your sternum. Engage your core and push your hips back and down as you lower into a squat."
+  },
+  {
+    "key": "vital_half_lift_transition_yoga",
+    "name": "Half Lift Transition Yoga",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet hip-width apart and hinge forward from your hips into a forward fold. Place your hands on your shins or thighs for support. Inhale and lift your torso halfway up until your back is flat and parallel to the floor."
+  },
+  {
+    "key": "vital_hanging_leg_raises",
+    "name": "Hanging Leg Raises",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Hang from a pull-up bar with a shoulder-width overhand grip and your arms fully extended. Engage your core and keep your legs straight as you raise them upward in front of you. Continue lifting until your legs are parallel to the floor or as high as your flexibility allows."
+  },
+  {
+    "key": "vital_high_knee_butt_kick",
+    "name": "High Knee Butt Kick",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet hip-width apart and begin jogging in place. Alternate between driving your knees up toward your chest and kicking your heels up toward your glutes with each stride. Pump your arms in coordination with your legs to maintain an athletic rhythm."
+  },
+  {
+    "key": "vital_high_knee_cardio",
+    "name": "High Knee Cardio",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet hip-width apart and your arms bent at your sides. Begin running in place, driving your knees up toward your chest with each stride. Aim to bring each knee to at least hip height with every step."
+  },
+  {
+    "key": "vital_hip_circle_version_2",
+    "name": "Hip Circle Version 2",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet hip-width apart and place your hands on your hips. Shift your weight to one leg and lift the opposite leg in front of you. Sweep the lifted leg out to the side in a wide, controlled circular motion to open your hip."
+  },
+  {
+    "key": "vital_hip_stretch",
+    "name": "Hip Alongamento",
+    "muscle_group": "Glúteos",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet shoulder-width apart and place both hands on your hips. Keeping your legs straight and feet flat on the floor, slowly push your hips out to one side. Keep your upper body still and upright as you feel a gentle stretch along your outer hip."
+  },
+  {
+    "key": "vital_hips_flexor_lunges",
+    "name": "Hips Flexor Afundos",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet together and your hands on your hips. Step one foot forward and lower into a lunge until your back knee nearly touches the floor. At the bottom of the lunge, tilt your pelvis slightly posteriorly to feel an increased stretch in the front of your rear hip."
+  },
+  {
+    "key": "vital_hollow_hold",
+    "name": "Hollow Hold",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with your arms extended overhead and your legs straight. Press your lower back firmly into the floor and engage your abs. Simultaneously lift your arms, head, shoulders, and legs off the floor, keeping your legs straight and together."
+  },
+  {
+    "key": "vital_inchworm_walkout",
+    "name": "Inchworm Walkout",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet hip-width apart. Hinge forward at the hips and place your hands on the floor in front of your feet. Walk your hands forward one at a time until you reach a full plank position."
+  },
+  {
+    "key": "vital_incline_push_ups",
+    "name": "Inclinado Flexões",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Place your hands on an elevated surface such as a bench, step, or wall, with hands slightly wider than shoulder-width apart. Step your feet back so your body forms a straight line from head to heels. Lower your chest toward the elevated surface by bending your elbows."
+  },
+  {
+    "key": "vital_jump_box",
+    "name": "Salto Box",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand in front of a sturdy box or platform with your feet hip-width apart. Bend your knees and swing your arms back to prepare for the jump. Explosively jump upward and forward, driving your arms overhead and landing softly on top of the box with both feet."
+  },
+  {
+    "key": "vital_jump_squats",
+    "name": "Salto Agachamentos",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet shoulder-width apart and toes slightly pointed outward. Lower into a squat by bending your knees and pushing your hips back, keeping your chest upright. Explosively drive through your heels and jump as high as possible off the ground, extending your arms overhead."
+  },
+  {
+    "key": "vital_jumping_jack_with_high_knee",
+    "name": "Jumping Jack With High Knee",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet together and your arms by your sides. Jump your feet outward while raising your arms overhead as in a standard jumping jack. Jump your feet back together, then immediately drive one knee up toward your chest."
+  },
+  {
+    "key": "vital_kapalabhati_pulses_pranayama_ladder",
+    "name": "Kapalabhati Pulses Pranayama Ladder",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit comfortably in a cross-legged position with your spine tall and shoulders relaxed. Take a deep inhale to begin, then perform rapid, forceful exhales through the nose by sharply contracting your lower abdomen. Allow the inhale to occur passively between each forced exhale, without conscious effort."
+  },
+  {
+    "key": "vital_knuckle_push_ups",
+    "name": "Knuckle Flexões",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a push-up position but make fists with both hands and place your knuckles on the floor, aligned under your shoulders. Keep your wrists neutral and straight throughout the movement. Lower your chest toward the floor in a controlled manner, keeping your elbows at roughly a 45-degree angle to your body."
+  },
+  {
+    "key": "vital_l_sit_hold",
+    "name": "L-sit Hold",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit on the floor with your legs extended straight in front of you. Place your hands flat on the floor beside your hips, fingers pointing forward. Press through your palms to lift your entire body off the floor, keeping your legs straight and parallel to the ground."
+  },
+  {
+    "key": "vital_lateral_sprint_shuffles",
+    "name": "Lateral Sprint Shuffles",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand in a low athletic stance with your knees slightly bent and your weight on the balls of your feet. Push off your inside foot and shuffle laterally in one direction by stepping and bringing your feet together repeatedly. Keep your hips low and your chest up throughout the movement."
+  },
+  {
+    "key": "vital_leg_lift_progression_headstand_preparation",
+    "name": "Leg Lift Progression - Headstand Preparation",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Set up in a bound headstand position on the floor, positioned in front of a sturdy chair. Lift your hips and place one foot onto the seat of the chair for support, extending your other leg straight up. Engage your core and slowly lift the foot off the chair, bringing it up to meet your extended leg in a full headstand."
+  },
+  {
+    "key": "vital_leg_stretch_hand_on_hips",
+    "name": "Leg Alongamento Hand On Hips",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet close together and place your hands on your hips. Shift your weight slightly onto one leg to balance. Keeping your opposite leg straight, lift it slightly forward off the floor."
+  },
+  {
+    "key": "vital_leg_swing_front_to_back",
+    "name": "Leg Swing Front To Back",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand on one leg with your hand on a wall or support for balance. Engage your core and swing the free leg forward to hip height, then smoothly swing it behind you as far as comfortably possible. Keep the movement controlled and use momentum to gradually increase your range of motion."
+  },
+  {
+    "key": "vital_leg_swing_in_circle",
+    "name": "Leg Swing In Circle",
+    "muscle_group": "Glúteos",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand on one leg and hold a wall or support for balance. Lift the opposite leg slightly off the floor and begin tracing large, controlled circles with that leg. Move the leg forward, out to the side, behind you, and back to the start in a full circular motion."
+  },
+  {
+    "key": "vital_leg_swing_side_to_side",
+    "name": "Leg Swing Side To Side",
+    "muscle_group": "Glúteos",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand sideways next to a wall or support and place one hand on it for balance. Engage your core and swing the free leg across your body to the opposite side, then swing it outward as far as comfortably possible. Keep the swinging motion controlled and allow momentum to gradually open the range of motion."
+  },
+  {
+    "key": "vital_leg_swing",
+    "name": "Leg Swing",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet hip-width apart and place your hands on your hips. Shift your weight onto one leg, keeping a slight bend in the knee for stability. Lift your opposite foot slightly and swing it horizontally across the front of your standing leg."
+  },
+  {
+    "key": "vital_mountain_pose_mountain_to_forward_fold_flow",
+    "name": "Mountain Pose - Mountain-to-forward-fold-flow",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand tall in mountain pose with your feet together, arms by your sides, and weight evenly distributed. Inhale and raise your arms overhead, lengthening your spine. Exhale and hinge forward from your hips, sweeping your arms down as you fold toward the floor."
+  },
+  {
+    "key": "vital_neck_half_circle",
+    "name": "Neck Half Circle",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit or stand with your spine tall and your shoulders relaxed. Slowly drop your chin toward your chest. Gently roll your head in a half arc from one shoulder toward the other, passing through the center."
+  },
+  {
+    "key": "vital_negative_pull_up",
+    "name": "Negative Barra Fixa",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Use a box or jump to reach the top position of a pull-up, with your chin above the bar and arms bent. Grip the bar with an overhand grip, shoulder-width apart. Slowly lower your body toward the starting hang position, taking 3-5 seconds to descend."
+  },
+  {
+    "key": "vital_one_arm_push_ups",
+    "name": "Unilateral Flexões",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a wide push-up stance with one hand placed in the center of your chest and the other placed behind your back. Engage your core tightly and keep your body in a rigid plank position. Lower your chest toward the floor by bending the working arm, keeping your elbow close to your body."
+  },
+  {
+    "key": "vital_open_chest_triangle_pose_detail",
+    "name": "Open Chest Triangle Pose Detail",
+    "muscle_group": "Glúteos",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet wide apart, approximately three to four feet, and turn your right foot out 90 degrees. Extend your arms out to the sides at shoulder height. Hinge laterally over your front leg, lowering your right hand toward your right shin or the floor."
+  },
+  {
+    "key": "vital_pike_push_ups",
+    "name": "Pike Flexões",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a downward dog position with your hands shoulder-width apart and hips raised toward the ceiling. Engage your core and keep your legs straight throughout the movement. Bend your elbows and lower the top of your head toward the floor between your hands."
+  },
+  {
+    "key": "vital_pistol_squat",
+    "name": "Pistol Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand on one leg with the other leg extended straight out in front of you. Extend your arms forward for counterbalance. Slowly lower your body toward the floor by bending your standing knee, keeping your extended leg off the ground."
+  },
+  {
+    "key": "vital_plank_jack_advanced",
+    "name": "Prancha Jack Advanced",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a high plank position with your hands directly under your shoulders and your body in a straight line. Engage your core and keep your hips level throughout the movement. Explosively jump both feet outward wider than hip-width apart, then jump them back together."
+  },
+  {
+    "key": "vital_plank_jack",
+    "name": "Prancha Jack",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a forearm or high plank position with your body in a straight line from head to heels. Engage your core and keep your hips stable throughout. Jump both feet out to the sides simultaneously, landing wider than hip-width apart."
+  },
+  {
+    "key": "vital_reach_hinge_triangle_pose_detail",
+    "name": "Reach Hinge Triangle Pose Detail",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with feet wide apart and hinge from the hips over your front leg, keeping your back flat. Reach one hand toward the floor or shin, extending the other arm to the ceiling. Rotate your torso to open your chest and gaze up toward your raised hand."
+  },
+  {
+    "key": "vital_shoulder_car",
+    "name": "Shoulder Car",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand or kneel with your spine tall and core engaged. Raise one arm forward to shoulder height with the elbow straight. Slowly rotate the arm in the largest circle possible, moving it upward, backward, down, and forward."
+  },
+  {
+    "key": "vital_shoulder_circle",
+    "name": "Shoulder Circle",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand or sit upright with your arms hanging relaxed at your sides. Slowly roll both shoulders forward in a circular motion, moving them up toward your ears, then back, then down. Complete the desired number of circles in the forward direction."
+  },
+  {
+    "key": "vital_shoulder_stretch_warm_up",
+    "name": "Shoulder Alongamento Warm Up",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet shoulder-width apart and your arms relaxed. Interlace your fingers behind your back and straighten your arms. Gently squeeze your shoulder blades together and lift your clasped hands slightly away from your body."
+  },
+  {
+    "key": "vital_shoulder_stretch",
+    "name": "Shoulder Alongamento",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a high plank position with your hands under your shoulders and your feet wider than hip-width apart. Brace your core to keep your hips level and your body in a straight line. Lift one hand off the floor and swing your straight arm backward and upward."
+  },
+  {
+    "key": "vital_side_plank_hold_on_elbow",
+    "name": "Side Prancha Hold On Elbow",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie on your side with your legs stacked and prop yourself up on your forearm, with your elbow directly beneath your shoulder. Lift your hips off the floor so your body forms a straight line from head to feet. Keep your core engaged, your top hip pushed upward, and avoid letting your hips sag or rotate."
+  },
+  {
+    "key": "vital_side_to_side_dynamic_leg_swings",
+    "name": "Side To Side Dynamic Leg Swings",
+    "muscle_group": "Glúteos",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand facing a wall or support and place both hands on it for balance. Shift your weight onto one leg and swing the other leg from side to side across the front of your body. Allow each swing to gradually increase in range as your hip warms up."
+  },
+  {
+    "key": "vital_sit_ups_version_1",
+    "name": "Sit Ups Version 1",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with your knees bent and feet flat on the floor. Place your hands behind your head with your elbows pointing outward. Engage your abs and curl your torso all the way up until your elbows approach your knees."
+  },
+  {
+    "key": "vital_spinal_wave_into_squats",
+    "name": "Spinal Wave Into Agachamentos",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet hip-width apart and begin with a slow forward fold, rounding sequentially from the neck down through the spine. Once fully folded, shift your weight into your heels and roll your spine down into a squat position. Hold the squat briefly, engaging your core and keeping your chest open."
+  },
+  {
+    "key": "vital_sprint_interval_fast_running",
+    "name": "Sprint Interval Fast Running",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin standing or jogging to warm up, then transition into a full sprint. Drive your knees forward and pump your arms powerfully to maximize your running speed. Maintain maximum effort for the prescribed sprint duration, typically 10-30 seconds."
+  },
+  {
+    "key": "vital_sprint_intervals_fast_running",
+    "name": "Sprint Intervals Fast Running",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin with a light jog to warm up your muscles. Accelerate to a maximum sprint, focusing on powerful arm drive and high knee lift. Sustain the sprint for the prescribed interval, typically 15-30 seconds."
+  },
+  {
+    "key": "vital_standard_push_up",
+    "name": "Standard Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a plank position with your hands placed slightly wider than shoulder-width apart and fingers pointing forward. Engage your core and keep your body in a straight line from head to heels. Lower your chest toward the floor by bending your elbows at roughly a 45-degree angle to your body."
+  },
+  {
+    "key": "vital_standing_front_to_back_kick",
+    "name": "Em Pé Front To Back Kick",
+    "muscle_group": "Glúteos",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet hip-width apart and shift your weight onto one leg. Kick your free leg forward to hip height, keeping the knee extended and core engaged. Swing the leg back behind you, extending it at the hip, and squeeze your glute at the top."
+  },
+  {
+    "key": "vital_standing_hamstring_stretch",
+    "name": "Em Pé Hamstring Alongamento",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet shoulder-width apart or slightly wider. Keeping your legs straight, slowly hinge forward at your hips. Let your arms and head hang heavy toward the floor as you lower your torso."
+  },
+  {
+    "key": "vital_standing_hips_stretch",
+    "name": "Em Pé Hips Alongamento",
+    "muscle_group": "Glúteos",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet wider than shoulder-width apart and place your hands on your hips. Keeping your legs relatively straight, slowly push your hips out to one side. Keep your chest up and your torso still as you feel a stretch along your outer hip."
+  },
+  {
+    "key": "vital_standing_quadriceps_stretch",
+    "name": "Em Pé Quadriceps Alongamento",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand on one leg and bring the other foot up behind you toward your glutes. Grasp your ankle with the corresponding hand and keep your knees close together. Stand tall, keeping your hips level and your core engaged."
+  },
+  {
+    "key": "vital_supine_recovery_breathing",
+    "name": "Supine Recovery Breathing",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with your knees bent and feet flat on the floor, or with your legs elevated on a surface. Place one hand on your chest and the other on your belly. Inhale slowly through your nose, focusing on expanding your belly rather than your chest."
+  },
+  {
+    "key": "vital_supine_setup_pnf_hamstring_stretch",
+    "name": "Supine Setup - Pnf Hamstring Alongamento",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with one knee bent and the foot flat on the floor. Have a partner lift your opposite straight leg toward the ceiling until you feel a mild hamstring stretch. Press your raised leg against your partner's hands with moderate force for 5-8 seconds while they resist."
+  },
+  {
+    "key": "vital_tabletop_start_thoracic_bridge",
+    "name": "Tabletop Start - Thoracic Bridge",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit on the floor with your knees bent and feet flat, and place your hands behind you with fingers pointing toward your body. Press through your hands and feet to lift your hips until your body forms a flat tabletop position, parallel to the floor. Squeeze your glutes, drop your head back slightly, and open your chest upward."
+  },
+  {
+    "key": "vital_tall_spine_seated_forward_fold",
+    "name": "Tall Spine Sentado Forward Fold",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit on the floor with your legs extended straight in front of you and your feet flexed. Sit up as tall as possible, lengthening your spine and pulling your shoulders back. Inhale to lengthen, then exhale and hinge forward from the hips with a flat back, reaching your hands toward your feet."
+  },
+  {
+    "key": "vital_tripod_base_headstand",
+    "name": "Tripod Base Headstand",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Kneel on the floor and place the crown of your head on the mat, positioning your hands shoulder-width apart to form a triangular base. Press firmly through your hands and lift your knees off the floor, walking your feet in toward your head. Engage your core and tuck your knees into your chest, lifting your feet off the floor to find a balanced tucked headstand."
+  },
+  {
+    "key": "vital_twisted_sit_ups",
+    "name": "Twisted Sit-ups",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with your knees bent and feet flat on the floor. Place your hands behind your head with elbows pointing outward. Engage your core and curl your torso upward, simultaneously rotating your right elbow toward your left knee."
+  },
+  {
+    "key": "vital_ujjayi_heat_pranayama_ladder",
+    "name": "Ujjayi Heat Pranayama Ladder",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit in a comfortable cross-legged position with your spine tall and shoulders relaxed. Partially constrict the back of your throat and breathe in through your nose, creating a soft ocean-like sound. Exhale through your nose with the same throat constriction, maintaining steady sound and heat."
+  },
+  {
+    "key": "vital_upper_body_cool_down_stretch",
+    "name": "Upper Body Cool Down Alongamento",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet shoulder-width apart. Raise one arm overhead and gently bend your torso to the opposite side, letting your other arm reach toward the floor. Smoothly return to the upright position, extending both arms wide to the sides to open your chest."
+  },
+  {
+    "key": "vital_uttanasana_standing_forward_fold",
+    "name": "Uttanasana (em Pé Forward Fold)",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet hip-width apart and your arms by your sides. Inhale to lengthen your spine, then exhale and hinge forward from your hips, folding your torso toward the floor. Allow your hands to rest on the floor, your shins, or your ankles, depending on your flexibility."
+  },
+  {
+    "key": "vital_warrior_1_alignment",
+    "name": "Warrior 1 Alignment",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Step one foot forward into a wide lunge, keeping your front knee bent at approximately 90 degrees directly over your ankle. Turn your back foot out at a 45-degree angle and press through the outer edge of that foot. Square your hips toward the front of the mat as much as possible."
+  },
+  {
+    "key": "vital_wide_grip_push_up",
+    "name": "Pegada Aberta Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a push-up position with your hands placed significantly wider than shoulder-width apart. Keep your fingers pointing forward or slightly outward and your body in a straight line from head to heels. Lower your chest toward the floor by bending your elbows outward."
+  },
+  {
+    "key": "vital_agility_ladder_squat_jump_in_out",
+    "name": "Agility Ladder Agachamento Salto In Out",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Set up an agility ladder flat on the ground. Stand at one end of the ladder with your feet together. Jump both feet into the first square, then jump them out to either side."
+  },
+  {
+    "key": "vital_balls_slam_on_wall_squat",
+    "name": "Balls Slam On Wall Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Stand facing a sturdy wall, holding a medicine ball at chest height. Lower into a squat position, keeping your back straight and chest up. As you rise from the squat, explosively throw the ball against the wall."
+  },
+  {
+    "key": "vital_band_row_to_triceps",
+    "name": "Elástico Remada To Tríceps",
+    "muscle_group": "Costas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Anchor a resistance band at chest height and stand facing the anchor point. Grasp the band with both hands and step back to create tension. Pull the band towards your torso in a rowing motion, squeezing your shoulder blades together."
+  },
+  {
+    "key": "vital_band_single_leg_pistol_squat",
+    "name": "Elástico Unilateral Pistol Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Anchor a resistance band at waist height and hold it for support with both hands. Stand on one leg with the other leg extended in front of you. Slowly lower your body by bending the standing knee, keeping your chest up and back straight."
+  },
+  {
+    "key": "vital_barbell_bench_wide_grip_press",
+    "name": "Barra Bench Pegada Aberta Press",
+    "muscle_group": "Peito",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Lie flat on a bench and grasp the barbell with a grip wider than shoulder-width apart. Unrack the bar and hold it directly above your chest with arms fully extended. Slowly lower the barbell to your lower chest, keeping your elbows flared outward."
+  },
+  {
+    "key": "vital_barbell_close_grip_bench_press",
+    "name": "Barra Pegada Fechada Supino",
+    "muscle_group": "Tríceps",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Lie flat on a bench and grasp the barbell with a grip shoulder-width or slightly narrower apart. Unrack the bar and hold it directly above your chest with arms fully extended. Slowly lower the barbell to your lower chest, keeping your elbows close to your sides."
+  },
+  {
+    "key": "vital_barbell_deadlift_to_press",
+    "name": "Barra Levantamento Terra To Press",
+    "muscle_group": "Costas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with your feet hip-width apart with a barbell on the floor in front of you. Hinge at the hips and grasp the barbell with an overhand grip, keeping your back flat. Drive through your heels to stand upright, performing a deadlift."
+  },
+  {
+    "key": "vital_barbell_elevated_back_squat",
+    "name": "Barra Elevated Back Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Position a barbell on your upper back and stand with your heels elevated on plates or a wedge. Stand with feet shoulder-width apart and toes pointed slightly outward. Keeping your chest up and back straight, lower your body by bending your knees."
+  },
+  {
+    "key": "vital_barbell_elevated_front_squats",
+    "name": "Barra Elevated Front Agachamentos",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Position a barbell across the front of your shoulders with heels elevated on plates or a wedge. Stand with feet shoulder-width apart and cross your arms to secure the bar or use a clean grip. Keeping your elbows high and chest up, lower your body by bending your knees."
+  },
+  {
+    "key": "vital_barbell_good_morning_to_behind_neck_shoulder_press",
+    "name": "Barra Good Morning To Behind Neck Desenvolvimento",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Place a barbell across your upper back and stand with feet shoulder-width apart. Hinge forward at the hips with a slight bend in the knees, lowering your torso toward the ground. Keep your back flat and lower until you feel a stretch in your hamstrings."
+  },
+  {
+    "key": "vital_barbell_reverse_lunge_press",
+    "name": "Barra Inverso Afundo Press",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet hip-width apart holding a barbell at shoulder height in a front rack position. Step one foot back and lower your back knee toward the ground, entering a reverse lunge. At the bottom of the lunge, press the barbell overhead until your arms are fully extended."
+  },
+  {
+    "key": "vital_barbell_deadlift_to_curl",
+    "name": "Barra Levantamento Terra To Rosca",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with your feet hip-width apart with a barbell on the floor in front of you. Hinge at the hips and grasp the barbell with an underhand grip, keeping your back flat. Drive through your heels to stand upright, performing a deadlift."
+  },
+  {
+    "key": "vital_battle_rope_alternate_slam_in_out",
+    "name": "Battle Rope Alternate Slam In Out",
+    "muscle_group": "Bíceps",
+    "equipment": "Corda naval",
+    "uses_equipment": true,
+    "tips": "Stand in an athletic stance holding one end of the battle rope in each hand. Raise one arm overhead and slam the rope down to the ground while stepping that foot outward. Immediately raise the opposite arm and slam, stepping the other foot outward."
+  },
+  {
+    "key": "vital_battle_rope_russian_twist",
+    "name": "Battle Rope Russian Twist",
+    "muscle_group": "Abdômen",
+    "equipment": "Corda naval",
+    "uses_equipment": true,
+    "tips": "Sit on the floor in a slight recline with your knees bent and feet elevated or flat on the ground. Hold one end of a battle rope in both hands with arms extended in front of you. Rotate your torso to one side, bringing the rope toward the ground beside your hip."
+  },
+  {
+    "key": "vital_bench_frog_barbell_glute",
+    "name": "Bench Frog Barra Glute",
+    "muscle_group": "Glúteos",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Position your upper back on a flat bench with a barbell across your hips. Place your feet flat on the ground with knees bent and turned outward in a frog stance. Drive your hips upward by squeezing your glutes until your body forms a straight line from shoulders to knees."
+  },
+  {
+    "key": "vital_bench_frog_kick_band",
+    "name": "Bench Frog Kick Elástico",
+    "muscle_group": "Glúteos",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Place a resistance band just above your knees and position your upper back on a flat bench. Plant your feet on the ground with knees bent and turned outward in a frog stance. Drive your hips upward against the resistance of the band, squeezing your glutes at the top."
+  },
+  {
+    "key": "vital_boating",
+    "name": "Boating",
+    "muscle_group": "Cardio",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit on an elevated box or step, lean back slightly, and lift your feet off the ground to balance on your glutes. Hold a weighted cylindrical object (like a log or slosh pipe) with both hands diagonally across your body. Engage your core and twist your torso to one side, dipping one end of the cylinder downward like a kayak paddle."
+  },
+  {
+    "key": "vital_bosu_ball_dumbbell_deadlift_to_curl_press",
+    "name": "Bosu Halter Levantamento Terra To Rosca Press",
+    "muscle_group": "Pernas",
+    "equipment": "Bosu",
+    "uses_equipment": true,
+    "tips": "Stand on the flat side of a bosu ball holding a dumbbell in each hand. Hinge at the hips and lower the dumbbells toward the ground, performing a deadlift. Drive through your hips to stand upright on the bosu ball."
+  },
+  {
+    "key": "vital_bosu_ball_dumbbell_deadlift_to_lateral_raises",
+    "name": "Bosu Halter Levantamento Terra To Elevação Lateral",
+    "muscle_group": "Pernas",
+    "equipment": "Bosu",
+    "uses_equipment": true,
+    "tips": "Stand on the flat side of a bosu ball holding a dumbbell in each hand. Hinge at the hips and lower the dumbbells toward the ground in a deadlift motion. Drive through your hips to return to a standing position on the bosu ball."
+  },
+  {
+    "key": "vital_bosu_ball_kneeling_ball_slam",
+    "name": "Bosu Ajoelhado Ball Slam",
+    "muscle_group": "Ombros",
+    "equipment": "Bosu",
+    "uses_equipment": true,
+    "tips": "Kneel on the dome side of a bosu ball, maintaining a stable upright position. Hold a medicine ball or slam ball with both hands overhead. Engage your core and slam the ball forcefully down in front of you."
+  },
+  {
+    "key": "vital_bosu_ball_lateral_battle_rope_shuffle",
+    "name": "Bosu Lateral Battle Rope Shuffle",
+    "muscle_group": "Cardio",
+    "equipment": "Bosu",
+    "uses_equipment": true,
+    "tips": "Place a bosu ball flat-side down and stand to one side of it holding battle ropes in each hand. Shuffle laterally over the bosu ball to the opposite side, keeping a low athletic stance. While shuffling, continuously wave the battle ropes in an alternating pattern."
+  },
+  {
+    "key": "vital_bosu_ball_plank_toe_tap",
+    "name": "Bosu Prancha Toe Tap",
+    "muscle_group": "Abdômen",
+    "equipment": "Bosu",
+    "uses_equipment": true,
+    "tips": "Begin in a plank position with your hands on the flat side of a bosu ball and body in a straight line. Engage your core and tap your right foot out to the side, then return it to the starting position. Repeat with your left foot, alternating sides in a controlled manner."
+  },
+  {
+    "key": "vital_box_lateral_shuffle",
+    "name": "Box Lateral Shuffle",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand to the side of a low box or platform in an athletic stance. Step one foot onto the box, then bring the other foot up to meet it. Step the leading foot down to the other side of the box, followed by the trailing foot."
+  },
+  {
+    "key": "vital_burpee_to_broad_jump",
+    "name": "Burpee To Broad Salto",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet shoulder-width apart. Drop your hands to the ground and jump or step your feet back into a push-up position. Perform a push-up, then jump your feet back toward your hands."
+  },
+  {
+    "key": "vital_burpee_to_tuck_jump",
+    "name": "Burpee To Tuck Salto",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with your feet shoulder-width apart. Drop your hands to the ground and jump or step your feet back into a push-up position. Perform a push-up, then explosively jump your feet back toward your hands."
+  },
+  {
+    "key": "vital_cross_country",
+    "name": "Cross Country",
+    "muscle_group": "Cardio",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a high plank position with your hands directly under your shoulders. Drive your right knee toward your left elbow in a cross-body motion. Return to the starting position and repeat with your left knee toward your right elbow."
+  },
+  {
+    "key": "vital_diamond_cobra_push_up",
+    "name": "Diamond Cobra Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a push-up position with your hands forming a diamond shape under your chest. Lower your chest toward your hands, keeping your elbows close to your sides. At the bottom, lower your hips to the ground and extend your arms, arching your back into a cobra stretch."
+  },
+  {
+    "key": "vital_dragon_flag",
+    "name": "Dragon Flag",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie on a flat bench and grip the bench behind your head with both hands. Engage your core and lift your entire body off the bench, supported only by your upper back and shoulders. Keep your body in a straight line from shoulders to feet as you slowly lower toward the bench."
+  },
+  {
+    "key": "vital_dumbbell_close_chest_press",
+    "name": "Halter Close Supino",
+    "muscle_group": "Peito",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Lie flat on a bench holding a dumbbell in each hand at chest level. Press the dumbbells together and hold them touching throughout the movement. Lower the dumbbells toward your chest while maintaining constant inward pressure."
+  },
+  {
+    "key": "vital_dumbbell_deadlift_to_biceps_curl",
+    "name": "Halter Levantamento Terra To Bíceps Rosca",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with your feet hip-width apart holding a dumbbell in each hand. Hinge at the hips and lower the dumbbells toward the floor, keeping your back flat. Drive through your heels to stand back up, performing a deadlift."
+  },
+  {
+    "key": "vital_dumbbell_drop_step",
+    "name": "Halter Drop Step",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with your feet hip-width apart holding a dumbbell in each hand at your sides. Step one foot back and diagonally to the outside, lowering into a reverse diagonal lunge. Keep your front knee tracking over your toes and your torso upright."
+  },
+  {
+    "key": "vital_dumbbell_elevated_goblet_squats",
+    "name": "Halter Elevated Goblet Agachamentos",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with your heels elevated on plates or a wedge, holding a single dumbbell vertically at your chest in a goblet grip. Stand with feet shoulder-width apart and toes pointed slightly outward. Keeping your chest up and elbows pointing down, lower your body by bending your knees."
+  },
+  {
+    "key": "vital_dumbbell_elevated_squat_front_lunge",
+    "name": "Halter Elevated Agachamento Front Afundo",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with heels elevated on plates or a wedge, holding a dumbbell in each hand. Perform a squat by lowering your hips until your thighs are parallel to the ground. Return to the standing position, then step one foot forward into a lunge."
+  },
+  {
+    "key": "vital_dumbbell_goblet_squat_to_reverse_lunge",
+    "name": "Halter Goblet Agachamento To Inverso Afundo",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Hold a dumbbell vertically at your chest in a goblet grip, standing with feet shoulder-width apart. Lower into a goblet squat until your thighs are parallel to the ground. Return to standing, then step one foot back into a reverse lunge."
+  },
+  {
+    "key": "vital_dumbbell_hammer_press",
+    "name": "Halter Hammer Press",
+    "muscle_group": "Peito",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Lie flat on a bench holding a dumbbell in each hand with a neutral grip, palms facing each other. Hold the dumbbells at chest level with your elbows at approximately a 45-degree angle from your torso. Press the dumbbells upward until your arms are fully extended."
+  },
+  {
+    "key": "vital_dumbbell_incline_close_chest_press",
+    "name": "Halter Inclinado Close Supino",
+    "muscle_group": "Peito",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Set a bench to a 30-45 degree incline and lie back holding dumbbells pressed together at your chest. Maintain constant inward pressure on the dumbbells throughout the movement. Lower the dumbbells toward your upper chest while keeping them in contact."
+  },
+  {
+    "key": "vital_dumbbell_kneeling_hammer_curl_to_hammer_press",
+    "name": "Halter Ajoelhado Hammer Rosca To Hammer Press",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Kneel on both knees on a mat with a dumbbell in each hand using a neutral grip. Curl the dumbbells upward toward your shoulders in a hammer curl motion. From the top of the curl, press the dumbbells overhead until your arms are fully extended."
+  },
+  {
+    "key": "vital_dumbbell_lateral_raise_to_front_raise",
+    "name": "Halter Elevação Lateral To Elevação Frontal",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a dumbbell in each hand at your sides. Raise both arms out to the sides in a lateral raise until they are parallel to the ground. Lower the dumbbells back down, then raise both arms straight in front of you in a front raise."
+  },
+  {
+    "key": "vital_dumbbell_reverse_step",
+    "name": "Halter Inverso Step",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand facing a low step or platform holding a dumbbell in each hand at your sides. Step backward onto the platform with one foot, then bring the other foot up. Step back down one foot at a time, returning to the starting position."
+  },
+  {
+    "key": "vital_dumbbell_single_leg_arm_squat_press",
+    "name": "Halter Unilateral & Arm Agachamento Press",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand on one leg holding a dumbbell in the opposite hand at shoulder height. Lower into a single-leg squat by bending the standing knee, keeping your chest upright. As you rise from the squat, press the dumbbell overhead until your arm is fully extended."
+  },
+  {
+    "key": "vital_dumbbell_single_leg_deadlift_to_upright_row",
+    "name": "Halter Unilateral Levantamento Terra To Upright Remada",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand on one leg holding a dumbbell in each hand in front of your thighs. Hinge at the hips and lower the dumbbells toward the floor, extending the free leg behind you. Return to upright, then pull the dumbbells up along your body toward your chin in an upright row."
+  },
+  {
+    "key": "vital_dumbbell_step_up_box",
+    "name": "Halter Step Up Box",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand in front of a sturdy box or bench holding a dumbbell in each hand. Step one foot onto the box and drive through that heel to lift your body up. Bring the other foot onto the box to stand fully upright."
+  },
+  {
+    "key": "vital_dumbbell_transverse_lunges",
+    "name": "Halter Transverse Afundos",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet hip-width apart holding a dumbbell in each hand at your sides. Step one foot diagonally behind you in a transverse or curtsy lunge pattern. Lower your back knee toward the ground while keeping your front knee stable."
+  },
+  {
+    "key": "vital_dumbbell_windmill",
+    "name": "Halter Windmill",
+    "muscle_group": "Abdômen",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet slightly wider than shoulder-width apart, holding a dumbbell in one hand pressed overhead. Keep your eyes on the raised dumbbell and push your hip out to the side opposite the dumbbell. Slowly bend at the waist and lower your free hand down your inner leg toward the ground."
+  },
+  {
+    "key": "vital_dumbbell_single_leg_arm_deadlift_to_upright_row",
+    "name": "Halter Unilateral & Arm Levantamento Terra To Upright Remada",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand on one leg holding a dumbbell in the opposite hand. Hinge at the hips and lower the dumbbell toward the floor, extending the free leg behind you. Return to upright, then pull the dumbbell up along your body toward your chin."
+  },
+  {
+    "key": "vital_elevated_kettlebell_sumo_deadlift",
+    "name": "Elevated Kettlebell Sumo Levantamento Terra",
+    "muscle_group": "Glúteos",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Place a kettlebell on elevated plates or a low platform and stand over it in a wide sumo stance. Turn your feet outward at approximately 45 degrees and hinge at the hips to grasp the kettlebell. Keep your chest up, back flat, and knees tracking over your toes."
+  },
+  {
+    "key": "vital_exercise_ball_chest_press",
+    "name": "Bola Suíça Supino",
+    "muscle_group": "Peito",
+    "equipment": "Academia",
+    "uses_equipment": true,
+    "tips": "Sit on an exercise ball and walk your feet forward until your upper back is resting on the ball. Hold a dumbbell in each hand at chest level with your feet flat on the ground. Press the dumbbells upward until your arms are fully extended."
+  },
+  {
+    "key": "vital_exercise_ball_dumbbell_press_glute_bridge",
+    "name": "Bola Suíça Halter Press Ponte De Glúteos",
+    "muscle_group": "Peito",
+    "equipment": "Academia",
+    "uses_equipment": true,
+    "tips": "Sit on an exercise ball and walk forward until your upper back rests on the ball. Raise your hips into a glute bridge position and hold a dumbbell in each hand at chest height. Press the dumbbells upward until your arms are fully extended."
+  },
+  {
+    "key": "vital_exercise_ball_incline_chest_press",
+    "name": "Bola Suíça Inclinado Supino",
+    "muscle_group": "Peito",
+    "equipment": "Academia",
+    "uses_equipment": true,
+    "tips": "Place your feet on an exercise ball and your hands on the ground in a push-up position. Walk your hands back toward the ball so your upper body is at an incline angle. Lower your chest toward the ground by bending your elbows."
+  },
+  {
+    "key": "vital_exercise_ball_reverse_superman",
+    "name": "Bola Suíça Inverso Superman",
+    "muscle_group": "Costas",
+    "equipment": "Academia",
+    "uses_equipment": true,
+    "tips": "Lie face down with your hips on an exercise ball and your feet anchored against a wall or floor. Place your hands behind your head or extend your arms in front of you. Keeping your core engaged, lift your upper body and extend your back until your body is in a straight line."
+  },
+  {
+    "key": "vital_exercise_ball_windmill",
+    "name": "Bola Suíça Windmill",
+    "muscle_group": "Abdômen",
+    "equipment": "Academia",
+    "uses_equipment": true,
+    "tips": "Lie on your back with your arms extended out to the sides and an exercise ball held between your feet. Lift your legs to a 90-degree angle, squeezing the ball between your feet. Slowly lower your legs to one side toward the ground, rotating at the hips."
+  },
+  {
+    "key": "vital_exercise_oblique_rotation_exercise_ball_kettlebell",
+    "name": "Exercise Oblique Rotation Bola Suíça Kettlebell",
+    "muscle_group": "Abdômen",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Sit on an exercise ball with your feet flat on the ground and hold a kettlebell with both hands at chest height. Lean back slightly to engage your core and maintain a stable position on the ball. Rotate your torso to one side, bringing the kettlebell toward your hip."
+  },
+  {
+    "key": "vital_hex_bar_deadlift_to_shrug",
+    "name": "Hex Bar Levantamento Terra To Encolhimento",
+    "muscle_group": "Costas",
+    "equipment": "Academia",
+    "uses_equipment": true,
+    "tips": "Step inside a hex bar with feet hip-width apart and grip the handles. Hinge at the hips and bend your knees to lower to the bar, keeping your back flat. Drive through your heels to stand upright, performing a deadlift."
+  },
+  {
+    "key": "vital_hex_bar_deadlift",
+    "name": "Hex Bar Levantamento Terra",
+    "muscle_group": "Pernas",
+    "equipment": "Academia",
+    "uses_equipment": true,
+    "tips": "Step inside a hex bar with feet hip-width apart. Hinge at the hips and bend your knees to grip the handles at your sides. Keep your back flat, chest up, and shoulders retracted."
+  },
+  {
+    "key": "vital_icky_shuffle_ladder_drill",
+    "name": "Icky Shuffle Ladder Drill",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Set up an agility ladder flat on the ground and stand at one end. Step your right foot into the first square, then your left foot, then step your right foot out to the right side of the ladder. Step your left foot into the next square, then your right foot, then step your left foot out to the left side."
+  },
+  {
+    "key": "vital_incline_bench_press_alternate_arm",
+    "name": "Inclinado Supino Alternate Arm",
+    "muscle_group": "Peito",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Set an incline bench to 30-45 degrees and lie back holding a dumbbell in each hand at chest height. Press one arm upward until fully extended while keeping the other dumbbell at chest level. Lower the extended arm back to chest height, then press the opposite arm upward."
+  },
+  {
+    "key": "vital_incline_hammer_press_to_hammer_curl",
+    "name": "Inclinado Hammer Press To Hammer Rosca",
+    "muscle_group": "Peito",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Set a bench to a 30-45 degree incline and lie back holding a dumbbell in each hand with a neutral grip. Press both dumbbells upward from your chest until your arms are fully extended. Lower the dumbbells back to your chest, then sit up slightly and perform a hammer curl by curling the dumbbells toward your shoulders."
+  },
+  {
+    "key": "vital_kettlebell_elevated_squat_to_front_lunges",
+    "name": "Kettlebell Elevated Agachamento To Front Afundos",
+    "muscle_group": "Pernas",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand with heels elevated on plates or a wedge, holding a kettlebell in a goblet grip at your chest. Lower into a squat until your thighs are parallel to the ground. Return to standing, then step one foot forward into a front lunge."
+  },
+  {
+    "key": "vital_kettlebell_elevated_squat",
+    "name": "Kettlebell Elevated Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand with your heels elevated on plates or a wedge, holding a kettlebell in a goblet grip at your chest. Stand with feet shoulder-width apart and toes pointed slightly outward. Keeping your chest up and elbows pointing down, lower your body by bending your knees."
+  },
+  {
+    "key": "vital_kettlebell_plyo_deadlift_to_box_jump",
+    "name": "Kettlebell Plyo Levantamento Terra To Box Salto",
+    "muscle_group": "Pernas",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand with a kettlebell on the floor in front of a plyometric box. Perform a kettlebell deadlift by hinging at the hips and driving upward explosively. Set the kettlebell down and immediately transition into a box jump."
+  },
+  {
+    "key": "vital_kettlebell_staggered_stance_stiff_deadlift",
+    "name": "Kettlebell Staggered Stance Stiff Levantamento Terra",
+    "muscle_group": "Pernas",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand in a staggered stance with one foot slightly ahead of the other, holding a kettlebell in each hand. Keeping most of your weight on the front foot, hinge at the hips and lower the kettlebells toward the ground. Keep your back flat and a slight bend in the front knee throughout."
+  },
+  {
+    "key": "vital_kettlebell_walking_lateral_squat",
+    "name": "Kettlebell Walking Lateral Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a kettlebell at your chest in a goblet grip. Step one foot out wide and lower into a lateral squat by shifting your weight over that foot. Keep the other leg straight and both feet flat on the ground."
+  },
+  {
+    "key": "vital_kneeling_ball_slam",
+    "name": "Ajoelhado Ball Slam",
+    "muscle_group": "Ombros",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Kneel on both knees on a mat with your hips stacked over your knees. Hold a medicine ball or slam ball with both hands overhead. Engage your core and forcefully slam the ball straight down in front of you."
+  },
+  {
+    "key": "vital_kneeling_hammer_curl_to_hammer_shoulder_press",
+    "name": "Ajoelhado Hammer Rosca To Hammer Desenvolvimento",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Kneel on both knees with a dumbbell in each hand using a neutral grip, arms extended at your sides. Curl the dumbbells up to shoulder height in a hammer curl motion. Press the dumbbells overhead until your arms are fully extended."
+  },
+  {
+    "key": "vital_kneeling_kettlebell_around_the_world",
+    "name": "Ajoelhado Kettlebell Around The World",
+    "muscle_group": "Ombros",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Kneel on both knees holding a kettlebell by the horns with both hands. Begin passing the kettlebell around your body in a circular motion, transferring it from hand to hand. Keep your core braced and avoid rotating your torso as the kettlebell moves."
+  },
+  {
+    "key": "vital_kneeling_landmine_oblique_twist",
+    "name": "Ajoelhado Landmine Oblique Twist",
+    "muscle_group": "Abdômen",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Kneel in front of a landmine apparatus holding the barbell end with both hands at chest height. Brace your core and rotate your torso to one side, lowering the bar toward the ground. Return to the center and rotate to the opposite side in a controlled arc."
+  },
+  {
+    "key": "vital_kneeling_quad_extension",
+    "name": "Ajoelhado Quad Extensão",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Kneel on both knees on a mat with your body upright. Slowly lean back by extending at the knee joint, lowering your torso toward the ground. Keep your hips forward and your body in a straight line from head to knees."
+  },
+  {
+    "key": "vital_kneeling_single_arm_arnold_shoulder_press",
+    "name": "Ajoelhado Unilateral Arnold Desenvolvimento",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Kneel on one knee with a dumbbell in the hand on the side of the raised knee. Hold the dumbbell in front of your shoulder with your palm facing you and elbow bent. Press the dumbbell upward while rotating your palm outward."
+  },
+  {
+    "key": "vital_landmine_sissy_squat",
+    "name": "Landmine Sissy Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Place a barbell in a landmine sleeve and stand holding the end of the bar in front of you. Stand with feet shoulder-width apart and use the bar for balance. Lean back slightly and bend your knees, allowing your body to lower toward the ground."
+  },
+  {
+    "key": "vital_landmine_kneeling_hip_thrust",
+    "name": "Landmine Ajoelhado Elevação Pélvica",
+    "muscle_group": "Glúteos",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Place a barbell in a landmine sleeve and kneel in front of it with the bar end positioned at your hips. Sit back on your heels in a tall kneeling position with the bar resting at hip level. Drive your hips forward explosively, pressing the bar upward through hip extension."
+  },
+  {
+    "key": "vital_landmine_reverse_lunges_twist",
+    "name": "Landmine Inverso Afundos Twist",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand holding the end of a landmine barbell with both hands at chest height. Step one foot back into a reverse lunge, lowering your back knee toward the ground. At the bottom of the lunge, rotate your torso toward the front knee, bringing the bar to that side."
+  },
+  {
+    "key": "vital_landmine_sit_ups",
+    "name": "Landmine Sit Ups",
+    "muscle_group": "Abdômen",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Anchor a barbell in a landmine sleeve and sit on the floor with knees bent and feet flat. Hold the end of the bar with both hands and extend your arms forward at chest level. Lower your torso toward the ground in a slow and controlled manner."
+  },
+  {
+    "key": "vital_landmine_squat_to_press",
+    "name": "Landmine Agachamento To Press",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand holding the end of a landmine barbell with both hands at chest height. Perform a squat by lowering your hips until your thighs are parallel to the ground. As you drive upward from the squat, press the bar overhead until your arms are fully extended."
+  },
+  {
+    "key": "vital_landmine_stiff_stance_deadlift",
+    "name": "Landmine Stiff Stance Levantamento Terra",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Anchor a barbell in a landmine sleeve and stand facing away from the anchor with feet hip-width apart. Hold the end of the bar with both hands behind you or from the side. Hinge at the hips with a slight knee bend, lowering the bar toward the ground."
+  },
+  {
+    "key": "vital_lateral_burpee_box_step_overs",
+    "name": "Lateral Burpee Box Step Overs",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand beside a plyo box in a wide stance. Place your hands on top of the box and jump your feet back into a plank position. Perform a push-up, then jump your feet up and over the box to land on the other side."
+  },
+  {
+    "key": "vital_lateral_shuffle_battle_rope",
+    "name": "Lateral Shuffle Battle Rope",
+    "muscle_group": "Bíceps",
+    "equipment": "Corda naval",
+    "uses_equipment": true,
+    "tips": "Stand in an athletic stance holding one end of a battle rope in each hand. Begin alternating rope waves while simultaneously shuffling laterally in one direction. After several steps, shuffle back in the opposite direction while continuing the rope waves."
+  },
+  {
+    "key": "vital_lateral_walking_lunges",
+    "name": "Lateral Walking Afundos",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with feet together and hands on your hips or extended in front. Step one foot out wide to the side and lower into a lateral lunge by shifting your weight over that foot. Keep the opposite leg straight and both feet flat on the ground."
+  },
+  {
+    "key": "vital_lunges_alternate_biceps_curl",
+    "name": "Afundos Alternate Bíceps Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with feet hip-width apart holding a dumbbell in each hand at your sides. Step one foot forward into a lunge, lowering your back knee toward the ground. As you lower into the lunge, curl both dumbbells toward your shoulders."
+  },
+  {
+    "key": "vital_med_ball_slam_burpee",
+    "name": "Medicine Ball Slam Burpee",
+    "muscle_group": "Pernas",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Stand holding a medicine ball with both hands overhead. Slam the ball forcefully down to the ground, then immediately drop into a burpee. Place your hands on the ground, jump your feet back, and perform a push-up."
+  },
+  {
+    "key": "vital_med_ball_slam_on_floor_in_lunges",
+    "name": "Medicine Ball Slam On Floor In Afundos",
+    "muscle_group": "Pernas",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Stand in a lunge stance with one foot forward, holding a medicine ball overhead. Lower into the lunge and simultaneously slam the medicine ball down to the ground. Pick the ball up and return to the starting position."
+  },
+  {
+    "key": "vital_med_ball_throw_behind_shoulder",
+    "name": "Medicine Ball Throw Behind Shoulder",
+    "muscle_group": "Ombros",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a medicine ball in both hands at your chest. Rotate your torso to one side and bring the ball beside your hip. Explosively throw the ball back and over that shoulder toward a wall or partner."
+  },
+  {
+    "key": "vital_medicine_ball_squat_throw",
+    "name": "Medicine Ball Agachamento Throw",
+    "muscle_group": "Pernas",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a medicine ball at chest height. Lower into a squat until your thighs are parallel to the ground. Explosively stand up and throw the ball vertically as high as possible."
+  },
+  {
+    "key": "vital_medicine_ball_walking_lunge_twist",
+    "name": "Medicine Ball Walking Afundo Twist",
+    "muscle_group": "Pernas",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Stand with feet together holding a medicine ball at chest height with arms extended. Step one foot forward into a lunge and lower your back knee toward the ground. At the bottom of the lunge, rotate your torso and the ball toward the front knee."
+  },
+  {
+    "key": "vital_plank_ball_slap",
+    "name": "Prancha Ball Slap",
+    "muscle_group": "Abdômen",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Start in a plank position with your hands on the ground and a medicine ball placed just outside one hand. Reach one hand across your body and tap or slap the ball, then return to the plank. Alternate hands, tapping the ball from each side while maintaining a rigid plank position."
+  },
+  {
+    "key": "vital_plank_dumbbell_drag",
+    "name": "Prancha Halter Drag",
+    "muscle_group": "Abdômen",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Start in a high plank position with a dumbbell on the ground just outside one hand. Reach the opposite hand under your torso and drag the dumbbell to the other side. Return to the plank position and repeat with the other hand dragging the dumbbell back."
+  },
+  {
+    "key": "vital_plank_in_out",
+    "name": "Prancha In Out",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a forearm or high plank position with your core engaged and body in a straight line. Jump both feet outward to a wide stance, then jump them back to the starting position. Maintain a stable plank with your hips level throughout the movement."
+  },
+  {
+    "key": "vital_plank_pose_sliding_around_the_kettlebell",
+    "name": "Prancha Pose Sliding Around The Kettlebell",
+    "muscle_group": "Abdômen",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Place a kettlebell on the floor and start in a high plank position with the kettlebell to one side. Move your body in a circular pattern around the kettlebell by stepping your hands and feet alternately. Complete a full circle around the kettlebell while maintaining a plank."
+  },
+  {
+    "key": "vital_plank_single_arm_dumbbell_triceps",
+    "name": "Prancha Unilateral Halter Tríceps",
+    "muscle_group": "Tríceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Start in a high plank position with one hand on a dumbbell and the other flat on the ground. From the plank, perform a triceps kickback by bending the elbow of the dumbbell arm to 90 degrees. Extend the dumbbell back by straightening your elbow until your arm is parallel to the ground."
+  },
+  {
+    "key": "vital_plank_t_twist",
+    "name": "Prancha T Twist",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a high plank position with your hands shoulder-width apart. Lift one hand off the ground and rotate your torso, opening your chest toward the ceiling. Extend the raised arm straight up so your body forms a T shape."
+  },
+  {
+    "key": "vital_plyo_step_up",
+    "name": "Plyo Step Up",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand in front of a sturdy plyo box or bench. Step one foot onto the box and explosively drive through that heel to jump upward. Switch feet in the air so the opposite foot lands on the box."
+  },
+  {
+    "key": "vital_plyometric_push_ups",
+    "name": "Plyometric Flexões",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a standard push-up position with your hands shoulder-width apart. Lower your chest toward the ground, then explosively push yourself upward. Generate enough force to lift your hands off the ground at the top of the movement."
+  },
+  {
+    "key": "vital_resistance_band_arms_raise",
+    "name": "Elástico Arms Raise",
+    "muscle_group": "Ombros",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Stand on the center of a resistance band with feet shoulder-width apart, holding an end in each hand. Keep your arms straight and raise them in front of you until they are parallel to the ground. Hold briefly, then slowly lower your arms back to the starting position."
+  },
+  {
+    "key": "vital_resistance_band_kettlebell_swing",
+    "name": "Elástico Kettlebell Swing",
+    "muscle_group": "Glúteos",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Attach a resistance band to a kettlebell and anchor the other end behind you. Stand with feet shoulder-width apart and hinge at the hips to grasp the kettlebell. Drive your hips forward explosively to swing the kettlebell to shoulder height."
+  },
+  {
+    "key": "vital_resistance_band_kneeling_crunch",
+    "name": "Elástico Ajoelhado Abdominal",
+    "muscle_group": "Abdômen",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Anchor a resistance band overhead and kneel on a mat facing the anchor point. Grasp the band with both hands behind your head. Crunch your torso downward by flexing your spine, bringing your elbows toward your knees."
+  },
+  {
+    "key": "vital_resistance_band_row_to_triceps",
+    "name": "Elástico Remada To Tríceps",
+    "muscle_group": "Costas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Anchor a resistance band at chest height and stand facing the anchor. Grasp the band with both hands and step back to create tension. Pull the band toward your torso in a rowing motion, squeezing your shoulder blades together."
+  },
+  {
+    "key": "vital_resistance_band_stepper_in_out_jump",
+    "name": "Elástico Stepper In Out Salto",
+    "muscle_group": "Pernas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Place a resistance band just above your knees and stand on a low stepper or platform. Jump both feet out to the sides of the stepper and back in, moving against the band tension. Maintain a slight squat position throughout the movement."
+  },
+  {
+    "key": "vital_resistance_band_single_leg_glute",
+    "name": "Elástico Unilateral Glute",
+    "muscle_group": "Glúteos",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Place a resistance band just above your knees and stand on one leg near a wall for balance. Hinge slightly at the hips and kick the banded leg back and outward against the resistance. Squeeze your glutes at the top of the movement."
+  },
+  {
+    "key": "vital_reverse_lunges_slider_lateral_raise",
+    "name": "Inverso Afundos Slider Elevação Lateral",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with feet hip-width apart holding a dumbbell in each hand, with sliders under your feet if available. Step one foot back into a reverse lunge, lowering your back knee toward the ground. As you lower into the lunge, raise both arms laterally to shoulder height."
+  },
+  {
+    "key": "vital_seated_row_machine",
+    "name": "Sentado Remada Máquina",
+    "muscle_group": "Costas",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Sit at a cable row machine with your feet on the footrests and knees slightly bent. Grasp the handles with an overhand or neutral grip and sit upright with your back straight. Pull the handles toward your lower chest, squeezing your shoulder blades together."
+  },
+  {
+    "key": "vital_single_arm_leg_dumbbell_deadlift_to_upright_row",
+    "name": "Unilateral Leg Halter Levantamento Terra To Upright Remada",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand on one leg holding a dumbbell in the hand on the same side. Hinge at the hips and lower the dumbbell toward the floor, extending the free leg behind you. Return to upright, then pull the dumbbell up along your body to chin height."
+  },
+  {
+    "key": "vital_single_leg_arm_dumbbell_shoulder_press",
+    "name": "Unilateral & Arm Halter Desenvolvimento",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand on one leg holding a dumbbell in the opposite hand at shoulder height. Press the dumbbell overhead until your arm is fully extended. Lower the dumbbell back to shoulder height with control."
+  },
+  {
+    "key": "vital_single_leg_box_jump",
+    "name": "Unilateral Box Salto",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand on one leg in front of a sturdy plyo box. Bend your standing knee and swing your arms to generate momentum. Explode off the single leg and land on top of the box with both feet."
+  },
+  {
+    "key": "vital_single_leg_dumbbell_shoulder_press",
+    "name": "Unilateral Halter Desenvolvimento",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand on one leg with a dumbbell in each hand at shoulder height. Press both dumbbells overhead until your arms are fully extended. Lower the dumbbells back to shoulder height with control."
+  },
+  {
+    "key": "vital_single_leg_glute_raise_holds_single_arm_dumbbell",
+    "name": "Unilateral Glute Raise Holds & Unilateral Halter",
+    "muscle_group": "Glúteos",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Lie on your back with one knee bent and the other leg extended, holding a dumbbell in the opposite hand. Drive the hips upward by contracting the glute of the bent leg into a single-leg bridge. At the top, perform a dumbbell press or lateral raise with the arm holding the weight."
+  },
+  {
+    "key": "vital_single_leg_glute_raise_holds_with_dumbbell_chest_press",
+    "name": "Unilateral Glute Raise Holds With Halter Supino",
+    "muscle_group": "Glúteos",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Lie on your back with one knee bent, the other leg extended, and a dumbbell in each hand. Drive the hips upward into a single-leg glute bridge and hold the position. With your hips elevated, press both dumbbells upward from your chest until arms are fully extended."
+  },
+  {
+    "key": "vital_single_leg_hop_jump",
+    "name": "Unilateral Hop Salto",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand on one leg with the other leg slightly bent and lifted. Bend your standing knee slightly and hop forward, backward, or laterally on the single leg. Land softly with a bent knee to absorb the impact."
+  },
+  {
+    "key": "vital_single_leg_ball_slam",
+    "name": "Unilateral Ball Slam",
+    "muscle_group": "Ombros",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Stand on one leg holding a medicine ball overhead with both hands. Engage your core and forcefully slam the ball to the ground in front of you. Maintain your balance on the single leg throughout the slam."
+  },
+  {
+    "key": "vital_slam_ball_hurdle_squat",
+    "name": "Slam Ball Hurdle Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Stand holding a slam ball at chest height with a hurdle or low obstacle in front of you. Squat down and then explosively jump or step over the hurdle, maintaining control of the ball. Land softly on the other side and squat again."
+  },
+  {
+    "key": "vital_sled_drag",
+    "name": "Sled Drag",
+    "muscle_group": "Pernas",
+    "equipment": "Trenó",
+    "uses_equipment": true,
+    "tips": "Load a weighted sled and attach a harness or rope to your body or hands. Stand facing away from the sled and lean forward into the harness. Drive your feet into the ground and walk or run forward, pulling the sled behind you."
+  },
+  {
+    "key": "vital_slider_split",
+    "name": "Slider Split",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with a slider disc under one foot and your feet together. Slide the back foot backward as you lower into a split squat position. Keep your front knee tracking over your toes and your torso upright."
+  },
+  {
+    "key": "vital_slider_upright_row",
+    "name": "Slider Upright Remada",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Place both hands on slider discs and start in a high plank position. Pull both slider discs toward your chest simultaneously, bending your elbows outward as in an upright row. Extend your arms back out to the starting plank position."
+  },
+  {
+    "key": "vital_slow_eccentric_slider_hamstring_curl",
+    "name": "Slow Eccentric Slider Hamstring Rosca",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie on your back with your heels on slider discs and your arms flat on the ground. Drive your hips upward into a bridge position by contracting your glutes. Slowly slide both heels away from your body, extending your legs over a count of 3-5 seconds."
+  },
+  {
+    "key": "vital_standing_dumbbell_shoulder_press",
+    "name": "Em Pé Halter Desenvolvimento",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a dumbbell in each hand at shoulder height with palms facing forward. Brace your core and press both dumbbells overhead until your arms are fully extended. Slowly lower the dumbbells back to shoulder height."
+  },
+  {
+    "key": "vital_standing_kettlebell_around_the_world",
+    "name": "Em Pé Kettlebell Around The World",
+    "muscle_group": "Ombros",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a kettlebell by the horns with both hands. Begin passing the kettlebell around your body in a circular motion, transferring it from hand to hand. Keep your core engaged and your hips stable as the kettlebell moves around you."
+  },
+  {
+    "key": "vital_stepper_lateral_shuffle",
+    "name": "Stepper Lateral Shuffle",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand to one side of a stepper or low platform in an athletic stance. Shuffle laterally, stepping up onto the stepper with the lead foot and then bringing the trailing foot up. Immediately step down on the opposite side and continue shuffling in the same direction."
+  },
+  {
+    "key": "vital_sumo_kettlebell_single_arm_upright_row",
+    "name": "Sumo Kettlebell Unilateral Upright Remada",
+    "muscle_group": "Ombros",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand in a wide sumo stance with toes pointed outward, holding a kettlebell in one hand. Lower into a slight sumo squat, allowing the kettlebell to hang in front of you. Drive through your hips to stand while simultaneously pulling the kettlebell upward along your body to chin height."
+  },
+  {
+    "key": "vital_t_bar_deadlift_to_row",
+    "name": "T-bar Levantamento Terra To Remada",
+    "muscle_group": "Costas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Load a T-bar row machine and stand over the bar with feet hip-width apart. Hinge at the hips and grasp the handles, keeping your back flat. Perform a deadlift by driving through your heels to stand upright."
+  },
+  {
+    "key": "vital_trx_band_pistol_squat",
+    "name": "Trx Elástico Pistol Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Suspensão (TRX)",
+    "uses_equipment": true,
+    "tips": "Hold a TRX band with both hands and stand on one leg, extending the other leg in front of you. Lower your body into a single-leg squat by bending the standing knee. Use the TRX for balance assistance, keeping your torso upright as you descend."
+  },
+  {
+    "key": "vital_trx_band_seated_in_out",
+    "name": "Trx Elástico Sentado In & Out",
+    "muscle_group": "Abdômen",
+    "equipment": "Suspensão (TRX)",
+    "uses_equipment": true,
+    "tips": "Sit facing the TRX anchor with your hands in the handles and lean back slightly. Lift your feet off the ground and extend your legs outward, leaning back further. Pull your knees toward your chest while bringing your torso upright."
+  },
+  {
+    "key": "vital_trx_band_with_glute_raise_curl",
+    "name": "Trx Elástico With Glute Raise Rosca",
+    "muscle_group": "Glúteos",
+    "equipment": "Suspensão (TRX)",
+    "uses_equipment": true,
+    "tips": "Lie on your back and place both heels in TRX straps with your legs extended. Drive your hips upward into a glute bridge by pressing through your heels. From the elevated position, curl both heels toward your glutes by bending your knees."
+  },
+  {
+    "key": "vital_trx_kettlebell_deadlift_to_curl",
+    "name": "Trx Kettlebell Levantamento Terra To Rosca",
+    "muscle_group": "Pernas",
+    "equipment": "Suspensão (TRX)",
+    "uses_equipment": true,
+    "tips": "Hold TRX handles for balance and stand with a kettlebell on the floor between your feet. Hinge at the hips and grasp the kettlebell with both hands. Drive through your heels to stand upright, performing a deadlift."
+  },
+  {
+    "key": "vital_viking_press_trunk_rotation",
+    "name": "Viking Press Trunk Rotation",
+    "muscle_group": "Abdômen",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand at a viking press machine and grasp the handles at shoulder height. Push the handles away from your body while rotating your torso in the direction of the press. Return to the center and press in the opposite direction, rotating your torso the other way."
+  },
+  {
+    "key": "vital_vipr_lateral_shuffle",
+    "name": "Vipr Lateral Shuffle",
+    "muscle_group": "Cardio",
+    "equipment": "ViPR",
+    "uses_equipment": true,
+    "tips": "Hold a ViPR tube vertically or horizontally at chest level. Begin shuffling laterally in one direction while maintaining the ViPR position. After several steps, shuffle in the opposite direction."
+  },
+  {
+    "key": "vital_ab_wheel_rollout_kneeling",
+    "name": "Ab Wheel Rollout (Ajoelhado)",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Kneel on the floor and grip an ab wheel with both hands directly below your shoulders. Engage your core and slowly roll the wheel forward, extending your body toward the ground. Continue rolling until your torso is nearly parallel to the floor without touching it."
+  },
+  {
+    "key": "vital_cable_crunch",
+    "name": "Polia Abdominal",
+    "muscle_group": "Abdômen",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Attach a rope to the high pulley of a cable machine and kneel facing the machine. Hold the rope behind your head with both hands and position your hips back slightly. Engage your core and curl your torso downward, bringing your elbows toward your knees."
+  },
+  {
+    "key": "vital_cross_body_mountain_climbers",
+    "name": "Cross-body Mountain Climbers",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a high plank position with your hands directly under your shoulders and body in a straight line. Engage your core and drive your right knee toward your left elbow. Return your right foot to the starting position, then immediately drive your left knee toward your right elbow."
+  },
+  {
+    "key": "vital_decline_bench_crunch",
+    "name": "Declinado Bench Abdominal",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Position yourself on a decline bench with your feet secured under the pads and hands placed behind your head. Engage your core and curl your upper body upward toward your knees. Pause at the top of the movement, fully contracting your abs."
+  },
+  {
+    "key": "vital_decline_elbow_plank",
+    "name": "Declinado Elbow Prancha",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Place your forearms on the floor and position your feet on an elevated surface such as a bench. Align your body in a straight line from head to heels, engaging your core fully. Keep your hips level and avoid raising or dropping your lower back."
+  },
+  {
+    "key": "vital_dumbbell_chopper",
+    "name": "Halter Chopper",
+    "muscle_group": "Abdômen",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a dumbbell with both hands. Raise the dumbbell diagonally overhead to one side, rotating your torso slightly. In a controlled chopping motion, bring the dumbbell diagonally down toward the opposite hip, rotating your torso."
+  },
+  {
+    "key": "vital_dumbbell_drag",
+    "name": "Halter Drag",
+    "muscle_group": "Abdômen",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Start in a high plank position with a dumbbell placed outside your right hand. Engage your core and keep your hips level throughout the movement. Reach under your body with your left hand and drag the dumbbell to the left side."
+  },
+  {
+    "key": "vital_flutter_kick",
+    "name": "Flutter Kick",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with your legs extended and hands placed beneath your lower back for support. Lift both legs a few inches off the ground, engaging your core. Alternately raise and lower each leg in a small, controlled fluttering motion."
+  },
+  {
+    "key": "vital_half_sit_ups",
+    "name": "Half Sit Ups",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with knees bent, feet flat on the floor, and hands placed behind your head. Engage your core and curl your upper body upward until your torso reaches a 45-degree angle. Pause briefly at the halfway point, keeping your lower back in contact with the floor."
+  },
+  {
+    "key": "vital_plank_hip_dip",
+    "name": "Prancha Hip Dip",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a forearm plank position with your elbows beneath your shoulders and body in a straight line. Engage your core and slowly rotate your hips to the right, dipping toward the floor. Return to the center plank position before dipping your hips to the left."
+  },
+  {
+    "key": "vital_russian_twist_dumbbell",
+    "name": "Russian Twist Halter",
+    "muscle_group": "Abdômen",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Sit on the floor with knees bent, feet slightly elevated, and lean back to a 45-degree angle. Hold a dumbbell with both hands in front of your chest. Rotate your torso to the right, bringing the dumbbell beside your right hip."
+  },
+  {
+    "key": "vital_standard_plank",
+    "name": "Standard Prancha",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Place your forearms on the ground with elbows directly below your shoulders. Extend your legs behind you, resting on the balls of your feet. Align your body in a straight line from head to heels, engaging your core."
+  },
+  {
+    "key": "vital_toe_touch_crunch",
+    "name": "Toe Touch Abdominal",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back and raise your legs straight up perpendicular to the floor. Extend your arms toward the ceiling. Engage your core and reach your hands toward your feet by lifting your shoulders off the ground."
+  },
+  {
+    "key": "vital_v_up",
+    "name": "V-up",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with your arms extended overhead and legs straight. Simultaneously lift your legs and upper body off the ground, reaching your hands toward your feet. Form a V-shape with your body at the top of the movement."
+  },
+  {
+    "key": "vital_barbell_curl_narrow_grip",
+    "name": "Barra Rosca Pegada Fechada",
+    "muscle_group": "Bíceps",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and grip the barbell with a supinated grip narrower than shoulder-width. Hold the barbell with arms fully extended in front of your thighs. Keeping your elbows tucked in, curl the barbell upward toward your chest."
+  },
+  {
+    "key": "vital_biceps_curl",
+    "name": "Bíceps Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart, holding a dumbbell in each hand with arms extended and palms facing forward. Keeping your elbows close to your torso, curl both dumbbells upward toward your shoulders. Pause at the top, squeezing your biceps."
+  },
+  {
+    "key": "vital_cable_pull",
+    "name": "Polia Pull",
+    "muscle_group": "Costas",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Attach a handle to the cable machine and set the pulley at the desired height. Grasp the handle and position yourself with feet shoulder-width apart and slight knee bend. Pull the handle toward your torso by driving your elbow back and down."
+  },
+  {
+    "key": "vital_cable_triceps_pushdown_v_bar_attachment",
+    "name": "Polia Tríceps Pushdown (v-bar Attachment)",
+    "muscle_group": "Tríceps",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Attach a v-bar to the high pulley of a cable machine and stand facing the machine. Grasp the v-bar with an overhand grip, elbows tucked close to your sides. With your upper arms stationary, push the bar downward until your arms are fully extended."
+  },
+  {
+    "key": "vital_close_grip_barbell_bench_press",
+    "name": "Pegada Fechada Barra Supino",
+    "muscle_group": "Tríceps",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Lie flat on a bench and grip the barbell with hands slightly narrower than shoulder-width apart. Unrack the barbell and hold it directly above your chest with arms extended. Lower the barbell slowly toward your lower chest, keeping your elbows close to your body."
+  },
+  {
+    "key": "vital_cross_body_hammer_curl",
+    "name": "Cross-body Hammer Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand holding a dumbbell in each hand with arms extended and palms facing your torso. Curl the right dumbbell diagonally across your body toward your left shoulder. Pause at the top and squeeze the bicep."
+  },
+  {
+    "key": "vital_dumbbell_biceps_curl_up",
+    "name": "Halter Bíceps Rosca Up",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand holding dumbbells in both hands with palms facing forward and arms fully extended. Curl both dumbbells simultaneously upward toward your shoulders. Keep your elbows stationary and close to your sides throughout the movement."
+  },
+  {
+    "key": "vital_dumbbell_forearms_curl",
+    "name": "Halter Forearms Rosca",
+    "muscle_group": "Braços",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Sit on the edge of a bench and rest your forearms on your thighs, palms facing upward. Hold a dumbbell in each hand with your wrists just beyond your knees. Curl the dumbbells upward by flexing your wrists."
+  },
+  {
+    "key": "vital_dumbbell_waiter_curl",
+    "name": "Halter Waiter Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand holding one dumbbell with both hands, cupping the upper weight plate with palms facing upward. Keep your elbows tucked close to your sides. Curl the dumbbell upward toward your chin by flexing your elbows."
+  },
+  {
+    "key": "vital_dumbbell_weighted_arm_circle",
+    "name": "Halter Weighted Arm Circle",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a light dumbbell in each hand, arms extended at your sides. Raise your arms to shoulder height and make small circular motions forward. Gradually increase the size of the circles over several repetitions."
+  },
+  {
+    "key": "vital_ez_bar_curl",
+    "name": "Barra W Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand upright holding an ez bar with a shoulder-width semi-supinated grip. Allow the bar to hang at arm's length in front of your hips. Curl the bar toward your shoulders while keeping your elbows close to your torso."
+  },
+  {
+    "key": "vital_machine_seated_row",
+    "name": "Máquina Sentado Remada",
+    "muscle_group": "Costas",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Sit at the seated row machine with your feet on the footpads and knees slightly bent. Grasp the handles with a neutral or overhand grip and sit upright. Pull the handles toward your torso, driving your elbows back and squeezing your shoulder blades together."
+  },
+  {
+    "key": "vital_meadows_row",
+    "name": "Meadows Remada",
+    "muscle_group": "Costas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Position a barbell in a landmine attachment or corner of the room. Stand perpendicular to the bar and grip the end of the barbell with one hand using an overhand grip. Hinge at the hips to a roughly 45-degree torso angle with a slight bend in the knees."
+  },
+  {
+    "key": "vital_seated_lateral_raise",
+    "name": "Sentado Elevação Lateral",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Sit on a bench with a dumbbell in each hand resting on your thighs, palms facing inward. Engage your core and maintain an upright torso. Raise both arms out to the sides until they are at shoulder height."
+  },
+  {
+    "key": "vital_seated_overhead_dumbbell_extension",
+    "name": "Sentado Overhead Halter Extensão",
+    "muscle_group": "Tríceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Sit on a bench with back support and hold a single dumbbell with both hands overhead. Grip the dumbbell by cupping the upper weight plate with both palms. Keeping your upper arms stationary and elbows pointing forward, lower the dumbbell behind your head."
+  },
+  {
+    "key": "vital_side_plank_one_arm_lift",
+    "name": "Side Prancha Unilateral Lift",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie on your side with your legs straight and feet stacked one on top of the other. Prop yourself up on your forearm, ensuring your elbow is directly beneath your shoulder. Engage your core and lift your hips off the floor so your body forms a straight line from your head to your heels."
+  },
+  {
+    "key": "vital_standing_barbell_extension",
+    "name": "Em Pé Barra Extensão",
+    "muscle_group": "Tríceps",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with your feet shoulder-width apart and hold a barbell at upper chest level with an overhand grip. Brace your core and press the barbell straight up overhead until your arms are fully extended. Pause briefly at the top of the movement."
+  },
+  {
+    "key": "vital_standing_barbell_overhead_extension",
+    "name": "Em Pé Barra Overhead Extensão",
+    "muscle_group": "Tríceps",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and press a barbell overhead with both hands using a grip slightly narrower than shoulder-width. Keep your core braced and upper arms perpendicular to the floor. Slowly bend your elbows to lower the barbell behind your head."
+  },
+  {
+    "key": "vital_standing_cable_concentration_curls",
+    "name": "Em Pé Polia Concentration Roscas",
+    "muscle_group": "Bíceps",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Attach a single handle to the low pulley of a cable machine. Stand beside the machine and grip the handle with one hand, allowing your arm to fully extend across your body. Curl the handle upward toward your shoulder, keeping your upper arm stationary."
+  },
+  {
+    "key": "vital_standing_single_arm_overhead_extension",
+    "name": "Em Pé Unilateral Overhead Extensão",
+    "muscle_group": "Tríceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and hold a dumbbell in one hand. Press the dumbbell overhead, then bend your elbow to lower it behind your head. Keep your upper arm stationary and close to your head."
+  },
+  {
+    "key": "vital_standing_supinated_bicep_curl",
+    "name": "Em Pé Supinated Bicep Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and hold a barbell with a fully supinated grip, palms facing upward. Let the barbell hang at arm's length in front of your hips. Curl the barbell upward toward your shoulders, keeping your elbows close to your sides."
+  },
+  {
+    "key": "vital_straight_barbell_curl",
+    "name": "Straight Barra Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand holding a straight barbell with an underhand grip at shoulder-width. Allow the bar to hang at arm's length in front of your thighs. Curl the bar upward toward your chest, keeping your elbows stationary."
+  },
+  {
+    "key": "vital_tate_press",
+    "name": "Tate Press",
+    "muscle_group": "Tríceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Lie flat on a bench holding a dumbbell in each hand with arms extended above your chest. Point your elbows out to the sides and lower the dumbbells toward your chest by bending your elbows. Lower the dumbbells until they touch your chest with elbows flared wide."
+  },
+  {
+    "key": "vital_triceps_cable_pushdown_rope_attachment",
+    "name": "Tríceps Polia Pushdown (rope Attachment)",
+    "muscle_group": "Tríceps",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Attach a rope to the high pulley of a cable machine and stand facing it. Grasp the rope with both hands and position your elbows at your sides at 90 degrees. Push the rope downward by extending your elbows, spreading the rope ends apart at the bottom."
+  },
+  {
+    "key": "vital_triceps_cable_pushdown_straight_bar_attachment",
+    "name": "Tríceps Polia Pushdown (straight Bar Attachment)",
+    "muscle_group": "Tríceps",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Attach a straight bar to the high pulley of a cable machine. Stand facing the machine and grip the bar with an overhand grip, elbows tucked to your sides. Push the bar downward until your arms are fully extended."
+  },
+  {
+    "key": "vital_triceps_bench_dip",
+    "name": "Tríceps Bench Dip",
+    "muscle_group": "Tríceps",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Sit on the edge of a bench and place your hands beside your hips with fingers pointing forward. Slide your hips off the bench and extend your legs in front of you. Lower your body by bending your elbows to roughly 90 degrees."
+  },
+  {
+    "key": "vital_wide_grip_barbell_curl",
+    "name": "Pegada Aberta Barra Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand holding a barbell with a supinated grip wider than shoulder-width. Let the bar hang at arm's length in front of your thighs. Curl the bar upward toward your shoulders, keeping your elbows stationary."
+  },
+  {
+    "key": "vital_wide_grip_seated_cable_row",
+    "name": "Pegada Aberta Sentado Polia Remada",
+    "muscle_group": "Costas",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Attach a straight bar to the low pulley cable and sit with feet on the platform, knees slightly bent. Grasp the bar with an overhand grip wider than shoulder-width. Sit upright and pull the bar toward your lower chest, driving your elbows wide."
+  },
+  {
+    "key": "vital_yates_row",
+    "name": "Yates Remada",
+    "muscle_group": "Costas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet hip-width apart and grip a barbell with an underhand grip slightly wider than shoulder-width. Hinge forward at the hips to approximately a 70-degree upright angle, more upright than a standard bent over row. Pull the barbell toward your lower abdomen, driving your elbows back."
+  },
+  {
+    "key": "vital_zottman_curl",
+    "name": "Zottman Rosca",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand holding dumbbells at your sides with palms facing forward. Curl the dumbbells upward toward your shoulders as in a standard curl. At the top of the movement, rotate your wrists so your palms face downward."
+  },
+  {
+    "key": "vital_45_degree_hyperextension_machine",
+    "name": "45-degree Hyperextension Máquina",
+    "muscle_group": "Costas",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Position yourself on the hyperextension machine with your hips resting at the top of the pad and feet secured under the footrests. Cross your arms over your chest or place them behind your head. Lower your torso downward toward the floor by hinging at the hips."
+  },
+  {
+    "key": "vital_banded_overhead_press",
+    "name": "Com Elástico Desenvolvimento",
+    "muscle_group": "Ombros",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Stand on the center of a resistance band with feet shoulder-width apart. Hold the band at shoulder height with palms facing forward and elbows bent. Press the band overhead until your arms are fully extended."
+  },
+  {
+    "key": "vital_bent_over_barbell_row",
+    "name": "Curvado Barra Remada",
+    "muscle_group": "Costas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet hip-width apart and grip the barbell with an overhand grip slightly wider than shoulder-width. Hinge forward at the hips until your torso is nearly parallel to the floor, keeping a neutral spine. Allow the barbell to hang at arm's length below your chest."
+  },
+  {
+    "key": "vital_conventional_deadlift",
+    "name": "Conventional Levantamento Terra",
+    "muscle_group": "Costas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet hip-width apart with the barbell over your mid-foot. Hinge at the hips and grip the bar just outside your legs with an overhand or mixed grip. Engage your core, brace your back flat, and push the floor away to begin the lift."
+  },
+  {
+    "key": "vital_good_morning",
+    "name": "Good Morning",
+    "muscle_group": "Costas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and position a barbell across your upper back. Keep your back flat and engage your core. With a slight bend in your knees, hinge at the hips and lower your torso toward parallel with the floor."
+  },
+  {
+    "key": "vital_gorilla_row",
+    "name": "Gorilla Remada",
+    "muscle_group": "Costas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Place two dumbbells on the floor and hinge forward, gripping both dumbbells while maintaining a flat back. Row the right dumbbell up toward your hip while using the left dumbbell as a support handle. Lower the right dumbbell and immediately row the left dumbbell upward."
+  },
+  {
+    "key": "vital_plank_to_downward_dog",
+    "name": "Prancha To Downward Dog",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a high plank position with hands under your shoulders and body in a straight line. Push your hips up and back into a downward dog position, forming an inverted V shape. Press your heels toward the floor and lengthen through your spine."
+  },
+  {
+    "key": "vital_prone_back_extension",
+    "name": "Prone Back Extensão",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie face down on a mat with your legs extended straight back and arms extended directly in front of you. Engage your glutes and lower back to lift your chest, arms, and legs slightly off the floor. Keep your neck neutral. Maintain this elevated body position and slowly sweep your straight arms out to the sides and down toward your hips."
+  },
+  {
+    "key": "vital_rear_delt_dumbbell_fly",
+    "name": "Rear Delt Halter Crucifixo",
+    "muscle_group": "Corpo inteiro",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Hold a dumbbell in each hand and hinge forward at the hips until your torso is nearly parallel to the floor. Let the dumbbells hang below your chest with palms facing each other. With a slight bend in your elbows, raise both arms out to the sides until they are at shoulder height."
+  },
+  {
+    "key": "vital_renegade_row",
+    "name": "Renegade Remada",
+    "muscle_group": "Costas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Start in a high plank position with a dumbbell in each hand, hands under your shoulders. Keep your feet wider than hip-width for stability and engage your core. Row the right dumbbell toward your right hip, keeping your elbow close to your body."
+  },
+  {
+    "key": "vital_resistance_band_deadlift",
+    "name": "Elástico Levantamento Terra",
+    "muscle_group": "Costas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Stand on the center of a resistance band with feet hip-width apart. Grip the band at your sides with palms facing inward and hinge forward at the hips. Keep your back flat and chest tall throughout the movement."
+  },
+  {
+    "key": "vital_resistance_band_w_raise",
+    "name": "Elástico W-raise",
+    "muscle_group": "Corpo inteiro",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and hold the ends of a resistance band with both hands. Raise your arms in front of you at shoulder height with elbows slightly bent. Pull the band apart and back, bending your elbows to form a W shape with your arms."
+  },
+  {
+    "key": "vital_dumbbell_single_leg_deadlift",
+    "name": "Halter Unilateral Levantamento Terra",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand upright holding a dumbbell in one hand, letting your arm hang straight down. Shift your weight onto the leg on the same side as the dumbbell (or opposite, depending on your preferred balance), keeping a slight bend in your standing knee. Hinge forward at your hips, extending your free leg straight out behind you while lowering the dumbbell toward the floor."
+  },
+  {
+    "key": "vital_superman_hold",
+    "name": "Superman Hold",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie face down on a mat with your arms extended overhead and legs straight. Simultaneously lift your arms, chest, and legs off the floor. Squeeze your glutes and lower back at the top of the movement."
+  },
+  {
+    "key": "vital_dumbbell_bent_over_row",
+    "name": "Halter Bent-over Remada",
+    "muscle_group": "Costas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with your feet shoulder-width apart, holding a dumbbell in each hand with a neutral grip (palms facing each other). Hinge forward at your hips while keeping your back straight and a slight bend in your knees. Let the dumbbells hang straight down toward the floor to begin."
+  },
+  {
+    "key": "vital_bear_crawl",
+    "name": "Bear Crawl",
+    "muscle_group": "Cardio",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start on all fours with your hands under your shoulders and knees hovering an inch above the floor. Engage your core and keep your back flat. Move your right hand and left foot forward simultaneously."
+  },
+  {
+    "key": "vital_box_jump",
+    "name": "Box Salto",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand in front of a sturdy box with feet shoulder-width apart. Bend your knees and swing your arms back to prepare for the jump. Explosively jump upward and forward onto the box, landing softly with knees bent."
+  },
+  {
+    "key": "vital_butt_kick",
+    "name": "Butt Kick",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with feet hip-width apart and begin jogging in place. Increase the range of motion by kicking your heels up toward your glutes with each step. Pump your arms in coordination with your legs."
+  },
+  {
+    "key": "vital_high_knee",
+    "name": "High Knee",
+    "muscle_group": "Cardio",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with feet hip-width apart and begin jogging in place. Drive your right knee upward toward your chest as high as possible. Quickly switch legs, driving your left knee upward."
+  },
+  {
+    "key": "vital_kick_boxing",
+    "name": "Kick Boxing",
+    "muscle_group": "Cardio",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand in a fighting stance with one foot slightly forward and hands raised to guard position. Throw a series of punches including jabs, crosses, hooks, and uppercuts. Alternate with front kicks, side kicks, and roundhouse kicks."
+  },
+  {
+    "key": "vital_medicine_ball_slam",
+    "name": "Medicine Ball Slam",
+    "muscle_group": "Cardio",
+    "equipment": "Bola medicinal",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a medicine ball with both hands. Raise the ball overhead, extending your body fully. Explosively slam the ball into the floor as hard as possible."
+  },
+  {
+    "key": "vital_place_jog",
+    "name": "Place Jog",
+    "muscle_group": "Cardio",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand with feet hip-width apart. Begin jogging in place by alternating lifting each foot off the ground. Maintain a light, bouncy rhythm on the balls of your feet."
+  },
+  {
+    "key": "vital_plank_jack_modification",
+    "name": "Prancha Jack Modification",
+    "muscle_group": "Cardio",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a high plank position with hands under your shoulders and body in a straight line. Engage your core and jump both feet out wider than hip-width. Immediately jump your feet back together."
+  },
+  {
+    "key": "vital_run",
+    "name": "Run",
+    "muscle_group": "Cardio",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with a slight forward lean from the ankles. Begin by pushing off with one foot and landing on the midfoot of the opposite foot. Drive your arms in coordination with your legs, bending your elbows at 90 degrees."
+  },
+  {
+    "key": "vital_clap_push_up_0222",
+    "name": "Clap Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a standard push-up position with hands slightly wider than shoulder-width. Lower your chest to the floor with a controlled descent. Explosively push upward with maximum force to lift your hands off the floor."
+  },
+  {
+    "key": "vital_close_grip_diamond_push_up",
+    "name": "Pegada Fechada (diamond) Flexão",
+    "muscle_group": "Tríceps",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a push-up position with your hands placed close together beneath your chest, forming a diamond with your thumbs and index fingers. Keep your body in a straight line and engage your core. Lower your chest toward your hands by bending your elbows."
+  },
+  {
+    "key": "vital_dumbbell_glute_bridge_chest_press",
+    "name": "Halter Ponte De Glúteos Supino",
+    "muscle_group": "Peito",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Lie on your back with knees bent and hold a dumbbell in each hand at chest height. Press through your feet to lift your hips into a glute bridge position. While holding the bridge, press the dumbbells upward until your arms are fully extended."
+  },
+  {
+    "key": "vital_fingers_push_up",
+    "name": "Fingers Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Begin in a standard push-up position but support your weight on your fingertips instead of your palms. Spread your fingers wide for maximum stability. Lower your chest toward the floor by bending your elbows."
+  },
+  {
+    "key": "vital_flat_dumbbell_bench_press",
+    "name": "Reto Halter Supino",
+    "muscle_group": "Peito",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Lie flat on a bench holding a dumbbell in each hand at chest height with palms facing forward. Press the dumbbells upward until your arms are fully extended above your chest. Slowly lower the dumbbells back to chest level, elbows flaring slightly outward."
+  },
+  {
+    "key": "vital_handstand_push_up",
+    "name": "Handstand Flexão",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Kick up into a handstand against a wall with your hands shoulder-width apart. Engage your core and keep your body in a straight line. Slowly lower your head toward the floor by bending your elbows."
+  },
+  {
+    "key": "vital_incline_barbell_bench_press",
+    "name": "Inclinado Barra Supino",
+    "muscle_group": "Peito",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Set a bench to a 30 to 45-degree incline and lie back with a barbell racked above. Grip the bar slightly wider than shoulder-width and unrack it. Lower the barbell slowly toward your upper chest."
+  },
+  {
+    "key": "vital_incline_dumbbell_bench_press",
+    "name": "Inclinado Halter Supino",
+    "muscle_group": "Peito",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Set a bench to a 30 to 45-degree incline and sit with a dumbbell in each hand. Lie back and press the dumbbells to chest height with palms facing forward. Press the dumbbells upward until your arms are fully extended."
+  },
+  {
+    "key": "vital_machine_pec_deck_fly",
+    "name": "Máquina Pec Deck Crucifixo",
+    "muscle_group": "Peito",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Sit at the pec deck machine and adjust the seat so the handles are at shoulder height. Grasp the handles with elbows slightly bent and upper arms parallel to the floor. Squeeze your pectorals and bring your arms toward each other in a hugging motion."
+  },
+  {
+    "key": "vital_one_hand_push_up",
+    "name": "One Hand Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start in a push-up position and widen your feet for extra stability. Place one hand on the floor beneath your shoulder and place the other hand behind your back. Lower your chest toward the floor by bending your working elbow."
+  },
+  {
+    "key": "vital_parallettes_push_up",
+    "name": "Parallettes Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Set up parallettes on the floor and assume a push-up position gripping the handles. Keep your body in a straight line and engage your core. Lower your chest below the level of the handles by bending your elbows."
+  },
+  {
+    "key": "vital_resistance_band_chest_press",
+    "name": "Elástico Supino",
+    "muscle_group": "Peito",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Anchor a resistance band behind you at chest height and hold one end in each hand. Step forward to create tension and stand in a staggered stance. Press both hands forward until your arms are fully extended in front of your chest."
+  },
+  {
+    "key": "vital_resistance_band_push_up",
+    "name": "Elástico Flexão",
+    "muscle_group": "Peito",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Loop a resistance band across your upper back and hold one end under each hand. Assume a standard push-up position with hands slightly wider than shoulder-width. Lower your chest toward the floor by bending your elbows."
+  },
+  {
+    "key": "vital_banded_seated_abduction",
+    "name": "Com Elástico Sentado Abduction",
+    "muscle_group": "Glúteos",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Sit on the edge of a bench or chair and place a resistance band around both thighs just above the knees. Sit with feet flat on the floor and knees at 90 degrees. Push both knees outward against the resistance of the band."
+  },
+  {
+    "key": "vital_barbell_march_standing",
+    "name": "Barra March Em Pé",
+    "muscle_group": "Glúteos",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with a barbell positioned across your upper back as in a back squat. Engage your core and stand tall. Lift your right knee upward toward your chest in a marching motion."
+  },
+  {
+    "key": "vital_barbell_standing_calf_raise",
+    "name": "Barra Em Pé Panturrilha",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Place a barbell across your upper back and stand with the balls of your feet on a raised surface. Let your heels drop below the platform to get a full calf stretch. Press through the balls of your feet to raise your heels as high as possible."
+  },
+  {
+    "key": "vital_barbell_sumo_deadlift",
+    "name": "Barra Sumo Levantamento Terra",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet significantly wider than shoulder-width and toes pointed outward. Grip the barbell with hands inside your legs using an overhand or mixed grip. Engage your core, brace your back flat, and push the floor outward to begin the lift."
+  },
+  {
+    "key": "vital_donkey_single_leg_kick",
+    "name": "Donkey Unilateral Kick",
+    "muscle_group": "Glúteos",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Start on all fours with hands under your shoulders and knees under your hips. Keep your right knee bent at 90 degrees and flex your right foot. Push your right heel upward toward the ceiling while squeezing your glute."
+  },
+  {
+    "key": "vital_dumbbell_shoulder_press",
+    "name": "Halter Desenvolvimento",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Sit or stand holding a dumbbell in each hand at shoulder height with palms facing forward. Engage your core and press the dumbbells overhead until your arms are fully extended. Avoid locking out your elbows at the top of the movement."
+  },
+  {
+    "key": "vital_dumbbell_sumo_deadlift",
+    "name": "Halter Sumo Levantamento Terra",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet wide apart and toes pointed outward, holding a single dumbbell with both hands between your legs. Hinge at the hips and bend your knees to lower the dumbbell toward the floor. Keep your back flat and chest tall throughout the movement."
+  },
+  {
+    "key": "vital_dumbbell_thruster",
+    "name": "Halter Thruster",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand holding a dumbbell in each hand at shoulder height. Perform a full squat, lowering until your thighs are parallel to the floor. As you drive upward from the squat, press the dumbbells overhead."
+  },
+  {
+    "key": "vital_goblet_squat",
+    "name": "Goblet Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and hold a dumbbell vertically at chest height with both hands. Push your hips back and lower into a squat until your thighs are parallel to the floor. Keep your chest tall, elbows inside your knees, and knees tracking over your toes."
+  },
+  {
+    "key": "vital_hammer_raise_front",
+    "name": "Hammer Raise Front",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a dumbbell in each hand with a neutral grip, palms facing each other. Keep a slight bend in your elbows and raise both dumbbells in front of you to shoulder height. Pause at the top of the movement."
+  },
+  {
+    "key": "vital_hamstring_stretch",
+    "name": "Hamstring Alongamento",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with your feet shoulder-width apart. Grasp a resistance band with both hands slightly wider than shoulder-width and extend your arms straight up overhead. Keep your core engaged and pull the band apart by driving your elbows down and out to the sides."
+  },
+  {
+    "key": "vital_jefferson_squat",
+    "name": "Jefferson Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Straddle a loaded barbell with one foot in front and one behind, perpendicular to the bar. Grip the bar with one hand in front and one hand behind your body. Lower your body by bending both knees until your back knee nearly touches the floor."
+  },
+  {
+    "key": "vital_jumping_jack_with_resistance_band",
+    "name": "Jumping Jack With Elástico",
+    "muscle_group": "Pernas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Place a resistance band around your ankles and stand with feet together. Jump and spread your feet wide against the resistance of the band while raising your arms overhead. Jump your feet back together."
+  },
+  {
+    "key": "vital_kettlebell_dumbbell_swing",
+    "name": "Kettlebell Halter Swing",
+    "muscle_group": "Glúteos",
+    "equipment": "Kettlebell",
+    "uses_equipment": true,
+    "tips": "Stand with feet slightly wider than shoulder-width holding a kettlebell or dumbbell with both hands. Hinge at the hips and swing the weight back between your legs. Explosively drive your hips forward to propel the weight up to shoulder height."
+  },
+  {
+    "key": "vital_lying_leg_lift_up",
+    "name": "Deitado Leg Lift Up",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Lie flat on your back with legs extended and hands beneath your lower back or flat on the floor. Keep your legs together and raise them upward until they are perpendicular to the floor. Pause at the top, contracting your abs."
+  },
+  {
+    "key": "vital_resistance_band_good_morning",
+    "name": "Elástico Good Morning",
+    "muscle_group": "Pernas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Stand on the center of a resistance band and place the looped ends over your shoulders. Stand with feet hip-width apart and a slight bend in your knees. Hinge at your hips and lower your torso toward parallel while keeping your back flat."
+  },
+  {
+    "key": "vital_resistance_band_squat_with_lateral_raise",
+    "name": "Elástico Agachamento With Elevação Lateral",
+    "muscle_group": "Pernas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Stand on the center of a resistance band with feet shoulder-width apart, holding the ends in each hand. Lower into a squat as you hold the band handles at your sides. As you press back up to standing, raise both arms out to the sides to shoulder height against the band."
+  },
+  {
+    "key": "vital_resistance_band_squat",
+    "name": "Elástico Agachamento",
+    "muscle_group": "Pernas",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Stand on the center of a resistance band with feet shoulder-width apart. Hold the band handles at shoulder height with palms facing forward. Lower into a squat by pushing your hips back and bending your knees."
+  },
+  {
+    "key": "vital_squat_machine",
+    "name": "Agachamento Máquina",
+    "muscle_group": "Pernas",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Adjust the squat machine pads to fit your shoulder width and step into the machine. Position the shoulder pads on your shoulders and release the safety. Lower into a squat by bending your knees until your thighs are parallel to the floor."
+  },
+  {
+    "key": "vital_walking_lunge",
+    "name": "Walking Afundo",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand upright with feet together and hands on your hips or at your sides. Step your right foot forward and lower your body by bending both knees. Lower your back knee toward the floor without touching it."
+  },
+  {
+    "key": "vital_weighted_step_up",
+    "name": "Weighted Step-up",
+    "muscle_group": "Pernas",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Stand in front of a sturdy box or bench holding a dumbbell in each hand. Step your right foot onto the surface and press through your right heel to lift your body up. Bring your left foot up to stand fully on the box."
+  },
+  {
+    "key": "vital_banded_pull_apart_rear_delt_focus",
+    "name": "Com Elástico Pull-apart (rear Delt Focus)",
+    "muscle_group": "Corpo inteiro",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Hold a resistance band with both hands at shoulder height, arms extended in front of you. Maintain a shoulder-width grip and slight elbow bend. Pull the band apart horizontally by moving both hands outward toward your sides."
+  },
+  {
+    "key": "vital_cable_upright_row",
+    "name": "Polia Upright Remada",
+    "muscle_group": "Ombros",
+    "equipment": "Polia",
+    "uses_equipment": true,
+    "tips": "Attach a straight bar or rope to the low pulley of a cable machine. Stand facing the machine and grip the attachment with an overhand grip slightly narrower than shoulder-width. Pull the attachment straight up toward your chin, leading with your elbows."
+  },
+  {
+    "key": "vital_dumb_waiter_dumbbell",
+    "name": "Dumb Waiter Halter",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with elbows bent at 90 degrees and tucked close to your sides, forearms parallel to the floor. Hold a light dumbbell in each hand with palms facing upward. Keeping your elbows at your sides, externally rotate your shoulders to open your forearms outward."
+  },
+  {
+    "key": "vital_dumbbell_y_raise",
+    "name": "Halter Y-raise",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Lie prone on an incline bench set to approximately 45 degrees, holding light dumbbells in each hand. Let your arms hang straight down toward the floor. Raise both arms upward and outward at a diagonal, forming a Y shape with your body."
+  },
+  {
+    "key": "vital_elevated_pike_push_up",
+    "name": "Elevated Pike Flexão",
+    "muscle_group": "Ombros",
+    "equipment": "Peso corporal",
+    "uses_equipment": false,
+    "tips": "Place your feet on a bench and walk your hands toward the bench so your hips are elevated and your body forms an inverted V. Position your hands slightly wider than shoulder-width. Lower the top of your head toward the floor by bending your elbows outward."
+  },
+  {
+    "key": "vital_incline_bench_rear_delt_fly",
+    "name": "Inclinado Bench Rear Delt Crucifixo",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Lie prone on an incline bench with a dumbbell in each hand hanging toward the floor. With a slight bend in your elbows, raise both arms out to the sides until they are at shoulder height. Squeeze your shoulder blades and rear deltoids at the top."
+  },
+  {
+    "key": "vital_rear_delt_fly_machine",
+    "name": "Rear Delt Crucifixo Máquina",
+    "muscle_group": "Ombros",
+    "equipment": "Máquina",
+    "uses_equipment": true,
+    "tips": "Sit at the rear delt fly machine facing the pad with arms extended and hands gripping the handles. Set the handles at shoulder height. Pull the handles outward and backward in a wide arc, squeezing your rear delts."
+  },
+  {
+    "key": "vital_resistance_band_high_side_pull",
+    "name": "Elástico High Side Pull",
+    "muscle_group": "Ombros",
+    "equipment": "Elástico",
+    "uses_equipment": true,
+    "tips": "Stand upright with your feet shoulder-width apart. Grasp a resistance band with both hands slightly wider than shoulder-width and extend your arms straight up overhead. Keep your core engaged and pull the band apart by driving your elbows down and out to the sides."
+  },
+  {
+    "key": "vital_reverse_grip_barbell_upright_row",
+    "name": "Inverso Grip Barra Upright Remada",
+    "muscle_group": "Ombros",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and grip the barbell with an underhand grip slightly narrower than shoulder-width. Hold the barbell in front of your thighs with arms extended. Pull the barbell upward toward your chin by leading with your elbows."
+  },
+  {
+    "key": "vital_seated_behind_the_neck_press",
+    "name": "Sentado Behind-the-neck Press",
+    "muscle_group": "Ombros",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Sit on a bench with back support and position a barbell across your upper traps behind your neck. Grip the bar wider than shoulder-width with an overhand grip. Press the bar upward until your arms are fully extended overhead."
+  },
+  {
+    "key": "vital_shoulder_landmine_press",
+    "name": "Shoulder Landmine Press",
+    "muscle_group": "Ombros",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Position a barbell in a landmine attachment and load the free end. Stand perpendicular to the bar and hold the end of the barbell at shoulder height with one hand. Press the bar upward and forward in an arc until your arm is fully extended."
+  },
+  {
+    "key": "vital_standing_arnold_press",
+    "name": "Em Pé Arnold Press",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart holding a dumbbell in each hand in front of your shoulders with palms facing you. As you press the dumbbells overhead, rotate your palms to face forward. Extend your arms fully overhead."
+  },
+  {
+    "key": "vital_standing_overhead_military_press",
+    "name": "Em Pé Overhead Desenvolvimento Militar",
+    "muscle_group": "Ombros",
+    "equipment": "Barra",
+    "uses_equipment": true,
+    "tips": "Stand with feet shoulder-width apart and grip the barbell with an overhand grip slightly wider than shoulder-width. Hold the barbell at shoulder height with elbows just in front of the bar. Engage your core and press the bar straight overhead until your arms are fully extended."
+  }
+]
