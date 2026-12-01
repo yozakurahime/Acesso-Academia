@@ -63,7 +63,7 @@ export class ExerciseVideos {
       root: this.directory,
       headers: {
         'Content-Type': VIDEO_TYPES[path.extname(filename).slice(1)],
-        'Cache-Control': 'private, no-store',
+        'Cache-Control': 'private, max-age=86400',
         'X-Content-Type-Options': 'nosniff',
       },
     }, (err) => {

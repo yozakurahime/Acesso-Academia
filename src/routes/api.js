@@ -9,6 +9,7 @@ import { PartnerService } from '../services/partnerService.js';
 import { completeFitnessWorkout, consecutiveDaysRanking, fitnessRanking, resolveGymNotices, saveFitnessPreferences, studentFitnessProgress, weeklyGoal } from '../services/fitnessProgress.js';
 import { listExerciseCatalog, saveCatalogExercise } from '../services/exerciseCatalog.js';
 import { serveExerciseGif } from '../services/exerciseGifs.js';
+import { ensureVitalVideo } from '../services/vitalImport.js';
 import { MAX_EXERCISE_VIDEO } from '../services/exerciseVideos.js';
 import { DeviceService } from '../services/deviceService.js';
 import { FinanceService } from '../services/financeService.js';
@@ -2619,7 +2620,11 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     router.delete('/exercise-catalog/:key/video', requireAdmin, handle(async (req, res) => res.json(exerciseVideos.remove(req.params.key))));
     router.get('/exercise-catalog/:key/video', handle(async (req, res) => {
       const exercise = store.get('SELECT video_file FROM exercise_catalog WHERE key = ?', [req.params.key]);
-      exerciseVideos.send(res, exercise?.video_file);
+      const videoFile = exercise?.video_file || ensureVitalVideo(store, req.params.key, {
+        sourceDir: path.join(dataDir, 'vital-pack'),
+        videoDir: exerciseVideos.directory,
+      });
+      exerciseVideos.send(res, videoFile);
     }));
   }
   router.get('/exercise-catalog/:key/gif', handle(async (req, res) => {
@@ -2763,10 +2768,14 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     : (_req, res) => res.status(500).json({ error: 'AuthService não configurado.' });
   if (exerciseVideos) {
     router.get('/student/me/exercises/:id/video', requireStudentAuth, handle(async (req, res) => {
-      const exercise = store.get(`SELECT c.video_file FROM workout_exercises e
+      const exercise = store.get(`SELECT c.video_file, e.exercise_key FROM workout_exercises e
         JOIN workouts w ON w.id = e.workout_id JOIN exercise_catalog c ON c.key = e.exercise_key
         WHERE e.id = ? AND w.member_id = ? AND w.active = 1`, [Number(req.params.id), req.studentMemberId]);
-      exerciseVideos.send(res, exercise?.video_file);
+      const videoFile = exercise?.video_file || (exercise?.exercise_key ? ensureVitalVideo(store, exercise.exercise_key, {
+        sourceDir: path.join(dataDir, 'vital-pack'),
+        videoDir: exerciseVideos.directory,
+      }) : null);
+      exerciseVideos.send(res, videoFile);
     }));
   }
 

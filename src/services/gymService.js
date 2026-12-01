@@ -1,6 +1,7 @@
 import { formatCpf, isValidCpf, normalizeCpf } from '../utils/cpf.js';
 import { normalizePartnerInput } from './partnerService.js';
 import { calculatePaymentFee } from './feeUtils.js';
+import { hasVitalVideo } from './vitalImport.js';
 
 function normalizeMemberName(name) {
   return String(name || '').normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -909,7 +910,10 @@ export class GymService {
     const byWorkout = new Map();
     for (const ex of allExercises) {
       if (!byWorkout.has(ex.workout_id)) byWorkout.set(ex.workout_id, []);
-      byWorkout.get(ex.workout_id).push(ex);
+      byWorkout.get(ex.workout_id).push({
+        ...ex,
+        has_video: ex.has_video || hasVitalVideo(ex.exercise_key) ? 1 : 0,
+      });
     }
     return workouts.map((w) => ({
       ...w,

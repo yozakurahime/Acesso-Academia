@@ -102,6 +102,50 @@ function buildVideoIndex(sourceDir) {
   return { videoCount, byVitalId, byNormName };
 }
 
+const cachedIndices = new Map();
+function getCachedVideoIndex(sourceDir) {
+  const resolved = path.resolve(sourceDir);
+  if (!fs.existsSync(resolved)) return null;
+  if (!cachedIndices.has(resolved)) {
+    cachedIndices.set(resolved, buildVideoIndex(resolved));
+  }
+  return cachedIndices.get(resolved);
+}
+
+let cachedMap = null;
+function getCachedMap() {
+  if (!cachedMap) cachedMap = loadVitalAnimationsMap();
+  return cachedMap;
+}
+
+export function resolveVitalVideoSource(key, sourceDir = path.resolve(process.env.DATA_DIR || './data', 'vital-pack')) {
+  const entry = getCachedMap()[String(key || '').trim()];
+  if (!entry) return null;
+  const idx = getCachedVideoIndex(sourceDir);
+  if (!idx) return null;
+  const vitalId = String(entry.vitalId || '').toUpperCase();
+  const vitalNorm = normalizeText(entry.vitalName || '');
+  return (vitalId && idx.byVitalId.get(vitalId)) || (vitalNorm && idx.byNormName.get(vitalNorm)) || null;
+}
+
+export function hasVitalVideo(key, sourceDir = path.resolve(process.env.DATA_DIR || './data', 'vital-pack')) {
+  return Boolean(resolveVitalVideoSource(key, sourceDir));
+}
+
+export function ensureVitalVideo(store, key, {
+  sourceDir = path.resolve(process.env.DATA_DIR || './data', 'vital-pack'),
+  videoDir = path.resolve(process.env.DATA_DIR || './data', 'exercise-videos'),
+} = {}) {
+  const sourceFile = resolveVitalVideoSource(key, sourceDir);
+  if (!sourceFile) return null;
+  fs.mkdirSync(videoDir, { recursive: true });
+  const ext = path.extname(sourceFile).toLowerCase() || '.mp4';
+  const destName = `${randomUUID()}${ext}`;
+  fs.copyFileSync(sourceFile, path.join(videoDir, destName));
+  store.run('UPDATE exercise_catalog SET video_file = ? WHERE key = ?', [destName, key]);
+  return destName;
+}
+
 export function importVitalPack(store, sourceDir, {
   videoDir = path.resolve(process.env.DATA_DIR || './data', 'exercise-videos'),
   force = false,

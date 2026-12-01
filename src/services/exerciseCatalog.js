@@ -1,4 +1,5 @@
 import '../../public/exercises.js';
+import { hasVitalVideo } from './vitalImport.js';
 
 const baseExercises = globalThis.EXERCISE_LIBRARY.EXERCISE_CATALOG.filter(({ key }) => key !== 'custom');
 const variants = [
@@ -73,7 +74,11 @@ export function seedExerciseCatalog(store) {
 
 export function listExerciseCatalog(store) {
   return store.all(`SELECT key, name, muscle_group, equipment, tips, uses_equipment,
-    video_file IS NOT NULL AS has_video FROM exercise_catalog ORDER BY name COLLATE NOCASE`);
+    video_file IS NOT NULL AS has_video FROM exercise_catalog ORDER BY name COLLATE NOCASE`)
+    .map((entry) => ({
+      ...entry,
+      has_video: entry.has_video || hasVitalVideo(entry.key) ? 1 : 0,
+    }));
 }
 
 export function saveCatalogExercise(store, data, key) {
