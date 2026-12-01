@@ -560,6 +560,19 @@ export class EdgeSyncClient {
       }
       return;
     }
+    if (cmd.type === 'delete_controlid_user') {
+      const uid = Number(cmd.payload?.controlIdUserId || 0);
+      if (uid > 0 && typeof this.accessService?.controlId?.deleteUser === 'function') {
+        const secondary = typeof this.accessService?._getSecondaryControlIdClients === 'function'
+          ? this.accessService._getSecondaryControlIdClients()
+          : [];
+        await Promise.allSettled([
+          this.accessService.controlId.deleteUser(uid),
+          ...secondary.map(({ client }) => client.deleteUser(uid)),
+        ]).catch(() => {});
+      }
+      return;
+    }
     if (cmd.type === 'import_controlid') {
       if (typeof this.importService?.syncUsersFromControlId === 'function') {
         try {

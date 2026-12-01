@@ -333,6 +333,30 @@ export class ControlIdClient {
   }
 
   /**
+   * Remove usuario, grupo e foto facial do leitor Control iD.
+   */
+  async deleteUser(deviceUserId) {
+    const id = Number(deviceUserId);
+    if (!Number.isSafeInteger(id) || id <= 0) return { deleted: false };
+    const cfg = this.getConfig();
+    if (cfg.mockMode) {
+      return { deleted: true, controlIdUserId: id, mock: true };
+    }
+    return this._enqueueUserAccess(id, async () => {
+      await this.requestJson('/user_destroy_image.fcgi', { user_id: id }).catch(() => {});
+      await this.requestJson('/destroy_objects.fcgi', {
+        object: 'user_groups',
+        where: { user_groups: { user_id: id } },
+      }).catch(() => {});
+      await this.requestJson('/destroy_objects.fcgi', {
+        object: 'users',
+        where: { users: { id } },
+      });
+      return { deleted: true, controlIdUserId: id, mock: false };
+    });
+  }
+
+  /**
    * Envia a foto JPEG da face para o leitor facial Control iD.
    */
   async uploadUserFace(deviceUserId, imageBuffer) {

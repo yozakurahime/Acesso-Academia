@@ -1361,15 +1361,17 @@ export class AccessService {
         [member.controlid_user_id],
       );
       if (!stillUsed) {
-        if (backgroundSync) {
-          Promise.resolve()
-            .then(() => this.controlId.deleteUser(member.controlid_user_id))
-            .catch(() => {});
+        if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'cloud') {
+          this.edgeCloudHub?.enqueueCommand('delete_controlid_user', { controlIdUserId: member.controlid_user_id });
         } else {
-          try {
-            await this.controlId.deleteUser(member.controlid_user_id);
-          } catch {
-            // Best-effort quando o leitor não está acessível diretamente (ex.: modo cloud).
+          const deleteFromAll = () => Promise.allSettled([
+            this.controlId.deleteUser(member.controlid_user_id),
+            ...this._getSecondaryControlIdClients().map(({ client }) => client.deleteUser(member.controlid_user_id)),
+          ]);
+          if (backgroundSync) {
+            deleteFromAll().catch(() => {});
+          } else {
+            await deleteFromAll().catch(() => {});
           }
         }
       }
