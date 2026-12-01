@@ -497,7 +497,12 @@ export class ToletusClient {
   /** Libera entrada, saida ou ambos os lados. */
   async releaseDirection(direction = 'entry', message = 'BEM VINDO(A)', override = null) {
     const effectiveMsg = !message || message === 'LIBERADO' || message === 'BEM VINDO' ? 'BEM VINDO(A)' : message;
-    const releaseType = direction === 'exit' ? 'Out' : direction === 'both' ? 'Both' : 'In';
+    const invertLiteNet3 = String(override?.defaultDirection || '').trim().toLowerCase() === 'exit';
+    const releaseType = direction === 'both'
+      ? 'Both'
+      : invertLiteNet3
+        ? (direction === 'exit' ? 'In' : 'Out')
+        : (direction === 'exit' ? 'Out' : 'In');
     return this._withLiteNet3Fallback(
       override,
       async () => {
@@ -580,8 +585,7 @@ export class ToletusClient {
         return legacyRes;
       },
       (cfg) => {
-        const defaultDir = String(override?.defaultDirection || '').trim().toLowerCase();
-        const inverted = typeof override?.inverted === 'boolean' ? override.inverted : defaultDir === 'exit';
+        const inverted = typeof override?.inverted === 'boolean' ? override.inverted : false;
         const inMode = freeSide === 'both' || freeSide === 'entry' ? 'free' : 'controls';
         const outMode = freeSide === 'both' || freeSide === 'exit' ? 'free' : 'controls';
         return this._sendLiteNet3Json(cfg.ip, cfg.port, {

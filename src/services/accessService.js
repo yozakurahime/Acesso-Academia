@@ -2596,7 +2596,7 @@ export class AccessService {
     const useToletus = this.toletus && (turnstile ? (turnstile.driver === 'toletus' && Boolean(turnstile.active)) : settings.toletus_enabled !== 'false');
 
     if (useToletus) {
-      const override = turnstile ? { ip: turnstile.ip, port: turnstile.port, enabled: true } : null;
+      const override = turnstile ? { ip: turnstile.ip, port: turnstile.port, enabled: true, defaultDirection: turnstile.default_direction } : null;
       const res = await this.toletus.releaseDirection(effectiveDir, message, override);
 
       this.store.run(
@@ -2760,7 +2760,7 @@ export class AccessService {
 
       if (useToletus) {
         try {
-          const override = turnstile ? { ip: turnstile.ip, port: turnstile.port, enabled: true } : null;
+          const override = turnstile ? { ip: turnstile.ip, port: turnstile.port, enabled: true, defaultDirection: turnstile.default_direction } : null;
           await this.toletus.releaseDirection(direction, member.name.split(' ')[0] || 'BEM VINDO', override);
         } catch (err) {
           this.store.run(
