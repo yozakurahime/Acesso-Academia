@@ -565,6 +565,11 @@
       docInput.focus();
       return;
     }
+    if (!photoSection.hidden && !capturedBase64) {
+      showFormError('Tire ou envie uma foto do seu rosto para liberar a catraca.');
+      openCameraBtn?.focus();
+      return;
+    }
     if (!planWrap.hidden && !planId) {
       showFormError('Selecione um plano para continuar.');
       planSelect.focus();

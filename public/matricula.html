@@ -129,25 +129,7 @@
       </header>
 
       <form id="enrollForm" class="card">
-        <h2>1. Escolha a Modalidade e Turma</h2>
-        <div class="field">
-          <label for="modalitySelect">Modalidade</label>
-          <select id="modalitySelect" required></select>
-        </div>
-
-        <div id="classWrap" class="field" hidden>
-          <label for="classSelect">Turma / Horário</label>
-          <select id="classSelect"></select>
-        </div>
-
-        <div id="modalityNotice" class="notice warn" hidden></div>
-
-        <div id="planWrap" class="field">
-          <label for="planSelect">Plano</label>
-          <select id="planSelect"></select>
-        </div>
-
-        <h2>2. Seus Dados</h2>
+        <h2>1. Seus Dados</h2>
         <div class="grid">
           <div class="field">
             <label for="nameInput">Nome completo *</label>
@@ -205,7 +187,7 @@
         </div>
 
         <div id="photoSection">
-          <h2>3. Foto para a Catraca (Reconhecimento Facial)</h2>
+          <h2>2. Foto para a Catraca (Reconhecimento Facial) *</h2>
           <div class="photo-rules">
             <strong>Instruções obrigatórias para a foto funcionar na catraca:</strong>
             <ul>
@@ -226,6 +208,24 @@
             <video id="cameraVideo" autoplay playsinline muted hidden></video>
             <img id="photoPreview" width="160" height="160" alt="Prévia Face ID" hidden />
           </div>
+        </div>
+
+        <h2>3. Escolha a Modalidade, Turma e Plano</h2>
+        <div class="field">
+          <label for="modalitySelect">Modalidade</label>
+          <select id="modalitySelect" required></select>
+        </div>
+
+        <div id="classWrap" class="field" hidden>
+          <label for="classSelect">Turma / Horário</label>
+          <select id="classSelect"></select>
+        </div>
+
+        <div id="modalityNotice" class="notice warn" hidden></div>
+
+        <div id="planWrap" class="field">
+          <label for="planSelect">Plano</label>
+          <select id="planSelect"></select>
         </div>
 
         <div id="formError" class="notice err" role="alert" hidden></div>
@@ -250,6 +250,6 @@
       </section>
     </main>
 
-    <script src="/matricula.js?v=20261122.2"></script>
+    <script src="/matricula.js?v=20261130.1"></script>
   </body>
 </html>
