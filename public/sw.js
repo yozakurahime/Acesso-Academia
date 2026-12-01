@@ -1,7 +1,7 @@
-const CACHE_VERSION = 'v40';
+const CACHE_VERSION = 'v41';
 const SHELL_CACHE = `oxigenio-aluno-shell-${CACHE_VERSION}`;
 const API_CACHE = `oxigenio-aluno-api-${CACHE_VERSION}`;
-const MEDIA_CACHE = 'oxigenio-media-v2';
+const MEDIA_CACHE = 'oxigenio-media-v3';
 
 const SHELL_ASSETS = [
   '/',

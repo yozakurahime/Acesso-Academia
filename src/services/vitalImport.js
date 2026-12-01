@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MAP_PATH = path.resolve(__dirname, '..', 'config', 'vitalAnimationsMap.json');
+const MOVEKIT_MAP_PATH = path.resolve(__dirname, '..', 'config', 'movekitMap.json');
 const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov']);
 
 function normalizeText(value) {
@@ -118,7 +119,27 @@ function getCachedMap() {
   return cachedMap;
 }
 
+let cachedMovekitMap = null;
+function getMovekitMap() {
+  if (cachedMovekitMap) return cachedMovekitMap;
+  try {
+    cachedMovekitMap = JSON.parse(fs.readFileSync(MOVEKIT_MAP_PATH, 'utf8'));
+  } catch {
+    cachedMovekitMap = {};
+  }
+  return cachedMovekitMap;
+}
+
+export function resolveMovekitVideoSource(key, movekitDir = path.resolve(process.env.DATA_DIR || './data', 'movekit-pack', 'videos')) {
+  const filename = getMovekitMap()[String(key || '').trim()];
+  if (!filename) return null;
+  const full = path.join(movekitDir, filename);
+  return fs.existsSync(full) ? full : null;
+}
+
 export function resolveVitalVideoSource(key, sourceDir = path.resolve(process.env.DATA_DIR || './data', 'vital-pack')) {
+  const mkFile = resolveMovekitVideoSource(key);
+  if (mkFile) return mkFile;
   const entry = getCachedMap()[String(key || '').trim()];
   if (!entry) return null;
   const idx = getCachedVideoIndex(sourceDir);
