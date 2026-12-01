@@ -10016,7 +10016,24 @@ async function loadWorkoutTemplates() {
   document.getElementById('wkTemplateSelect').innerHTML = '<option value="">Escolha um modelo</option>' + options.join('');
   const quickSel = document.getElementById('profQuickTemplateSelect');
   if (quickSel) {
-    quickSel.innerHTML = '<option value="">Escolha um modelo predefinido...</option>' + options.join('');
+    const pkgSource = workoutTemplates.length ? workoutTemplates : examples;
+    const pkgCounts = new Map();
+    for (const item of pkgSource) {
+      const m = String(item.title || '').match(/^([^-–]+?)\s*[-–]/);
+      if (!m) continue;
+      const prefix = m[1].trim();
+      if (!prefix) continue;
+      const key = prefix.toLowerCase();
+      const entry = pkgCounts.get(key) || { prefix, count: 0 };
+      entry.count += 1;
+      pkgCounts.set(key, entry);
+    }
+    const pkgOptions = [...pkgCounts.values()]
+      .filter((p) => p.count >= 2)
+      .map((p) => `<option value="package:${escapeHtml(p.prefix)}">⚡ Pacote Completo ${escapeHtml(p.prefix)} (${p.count} treinos)</option>`);
+    quickSel.innerHTML = '<option value="">Escolha um modelo ou pacote...</option>'
+      + (pkgOptions.length ? `<optgroup label="Pacotes completos (adiciona todos de uma vez)">${pkgOptions.join('')}</optgroup>` : '')
+      + `<optgroup label="Treino individual">${options.join('')}</optgroup>`;
   }
   document.getElementById('workoutTemplatesList').innerHTML = [...workoutTemplates, ...examples].map((item) => `
     <li class="enrollment-row">

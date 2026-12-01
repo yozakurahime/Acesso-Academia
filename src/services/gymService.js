@@ -1039,8 +1039,9 @@ export class GymService {
     const member = this.store.get('SELECT id FROM members WHERE id = ?', [id]);
     if (!member) throw new Error('Aluno não encontrado.');
 
-    const cleanPrefix = String(prefix || 'ABC').toUpperCase() === 'ABCDE' ? 'ABCDE' : 'ABC';
-    const matcher = new RegExp(`^${cleanPrefix}\\s*[-–]`, 'i');
+    const cleanPrefix = String(prefix || 'ABC').trim() || 'ABC';
+    const escapedPrefix = cleanPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const matcher = new RegExp(`^${escapedPrefix}\\s*[-–]`, 'i');
     const savedTemplates = this.listWorkoutTemplates();
     const pkgTemplates = savedTemplates.filter((t) => matcher.test(String(t.title || '')));
     const catalogByKey = new Map(

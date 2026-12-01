@@ -349,9 +349,33 @@ document.getElementById('profOpenDebtsList')?.addEventListener('click', async (e
   document.getElementById('debtPayModal')?.showModal();
 });
 
+async function applyWorkoutPackageToSelectedMember(pkg) {
+  const memberId = Number(state.selectedProfileId || 0);
+  if (!memberId) return showToast('Selecione um aluno primeiro.', true);
+  try {
+    const res = await api(`/api/members/${memberId}/workouts/apply-abc`, {
+      method: 'POST',
+      body: JSON.stringify({ package: pkg }),
+    });
+    await loadMemberWorkouts(memberId);
+    showToast(res.createdCount
+      ? `Pacote ${pkg} aplicado (${res.createdCount} treino(s) adicionados)!`
+      : `Este aluno já possui todos os treinos do pacote ${pkg}.`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+document.getElementById('btnApplyAbcPkg')?.addEventListener('click', () => applyWorkoutPackageToSelectedMember('ABC'));
+document.getElementById('btnApplyAbcdePkg')?.addEventListener('click', () => applyWorkoutPackageToSelectedMember('ABCDE'));
+
 document.getElementById('btnQuickAddTemplate')?.addEventListener('click', async () => {
   const templateKey = document.getElementById('profQuickTemplateSelect')?.value;
   if (!templateKey) return showToast('Escolha um modelo predefinido na lista.', true);
+  if (templateKey.startsWith('package:')) {
+    await applyWorkoutPackageToSelectedMember(templateKey.slice(8));
+    return;
+  }
   try { await loadExerciseCatalog(); } catch (err) { showToast(err.message, true); return; }
   const template = getWorkoutTemplate(templateKey);
   if (!template) return showToast('Modelo de treino não encontrado.', true);
