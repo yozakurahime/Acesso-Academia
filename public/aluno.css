@@ -381,6 +381,42 @@
 }
 .exercise-card.is-next .exercise-order-badge { background: var(--primary); color: #fff; }
 .exercise-card.is-done .exercise-order-badge { background: var(--success); color: #fff; }
+
+html, body { overscroll-behavior-y: contain; }
+.pull-refresh-indicator {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 50%;
+  transform: translate(-50%, -120%);
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+  opacity: 0;
+}
+.pull-refresh-indicator.is-visible { opacity: 1; }
+.pull-refresh-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  display: inline-block;
+}
+.pull-refresh-indicator.is-loading .pull-refresh-spinner {
+  animation: stSpin 0.7s linear infinite;
+}
+@keyframes stSpin { to { transform: rotate(360deg); } }
 .student-checklist { margin: 0; font-weight: 650; color: var(--accent-text); }
 .workout-progress-wrap { margin-bottom: 15px; padding: 12px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-alt); }
 .workout-progress-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 9px; margin-bottom: 9px; }

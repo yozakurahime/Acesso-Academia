@@ -2266,3 +2266,70 @@ document.addEventListener('click', (e) => {
   input.type = show ? 'text' : 'password';
   btn.textContent = show ? 'Ocultar' : 'Mostrar';
 });
+
+(() => {
+  const indicator = document.getElementById('stPullRefresh');
+  const labelEl = document.getElementById('stPullRefreshText');
+  if (!indicator || !labelEl) return;
+
+  let startY = 0;
+  let pulling = false;
+  let refreshing = false;
+  const THRESHOLD = 68;
+
+  const hideIndicator = () => {
+    indicator.classList.remove('is-visible', 'is-loading');
+    indicator.style.transform = 'translate(-50%, -120%)';
+    setTimeout(() => {
+      if (!pulling && !refreshing) indicator.hidden = true;
+    }, 180);
+  };
+
+  window.addEventListener('touchstart', (e) => {
+    if (refreshing || e.touches.length !== 1) return;
+    if (window.scrollY > 2 || document.querySelector('dialog[open]')) return;
+    startY = e.touches[0].clientY;
+    pulling = true;
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!pulling || refreshing || e.touches.length !== 1) return;
+    const delta = e.touches[0].clientY - startY;
+    if (delta <= 8 || window.scrollY > 2) {
+      if (delta < -6) {
+        pulling = false;
+        hideIndicator();
+      }
+      return;
+    }
+    const clamped = Math.min(delta * 0.55, 84);
+    indicator.hidden = false;
+    indicator.classList.add('is-visible');
+    indicator.style.transform = `translate(-50%, ${Math.round(clamped - 24)}px)`;
+    labelEl.textContent = delta >= THRESHOLD ? 'Solte para atualizar' : 'Puxe para atualizar';
+  }, { passive: true });
+
+  window.addEventListener('touchend', async (e) => {
+    if (!pulling || refreshing) return;
+    pulling = false;
+    const endY = e.changedTouches?.[0]?.clientY ?? startY;
+    const delta = endY - startY;
+    if (delta < THRESHOLD || window.scrollY > 2) {
+      hideIndicator();
+      return;
+    }
+    refreshing = true;
+    indicator.hidden = false;
+    indicator.classList.add('is-visible', 'is-loading');
+    indicator.style.transform = 'translate(-50%, 10px)';
+    labelEl.textContent = 'Atualizando...';
+    try {
+      await navigator.serviceWorker?.getRegistration?.().then((reg) => reg?.update?.()).catch(() => {});
+      await loadStudentPortal();
+      showToast('Portal atualizado!');
+    } finally {
+      refreshing = false;
+      hideIndicator();
+    }
+  }, { passive: true });
+})();
