@@ -1,7 +1,7 @@
-const CACHE_VERSION = 'v41';
+const CACHE_VERSION = 'v42';
 const SHELL_CACHE = `oxigenio-aluno-shell-${CACHE_VERSION}`;
 const API_CACHE = `oxigenio-aluno-api-${CACHE_VERSION}`;
-const MEDIA_CACHE = 'oxigenio-media-v3';
+const MEDIA_CACHE = 'oxigenio-media-v4';
 
 const SHELL_ASSETS = [
   '/',
@@ -169,14 +169,15 @@ async function buildMediaResponse(fullResponse, rangeHeader) {
 async function cacheFirstExerciseMedia(request, url) {
   const cache = await caches.open(MEDIA_CACHE);
   const rangeHeader = request.headers.get('range');
-  const cached = await cache.match(url.pathname);
+  const mediaKey = url.pathname + url.search;
+  const cached = await cache.match(mediaKey);
   if (cached) {
     return buildMediaResponse(cached, rangeHeader);
   }
   try {
-    const fullRes = await fetch(url.pathname, { credentials: 'same-origin' });
+    const fullRes = await fetch(mediaKey, { credentials: 'same-origin' });
     if (fullRes && fullRes.status === 200) {
-      await cache.put(url.pathname, fullRes.clone());
+      await cache.put(mediaKey, fullRes.clone());
       return buildMediaResponse(fullRes, rangeHeader);
     }
     return fullRes;
