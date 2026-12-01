@@ -1239,12 +1239,16 @@ export class AccessService {
       throw err;
     }
 
-    for (const { client } of this._getSecondaryControlIdClients()) {
-      try {
-        await client.uploadUserFace(deviceUserId, buffer);
-      } catch {
-        // Leitores secundários recebem a face em regime best-effort
-      }
+    const secondaryClients = this._getSecondaryControlIdClients();
+    if (secondaryClients.length) {
+      const allowed = !this.getAccessDenial(member);
+      const secondaryMember = { ...member, controlid_user_id: deviceUserId };
+      await Promise.allSettled(
+        secondaryClients.map(async ({ client }) => {
+          await client.syncMember(secondaryMember, allowed);
+          await client.uploadUserFace(deviceUserId, buffer);
+        }),
+      );
     }
 
     this.saveLocalPhoto(member.id, buffer);
