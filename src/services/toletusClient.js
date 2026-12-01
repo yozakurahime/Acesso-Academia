@@ -182,12 +182,37 @@ export class ToletusClient {
           waiters.forEach((fn) => fn(client));
         }
 
+        let rxBuf = Buffer.alloc(0);
         socket.on('data', (chunk) => {
-          // Reply Pong (0xA) if client sends Ping (0x9)
-          if (chunk.length >= 2 && (chunk[0] & 0x0f) === 0x9) {
-            try { socket.write(encodeWsFrame(0xa, Buffer.alloc(0))); } catch {}
-          } else if (chunk.length >= 2 && (chunk[0] & 0x0f) === 0x8) {
-            socket.destroy();
+          rxBuf = Buffer.concat([rxBuf, chunk]);
+          while (rxBuf.length >= 2) {
+            const opcode = rxBuf[0] & 0x0f;
+            const masked = (rxBuf[1] & 0x80) !== 0;
+            let len = rxBuf[1] & 0x7f;
+            let off = 2;
+            if (len === 126) {
+              if (rxBuf.length < 4) break;
+              len = rxBuf.readUInt16BE(2);
+              off = 4;
+            } else if (len === 127) {
+              if (rxBuf.length < 10) break;
+              len = Number(rxBuf.readBigUInt64BE(2));
+              off = 10;
+            }
+            const total = off + (masked ? 4 : 0) + len;
+            if (rxBuf.length < total) break;
+            let payload = rxBuf.subarray(off + (masked ? 4 : 0), total);
+            if (masked) {
+              const mask = rxBuf.subarray(off, off + 4);
+              payload = Buffer.from(payload.map((b, j) => b ^ mask[j % 4]));
+            }
+            rxBuf = rxBuf.subarray(total);
+            if (opcode === 0x9) {
+              try { socket.write(encodeWsFrame(0xa, payload)); } catch {}
+            } else if (opcode === 0x8) {
+              socket.destroy();
+              break;
+            }
           }
         });
 
@@ -195,6 +220,14 @@ export class ToletusClient {
           clearInterval(keepAlive);
           if (this._wsClients.get(serial) === client) {
             this._wsClients.delete(serial);
+            if (remoteIp && this._wsServer?.listening) {
+              const t = setTimeout(() => {
+                if (!this._wsClients.has(serial) && this._wsServer?.listening) {
+                  this._ensureLiteNet3Connected(remoteIp, 7878).catch(() => {});
+                }
+              }, 3000);
+              t.unref?.();
+            }
           }
         };
         socket.on('close', cleanup);
