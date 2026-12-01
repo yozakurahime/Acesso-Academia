@@ -5895,6 +5895,7 @@ function renderTurnstiles() {
       releaseDir.value = activeTurnstiles[0].default_direction || 'entry';
     }
     releaseSelect.classList.toggle('hidden', activeTurnstiles.length <= 1);
+    document.querySelector('.release-controls')?.classList.toggle('hidden', activeTurnstiles.length > 1);
     const btnEntryLabel = document.querySelector('#btnRelease [data-button-label]');
     if (btnEntryLabel) btnEntryLabel.textContent = activeTurnstiles.length > 1 ? 'Liberar Entrada' : 'Liberar catraca';
     document.getElementById('btnReleaseExit')?.classList.toggle('hidden', activeTurnstiles.length <= 1);
@@ -8722,7 +8723,7 @@ document.getElementById('btnRelease').addEventListener('click', async (e) => {
       const { active, entryT } = getEntryExitTurnstiles();
       const useEntryShortcut = active.length > 1 && entryT;
       const direction = useEntryShortcut
-        ? (entryT.default_direction || 'entry')
+        ? 'entry'
         : (document.getElementById('releaseDirection')?.value || 'entry');
       const turnstileVal = document.getElementById('releaseTurnstileId')?.value || '';
       const turnstile_id = useEntryShortcut ? entryT.id : (turnstileVal ? Number(turnstileVal) : null);
@@ -8738,9 +8739,9 @@ document.getElementById('btnRelease').addEventListener('click', async (e) => {
 document.getElementById('btnReleaseExit')?.addEventListener('click', async (e) => {
   await withLoading(e.currentTarget, async () => {
     try {
-      const { entryT, exitT } = getEntryExitTurnstiles();
+      const { exitT } = getEntryExitTurnstiles();
       const turnstile_id = exitT?.id || null;
-      const direction = exitT && exitT.id !== entryT?.id ? (exitT.default_direction || 'exit') : 'exit';
+      const direction = 'exit';
       await releaseTurnstilePreferLocal({ direction, turnstile_id });
       showToast(exitT ? `Saída liberada (${exitT.name})!` : 'Saída liberada!');
       await loadDashboard();
