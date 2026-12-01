@@ -578,3 +578,15 @@ test('seedDefaultWorkoutTemplates cria modelos com e sem aparelhos sem duplicar'
     assert.ok(parsed.length >= 6, `${row.title} deve ter pelo menos 6 exercicios`);
   }
 });
+
+test('findStudentByIdentifier aceita identificador textual como TesteAdmin no document', async () => {
+  const store = await DatabaseStore.create(null);
+  const gymService = new GymService(store);
+  const portal = new StudentPortalService(store, gymService);
+  const memberId = store.run(
+    "INSERT INTO members (name, document, access_role, status) VALUES ('Aluno Teste', 'TesteAdmin', 'student', 'active')",
+  ).lastInsertRowid;
+  portal.updatePortalPassword(memberId, { new_password: 'TesteSenha', force: true });
+  const auth = portal.authenticateStudent('TesteAdmin', 'TesteSenha');
+  assert.equal(auth.id, memberId);
+});

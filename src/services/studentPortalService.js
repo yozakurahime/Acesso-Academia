@@ -74,7 +74,14 @@ export class StudentPortalService {
     }
 
     const digits = onlyDigits(raw);
-    if (digits.length < 4) return null;
+    if (digits.length < 4) {
+      if (raw.length < 4) return null;
+      const docMatches = this.store.all(
+        `SELECT * FROM members WHERE access_role IN (${placeholders}) AND LOWER(TRIM(COALESCE(document, ''))) = LOWER(?)`,
+        [...allowedRoles, raw],
+      );
+      return docMatches.length === 1 ? docMatches[0] : null;
+    }
 
     const noCountry = digits.startsWith('55') && digits.length >= 12 ? digits.slice(2) : digits;
     const candidates = this.store.all(
