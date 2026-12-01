@@ -1,4 +1,5 @@
 import net from 'node:net';
+import dgram from 'node:dgram';
 
 const TRANSIENT_TCP_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'ECONNABORTED', 'EPIPE']);
 
@@ -91,6 +92,48 @@ export class ToletusClient {
     }
   }
 
+  _sendPacketUdp(packet, cfg) {
+    return new Promise((resolve, reject) => {
+      const sock = dgram.createSocket('udp4');
+      let settled = false;
+      let timer = null;
+      const finish = (err, data = null) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        try { sock.close(); } catch {}
+        if (err) {
+          this.lastError = err.message || 'Erro UDP Toletus';
+          reject(err);
+        } else {
+          this.lastSuccessAt = Date.now();
+          this.lastError = null;
+          resolve(data);
+        }
+      };
+
+      timer = setTimeout(() => {
+        finish(new Error(`Timeout UDP Toletus (${cfg.ip}:${cfg.port}).`));
+      }, 1500);
+
+      sock.on('error', (err) => finish(new Error(`Erro UDP Toletus (${cfg.ip}:${cfg.port}): ${err.message}`)));
+      sock.on('message', (msg) => {
+        finish(null, {
+          ok: true,
+          mock: false,
+          protocol: 'udp',
+          ip: cfg.ip,
+          port: cfg.port,
+          responseHex: msg.toString('hex'),
+        });
+      });
+
+      sock.send(packet, cfg.port, cfg.ip, (err) => {
+        if (err) finish(new Error(`Erro ao enviar UDP Toletus (${cfg.ip}:${cfg.port}): ${err.message}`));
+      });
+    });
+  }
+
   _sendPacketOnce(packet, override = null) {
     const cfg = this.getConfig(override);
     if (cfg.mockMode) {
@@ -127,6 +170,13 @@ export class ToletusClient {
         }
         socket.destroy();
         if (err) {
+          if (err.code === 'ETIMEDOUT' || err.code === 'ECONNREFUSED') {
+            this._sendPacketUdp(packet, cfg).then(resolve, () => {
+              this.lastError = err.message || 'Erro TCP Toletus';
+              reject(err);
+            });
+            return;
+          }
           this.lastError = err.message || 'Erro TCP Toletus';
           reject(err);
         } else {
@@ -136,7 +186,7 @@ export class ToletusClient {
         }
       };
 
-      socket.setTimeout(4000);
+      socket.setTimeout(2500);
       socket.on('timeout', () => finish(Object.assign(new Error(`Timeout ao conectar na catraca Toletus (${cfg.ip}:${cfg.port}).`), { code: 'ETIMEDOUT' })));
       socket.on('error', (err) => finish(Object.assign(new Error(`Erro TCP Toletus (${cfg.ip}:${cfg.port}): ${err.message}`), { code: err.code })));
 
@@ -204,9 +254,33 @@ export class ToletusClient {
         }
       };
 
-      socket.setTimeout(3000);
-      socket.on('timeout', () => done(new Error(`Timeout ao testar Toletus (${cfg.ip}:${cfg.port}).`)));
-      socket.on('error', (err) => done(new Error(`Nao foi possivel conectar na Toletus (${cfg.ip}:${cfg.port}): ${err.message}`)));
+      const tryUdpFallback = (errMessage) => {
+        if (settled) return;
+        settled = true;
+        socket.destroy();
+        this._sendPacketUdp(this.buildBinaryPacket(0x0108), cfg).then(
+          () => resolve({
+            connected: true,
+            mock: false,
+            protocol: 'udp',
+            message: `Catraca Toletus conectada via UDP em ${cfg.ip}:${cfg.port}!`,
+          }),
+          () => {
+            this.lastError = errMessage;
+            reject(new Error(errMessage));
+          },
+        );
+      };
+
+      socket.setTimeout(2500);
+      socket.on('timeout', () => tryUdpFallback(`Timeout ao testar Toletus (${cfg.ip}:${cfg.port}).`));
+      socket.on('error', (err) => {
+        if (err?.code === 'ECONNREFUSED' || err?.code === 'ETIMEDOUT') {
+          tryUdpFallback(`Nao foi possivel conectar na Toletus (${cfg.ip}:${cfg.port}): ${err.message}`);
+        } else {
+          done(new Error(`Nao foi possivel conectar na Toletus (${cfg.ip}:${cfg.port}): ${err.message}`));
+        }
+      });
       socket.connect(cfg.port, cfg.ip, () => {
         done(null, {
           connected: true,
