@@ -22,7 +22,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/styles.css?v=20261115.14" />
-  <link rel="stylesheet" href="/aluno.css?v=20261130.4" />
+  <link rel="stylesheet" href="/aluno.css?v=20261130.5" />
 </head>
 <body class="student-page">
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
@@ -101,7 +101,10 @@
         <span><strong>Oxigênio</strong><small>Portal do Aluno</small></span>
       </div>
       <nav class="student-tabs" role="tablist" aria-label="Navegação do portal">
-      <button type="button" id="stNavWorkouts" class="student-tab-btn active" role="tab" data-st-tab="workouts" aria-selected="true" aria-controls="stTabWorkouts">
+      <button type="button" id="stNavHome" class="student-tab-btn active" role="tab" data-st-tab="home" aria-selected="true" aria-controls="stTabHome">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início
+      </button>
+      <button type="button" id="stNavWorkouts" class="student-tab-btn" role="tab" data-st-tab="workouts" aria-selected="false" aria-controls="stTabWorkouts">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5H3v14h3m12-14h3v14h-3M6 3h3v18H6zm9 0h3v18h-3zm-6 9h6"/></svg>Treinos
       </button>
       <button type="button" id="stNavProgress" class="student-tab-btn" role="tab" data-st-tab="progress" aria-selected="false" aria-controls="stTabProgress">
@@ -206,7 +209,21 @@
     </div>
 
     <main>
-    <section id="stTabWorkouts" class="panel" role="tabpanel" aria-labelledby="stNavWorkouts">
+    <section id="stTabHome" class="panel" role="tabpanel" aria-labelledby="stNavHome">
+      <div class="panel-header">
+        <h2>Início</h2>
+        <span id="stHomeGreeting" class="muted"></span>
+      </div>
+      <div id="stHomeTodayCard" class="home-today-card"></div>
+      <div class="home-shortcuts" aria-label="Atalhos rápidos">
+        <button type="button" class="btn btn-secondary" data-go-tab="workouts">Meus Treinos</button>
+        <button type="button" class="btn btn-secondary" data-go-tab="progress">Meu Progresso</button>
+        <button type="button" class="btn btn-secondary" data-go-tab="payments">Pagamentos</button>
+        <button type="button" class="btn btn-secondary" data-go-tab="profile">Perfil &amp; Senha</button>
+      </div>
+    </section>
+
+    <section id="stTabWorkouts" class="panel hidden" role="tabpanel" aria-labelledby="stNavWorkouts">
       <div class="panel-header">
         <h2>Meus Treinos</h2>
         <span id="stWorkoutMeta" class="muted"></span>
@@ -566,6 +583,6 @@
   </dialog>
 
   <script src="/exercises.js?v=20261130.3" defer></script>
-  <script src="/aluno.js?v=20261130.4" defer></script>
+  <script src="/aluno.js?v=20261130.5" defer></script>
 </body>
 </html>

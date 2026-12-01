@@ -101,6 +101,7 @@ function switchStudentTab(tab) {
     b.setAttribute('aria-selected', String(active));
     b.tabIndex = active ? 0 : -1;
   });
+  document.getElementById('stTabHome')?.classList.toggle('hidden', tab !== 'home');
   document.getElementById('stTabWorkouts').classList.toggle('hidden', tab !== 'workouts');
   document.getElementById('stTabProgress').classList.toggle('hidden', tab !== 'progress');
   document.getElementById('stTabPayments').classList.toggle('hidden', tab !== 'payments');
@@ -127,7 +128,7 @@ function resetStudentUi() {
   document.getElementById('stSubLink').href = '#';
   document.getElementById('stFitnessAlias').value = '';
   switchProgressSubtab('summary');
-  switchStudentTab('workouts');
+  switchStudentTab('home');
 }
 
 async function withBusyButton(btn, fn, busyText = '') {
@@ -497,7 +498,7 @@ function renderPortal() {
   document.title = `${m.name} — Portal do Aluno`;
   document.getElementById('stMemberName').textContent = m.name;
   renderCelebrationBanner(m);
-  renderStudentNotices(data.notices);
+  renderStudentNotices(d.notices);
   const badge = document.getElementById('stStatusBadge');
   const statusMap = { active: ['Ativo', 'badge-active'], pending: ['Pendente', 'badge-pending'], blocked: ['Bloqueado', 'badge-blocked'] };
   const [label, cls] = statusMap[m.status] || [m.status || '-', 'badge-pending'];
@@ -572,10 +573,57 @@ function renderPortal() {
   if (contactEmergency) contactEmergency.value = m.emergency_contact || '';
 
   renderQuickSummary(d);
+  renderHome(d);
   renderFinancialSummary(d);
   renderRecentCheckins(d);
   renderWorkouts();
   renderFitness();
+}
+
+function renderHome(d) {
+  const greetingEl = document.getElementById('stHomeGreeting');
+  const cardEl = document.getElementById('stHomeTodayCard');
+  if (!cardEl) return;
+
+  const firstName = String(d?.member?.name || 'Aluno').trim().split(/\s+/)[0];
+  const hour = new Date().getHours();
+  const salutation = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+  if (greetingEl) greetingEl.textContent = `${salutation}, ${firstName}!`;
+
+  const workouts = d?.workouts || [];
+  if (!workouts.length) {
+    cardEl.innerHTML = `
+      <div class="home-today-top">
+        <div>
+          <span class="badge badge-pending">Sem treino ativo</span>
+          <h3 style="margin-top:6px;">Sua ficha ainda não foi cadastrada</h3>
+        </div>
+      </div>
+      <p class="muted" style="margin:0;">Peça ao professor na academia para montar o seu treino personalizado.</p>`;
+    return;
+  }
+
+  const completedIds = new Set((d?.fitness?.completedToday || []).map((id) => Number(id)));
+  const todayWorkout = workouts.find((w) => !completedIds.has(Number(w.id))) || workouts[0];
+  const doneToday = completedIds.has(Number(todayWorkout.id));
+  const exs = todayWorkout.exercises || [];
+  const doneMap = getTodayDoneMap();
+  const doneCount = exs.filter((ex) => doneMap[ex.id]).length;
+  const nextEx = exs.find((ex) => !doneMap[ex.id]);
+
+  cardEl.innerHTML = `
+    <div class="home-today-top">
+      <div>
+        <span class="badge ${doneToday ? 'badge-active' : 'badge-pending'}">${doneToday ? '✓ Treino concluído hoje' : 'Treino de hoje'}</span>
+        <h3 style="margin-top:6px;">${esc(todayWorkout.title)}</h3>
+      </div>
+      <span class="muted">${doneCount} de ${exs.length} exercício(s)</span>
+    </div>
+    ${todayWorkout.goal ? `<p class="muted" style="margin:0;">Objetivo: ${esc(todayWorkout.goal)}</p>` : ''}
+    ${nextEx ? `<p style="margin:0;"><strong>Próximo exercício:</strong> ${esc(nextEx.exercise_name)} (${nextEx.sets} × ${esc(nextEx.reps)})</p>` : ''}
+    <div class="inline-actions" style="margin-top:4px;">
+      <button type="button" class="btn btn-primary" data-start-workout="${todayWorkout.id}">${doneToday ? 'Revisar treino' : '▶ Começar treino de hoje'}</button>
+    </div>`;
 }
 
 function normalizePlanText(text) {
@@ -2258,6 +2306,18 @@ if ('serviceWorker' in navigator) {
 })();
 
 document.addEventListener('click', (e) => {
+  const goTabBtn = e.target.closest('[data-go-tab]');
+  if (goTabBtn) {
+    switchStudentTab(goTabBtn.dataset.goTab);
+    return;
+  }
+  const startWorkoutBtn = e.target.closest('[data-start-workout]');
+  if (startWorkoutBtn) {
+    studentState.selectedWorkoutId = Number(startWorkoutBtn.dataset.startWorkout);
+    renderWorkouts();
+    switchStudentTab('workouts');
+    return;
+  }
   const btn = e.target.closest('[data-toggle-password]');
   if (!btn) return;
   const input = document.getElementById(btn.dataset.togglePassword);

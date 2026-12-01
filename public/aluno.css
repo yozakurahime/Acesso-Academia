@@ -417,6 +417,30 @@ html, body { overscroll-behavior-y: contain; }
   animation: stSpin 0.7s linear infinite;
 }
 @keyframes stSpin { to { transform: rotate(360deg); } }
+
+.home-today-card {
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid var(--primary);
+  background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.home-today-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.home-today-card h3 { margin: 0; font-size: 18px; }
+.home-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+}
 .student-checklist { margin: 0; font-weight: 650; color: var(--accent-text); }
 .workout-progress-wrap { margin-bottom: 15px; padding: 12px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-alt); }
 .workout-progress-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 9px; margin-bottom: 9px; }
