@@ -843,11 +843,33 @@ export class GymService {
       }
     }
 
+    const todayIso = this.store.get("SELECT date('now', 'localtime') AS today")?.today || new Date().toISOString().slice(0, 10);
+    const tomorrowObj = new Date(`${todayIso}T12:00:00`);
+    tomorrowObj.setDate(tomorrowObj.getDate() + 1);
+    const tomorrowIso = `${tomorrowObj.getFullYear()}-${String(tomorrowObj.getMonth() + 1).padStart(2, '0')}-${String(tomorrowObj.getDate()).padStart(2, '0')}`;
+    const todayPayments = this.store.all(
+      `SELECT amount_cents, method FROM payments WHERE status = 'paid' AND COALESCE(method, '') <> 'debt' AND paid_at >= ? AND paid_at < ?`,
+      [todayIso, tomorrowIso],
+    );
+    const todaySales = this.store.all(
+      `SELECT total_cents AS amount_cents, method FROM sales WHERE COALESCE(method, '') <> 'debt' AND sold_at >= ? AND sold_at < ?`,
+      [todayIso, tomorrowIso],
+    );
+    let dailyNetInCents = 0;
+    for (const row of [...todayPayments, ...todaySales]) {
+      dailyNetInCents += calculatePaymentFee(Number(row.amount_cents || 0), row.method, settings, { channel: 'point' }).net_cents;
+    }
+    const rawReservePct = Number(settings.reserve_daily_pct ?? 5);
+    const reservePct = Number.isFinite(rawReservePct) && rawReservePct > 0 ? Math.min(100, rawReservePct) : 5;
+    const dailyReserveCents = Math.round(dailyNetInCents * (reservePct / 100));
+
     return {
       ...session,
       total_in_cents: totalIn,
       total_fee_cents: totalFee,
       total_net_in_cents: Math.max(0, totalIn - totalFee),
+      daily_net_in_cents: dailyNetInCents,
+      daily_reserve_cents: dailyReserveCents,
       total_out_cents: totalOut,
       expected_cents: session.status === 'closed' && session.expected_cents != null ? session.expected_cents : drawerBalance,
       totals_by_method: [...totalsByMethod].map(([method, entry]) => ({ method, ...entry })),
