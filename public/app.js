@@ -9247,6 +9247,13 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     document.getElementById('btnRelease')?.click();
   }
+  if (!e.repeat && !modal && (e.key === 'F10' || (!isTyping && e.ctrlKey && e.altKey && e.key.toLowerCase() === 's'))) {
+    const exitBtn = document.getElementById('btnReleaseExit');
+    if (exitBtn && !exitBtn.classList.contains('hidden')) {
+      e.preventDefault();
+      exitBtn.click();
+    }
+  }
   if (!e.repeat && !modal && e.key === 'F2') {
     const btn = document.getElementById('btnQuickDockRegister');
     if (btn && !btn.classList.contains('hidden')) {

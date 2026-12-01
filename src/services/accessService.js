@@ -2586,7 +2586,11 @@ export class AccessService {
   async releaseTurnstile(direction = null, message = 'LIBERADO', { turnstileId = null } = {}) {
     const settings = this.store.getSettings();
     const devices = new DeviceService(this.store, this.controlId, this.toletus);
-    const turnstile = turnstileId ? devices.getTurnstile(turnstileId) : devices.getPrimaryTurnstile();
+    const turnstile = turnstileId
+      ? devices.getTurnstile(turnstileId)
+      : (direction === 'exit'
+          ? (devices.listTurnstiles().find((t) => t.active && (t.default_direction === 'exit' || /sa[ií]da|2/i.test(t.name))) || devices.getPrimaryTurnstile())
+          : devices.getPrimaryTurnstile());
     const effectiveDir = direction || turnstile?.default_direction || settings.turnstile_direction || 'entry';
     const dirLabel = effectiveDir === 'exit' ? 'Saída' : effectiveDir === 'both' ? 'Entrada/Saída' : 'Entrada';
     const useToletus = this.toletus && (turnstile ? (turnstile.driver === 'toletus' && Boolean(turnstile.active)) : settings.toletus_enabled !== 'false');
