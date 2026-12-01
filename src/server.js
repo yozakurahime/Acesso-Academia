@@ -23,6 +23,7 @@ import { createDesktopNotifier } from './services/desktopNotifier.js';
 import { startCloudflareTunnel } from './services/tunnelService.js';
 import { createApiRouter } from './routes/api.js';
 import { ExerciseVideos } from './services/exerciseVideos.js';
+import { importVitalPack } from './services/vitalImport.js';
 import { DeviceService } from './services/deviceService.js';
 import { FinanceService } from './services/financeService.js';
 import { BackupService } from './services/backupService.js';
@@ -200,6 +201,18 @@ async function start() {
 
   const hotkeyToken = randomBytes(32).toString('hex');
   const exerciseVideos = new ExerciseVideos(store, path.join(dataDir, 'exercise-videos'));
+  const vitalPackDir = path.join(dataDir, 'vital-pack');
+  if (fs.existsSync(vitalPackDir)) {
+    try {
+      const vitalResult = importVitalPack(store, vitalPackDir, { videoDir: path.join(dataDir, 'exercise-videos') });
+      if (vitalResult.imported > 0) {
+        store.save();
+        console.log(`[VITAL] ${vitalResult.imported} vídeo(s) 3D vinculados ao catálogo.`);
+      }
+    } catch (err) {
+      console.warn('[VITAL] Falha ao importar pacote Vital Animations:', err.message);
+    }
+  }
   app.use(['/new_user_identified.fcgi', '/device_is_alive.fcgi'], (req, _res, next) => {
     if (req.method === 'POST') req.url = `/api${req.path}`;
     next();

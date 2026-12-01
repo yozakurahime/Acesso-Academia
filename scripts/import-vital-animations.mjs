@@ -10,10 +10,12 @@ const dataDir = path.resolve(process.env.DATA_DIR || './data');
 const sourceDir = path.resolve(dirArg || path.join(dataDir, 'vital-pack'));
 const videoDir = path.join(dataDir, 'exercise-videos');
 
-const store = await DatabaseStore.create(path.join(dataDir, 'acesso.db'));
+const dbPath = path.resolve(process.env.DB_PATH || path.join(dataDir, 'acesso.sqlite'));
+const store = await DatabaseStore.create(dbPath);
 seedExerciseCatalog(store);
 
 const result = importVitalPack(store, sourceDir, { videoDir, force });
+store.save();
 console.log('Importação Vital Animations concluída:');
 console.log(`- Vídeos encontrados na pasta: ${result.scannedFiles}`);
 console.log(`- Exercícios mapeados no catálogo: ${result.mappedCount}`);

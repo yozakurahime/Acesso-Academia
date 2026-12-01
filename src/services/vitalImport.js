@@ -36,23 +36,8 @@ function buildVideoIndex(sourceDir) {
   const byNormName = new Map();
   let videoCount = 0;
 
-  // Read any JSON metadata shipped inside the Vital Animations ZIP
   const jsonEntries = [];
-  for (const file of files) {
-    if (path.extname(file).toLowerCase() !== '.json') continue;
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const arr = Array.isArray(parsed)
-        ? parsed
-        : (Array.isArray(parsed?.exercises) ? parsed.exercises : []);
-      for (const item of arr) {
-        if (item && typeof item === 'object') jsonEntries.push(item);
-      }
-    } catch {
-      // Ignore unrelated JSON files
-    }
-  }
-
+  const videosByDirAndBase = new Map();
   for (const file of files) {
     const ext = path.extname(file).toLowerCase();
     if (!VIDEO_EXTS.has(ext)) continue;
@@ -64,17 +49,52 @@ function buildVideoIndex(sourceDir) {
     }
     const cleanBase = normalizeText(base.replace(/(?:^|[^A-Za-z0-9])EX-\d{3,4}(?:[^A-Za-z0-9]|$)/gi, ' '));
     if (cleanBase) byNormName.set(cleanBase, file);
+    const dir = path.dirname(file);
+    if (!videosByDirAndBase.has(dir)) videosByDirAndBase.set(dir, new Map());
+    videosByDirAndBase.get(dir).set(base.toLowerCase(), file);
   }
 
-  // Link JSON entries (e.g. { id: "EX-041", name: "...", video: "bench.mp4" })
-  for (const item of jsonEntries) {
-    const id = String(item.id || item.exercise_id || '').toUpperCase();
+  for (const file of files) {
+    if (path.extname(file).toLowerCase() !== '.json') continue;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const arr = Array.isArray(parsed)
+        ? parsed
+        : (Array.isArray(parsed?.exercises) ? parsed.exercises : []);
+      const jsonDir = path.dirname(file);
+      for (const item of arr) {
+        if (item && typeof item === 'object') jsonEntries.push({ item, jsonDir });
+      }
+    } catch {
+      // Ignore unrelated JSON files
+    }
+  }
+
+  // Link JSON entries (e.g. { id: "0001" | "EX-041", name: "...", video: "bench.mp4" })
+  for (const { item, jsonDir } of jsonEntries) {
+    const id = String(item.id || item.exercise_id || '').trim();
+    const idUpper = id.toUpperCase();
+    const idLower = id.toLowerCase();
     const rawVideo = String(item.video || item.video_url || item.file || item.filename || '');
     const videoBase = normalizeText(path.basename(rawVideo, path.extname(rawVideo)));
     const itemName = normalizeText(item.name || item.title || '');
-    const matchedFile = (videoBase && byNormName.get(videoBase)) || (itemName && byNormName.get(itemName));
+    let matchedFile = null;
+    if (idLower) {
+      for (const [dir, map] of videosByDirAndBase.entries()) {
+        if (dir === jsonDir || dir.startsWith(jsonDir + path.sep)) {
+          if (map.has(idLower)) {
+            matchedFile = map.get(idLower);
+            break;
+          }
+        }
+      }
+    }
+    matchedFile = matchedFile
+      || (videoBase && byNormName.get(videoBase))
+      || (itemName && byNormName.get(itemName))
+      || (idLower && byNormName.get(normalizeText(idLower)));
     if (matchedFile) {
-      if (id) byVitalId.set(id, matchedFile);
+      if (idUpper) byVitalId.set(idUpper, matchedFile);
       if (itemName) byNormName.set(itemName, matchedFile);
     }
   }

@@ -1,7 +1,7 @@
 {
   "lib_abdominal_ajoelhado_na_polia": {
     "vitalId": "EX-116",
-    "vitalName": "Kneeling Cable Crunch (Rope)"
+    "vitalName": "kneeling cable crunch"
   },
   "lib_abdominal_bicicleta": {
     "vitalId": "EX-132",
@@ -25,7 +25,7 @@
   },
   "lib_abdominal_reverso": {
     "vitalId": "EX-321",
-    "vitalName": "Reverse Crunch"
+    "vitalName": "half reverse crunch"
   },
   "abdominal_supra": {
     "vitalId": "EX-123",
@@ -53,7 +53,7 @@
   },
   "lib_afundo_caminhando_sem_carga": {
     "vitalId": "EX-270",
-    "vitalName": "Walking Lunges"
+    "vitalName": "forward lunges"
   },
   "lib_afundo_com_barra": {
     "vitalId": "EX-058",
@@ -61,7 +61,7 @@
   },
   "lib_afundo_com_halteres": {
     "vitalId": "EX-314",
-    "vitalName": "Lunges Forward"
+    "vitalName": "forward lunges"
   },
   "lib_afundo_com_kettlebell": {
     "vitalId": "EX-466",
@@ -69,11 +69,11 @@
   },
   "lib_afundo_em_suspensao": {
     "vitalId": "EX-314",
-    "vitalName": "Lunges Forward"
+    "vitalName": "forward lunges"
   },
   "avanco": {
     "vitalId": "EX-314",
-    "vitalName": "Lunges Forward"
+    "vitalName": "forward lunges"
   },
   "lib_afundo_lateral": {
     "vitalId": "EX-213",
@@ -81,7 +81,7 @@
   },
   "lib_afundo_reverso": {
     "vitalId": "EX-322",
-    "vitalName": "Reverse Lunge"
+    "vitalName": "barbell reverse lunges"
   },
   "lib_agachamento_bulgaro_com_barra": {
     "vitalId": "EX-054",
@@ -97,11 +97,11 @@
   },
   "lib_agachamento_com_miniband": {
     "vitalId": "EX-238",
-    "vitalName": "Band Squat (Band On Knee)"
+    "vitalName": "band squat"
   },
   "lib_agachamento_com_peso_corporal": {
     "vitalId": "EX-290",
-    "vitalName": "Bodyweight Squat"
+    "vitalName": "air squat"
   },
   "lib_agachamento_com_salto": {
     "vitalId": "EX-256",
@@ -113,7 +113,7 @@
   },
   "lib_agachamento_em_suspensao": {
     "vitalId": "EX-290",
-    "vitalName": "Bodyweight Squat"
+    "vitalName": "air squat"
   },
   "lib_agachamento_frontal_com_barra": {
     "vitalId": "EX-055",
@@ -165,7 +165,7 @@
   },
   "lib_alongamento_de_panturrilha_na_parede": {
     "vitalId": "EX-293",
-    "vitalName": "Calf Raise Bodyweight"
+    "vitalName": "standing calf raise"
   },
   "lib_alongamento_de_peitoral_na_parede": {
     "vitalId": "EX-295",
@@ -205,7 +205,7 @@
   },
   "lib_burpee": {
     "vitalId": "EX-208",
-    "vitalName": "Burpee Cardio"
+    "vitalName": "burpee"
   },
   "lib_cadeira_abdutora": {
     "vitalId": "EX-068",
@@ -245,11 +245,11 @@
   },
   "lib_caminhada_unilateral_com_halter": {
     "vitalId": "EX-014",
-    "vitalName": "Concentration Curl (Seated) Dumbbell"
+    "vitalName": "dumbbell march"
   },
   "lib_clean_com_kettlebell": {
     "vitalId": "EX-005",
-    "vitalName": "Kettlebell Sit-Ups To Press"
+    "vitalName": "kettlebell lift up"
   },
   "lib_coice_na_maquina": {
     "vitalId": "EX-040",
@@ -257,7 +257,7 @@
   },
   "lib_coice_na_polia": {
     "vitalId": "EX-002",
-    "vitalName": "Cable Crunch (Kneeling)"
+    "vitalName": "cable leg kickback"
   },
   "lib_corrida_estacionaria": {
     "vitalId": "EX-215",
@@ -285,11 +285,11 @@
   },
   "lib_crucifixo_na_polia_alta": {
     "vitalId": "EX-002",
-    "vitalName": "Cable Crunch (Kneeling)"
+    "vitalName": "high to low cable crossover"
   },
   "lib_crucifixo_na_polia_baixa": {
     "vitalId": "EX-002",
-    "vitalName": "Cable Crunch (Kneeling)"
+    "vitalName": "high to low cable crossover"
   },
   "lib_crucifixo_no_peck_deck": {
     "vitalId": "EX-050",
@@ -365,11 +365,11 @@
   },
   "lib_elevacao_lateral_na_maquina": {
     "vitalId": "EX-095",
-    "vitalName": "Lateral Raises (Machine)"
+    "vitalName": "lateral raise machine"
   },
   "lib_elevacao_lateral_na_polia": {
     "vitalId": "EX-093",
-    "vitalName": "Lateral Raises (Cable)"
+    "vitalName": "cable lateral raise"
   },
   "lib_eliptico": {
     "vitalId": "EX-066",
@@ -409,7 +409,7 @@
   },
   "lib_flexao_archer": {
     "vitalId": "EX-128",
-    "vitalName": "Archer Push-Ups"
+    "vitalName": "archer push up"
   },
   "lib_flexao_com_joelhos_apoiados": {
     "vitalId": "EX-312",
@@ -489,11 +489,11 @@
   },
   "levantamento_romeno": {
     "vitalId": "EX-014",
-    "vitalName": "Concentration Curl (Seated) Dumbbell"
+    "vitalName": "barbell romanian deadlift"
   },
   "lib_levantamento_romeno_unilateral_com_halteres": {
     "vitalId": "EX-014",
-    "vitalName": "Concentration Curl (Seated) Dumbbell"
+    "vitalName": "dumbbell romanian deadlift"
   },
   "lib_levantamento_terra_com_kettlebell": {
     "vitalId": "EX-445",
@@ -549,7 +549,7 @@
   },
   "lib_panturrilha_sentada_na_maquina": {
     "vitalId": "EX-040",
-    "vitalName": "Seated Chest Supported Machine T-Bar Row"
+    "vitalName": "standing calf raise"
   },
   "lib_paralelas_assistidas_no_graviton": {
     "vitalId": "EX-142",
@@ -557,7 +557,7 @@
   },
   "lib_passada_cruzada": {
     "vitalId": "EX-244",
-    "vitalName": "Curtsy Lunges"
+    "vitalName": "curtsy lunge"
   },
   "polichinelo": {
     "vitalId": "EX-115",
@@ -569,7 +569,7 @@
   },
   "lib_ponte_de_gluteos_com_barra": {
     "vitalId": "EX-009",
-    "vitalName": "Barbell Curl Standard"
+    "vitalName": "barbell hip thrust"
   },
   "lib_ponte_de_gluteos_com_miniband": {
     "vitalId": "EX-461",
@@ -589,11 +589,11 @@
   },
   "lib_prancha_em_suspensao": {
     "vitalId": "EX-006",
-    "vitalName": "Plank Hold"
+    "vitalName": "plank"
   },
   "prancha": {
     "vitalId": "EX-006",
-    "vitalName": "Plank Hold"
+    "vitalName": "plank"
   },
   "lib_prancha_lateral": {
     "vitalId": "EX-326",
@@ -609,15 +609,15 @@
   },
   "lib_pulldown_de_bracos_estendidos": {
     "vitalId": "EX-135",
-    "vitalName": "Cable Pull"
+    "vitalName": "single arm straight arm cable pulldown"
   },
   "lib_pullover_com_halter": {
     "vitalId": "EX-014",
-    "vitalName": "Concentration Curl (Seated) Dumbbell"
+    "vitalName": "kettlebell pullover to glute raise"
   },
   "lib_push_press_com_barra": {
     "vitalId": "EX-013",
-    "vitalName": "Close-Grip Bench Press Barbell"
+    "vitalName": "barbell overhead press standing"
   },
   "lib_puxada_articulada_na_maquina": {
     "vitalId": "EX-040",
@@ -625,7 +625,7 @@
   },
   "lib_puxada_com_elastico": {
     "vitalId": "EX-008",
-    "vitalName": "Band Pushups2 styles"
+    "vitalName": "resistance band lat pulldown"
   },
   "puxada_frente": {
     "vitalId": "EX-037",
@@ -633,11 +633,11 @@
   },
   "lib_puxada_neutra_na_polia": {
     "vitalId": "EX-002",
-    "vitalName": "Cable Crunch (Kneeling)"
+    "vitalName": "lat pull down wide grip"
   },
   "lib_puxada_supinada_na_polia": {
     "vitalId": "EX-002",
-    "vitalName": "Cable Crunch (Kneeling)"
+    "vitalName": "lat pull down wide grip"
   },
   "lib_remada_alta_com_barra": {
     "vitalId": "EX-087",
@@ -657,7 +657,7 @@
   },
   "lib_remada_cavalinho": {
     "vitalId": "EX-203",
-    "vitalName": "T-Bar Row (Landmine)"
+    "vitalName": "t-bar row"
   },
   "lib_remada_com_elastico": {
     "vitalId": "EX-184",
@@ -685,7 +685,7 @@
   },
   "lib_remada_pendlay": {
     "vitalId": "EX-192",
-    "vitalName": "Penddlay Row"
+    "vitalName": "pendlay row"
   },
   "lib_remada_unilateral_com_halter": {
     "vitalId": "EX-200",
@@ -709,7 +709,7 @@
   },
   "lib_rosca_concentrada": {
     "vitalId": "EX-014",
-    "vitalName": "Concentration Curl (Seated) Dumbbell"
+    "vitalName": "concentration curl"
   },
   "rosca_direta": {
     "vitalId": "EX-009",
@@ -737,7 +737,7 @@
   },
   "rosca_martelo": {
     "vitalId": "EX-016",
-    "vitalName": "Hammer Curl Dumbbell"
+    "vitalName": "dumbbell hammer curl"
   },
   "lib_rosca_no_banco_inclinado": {
     "vitalId": "EX-019",
@@ -769,11 +769,11 @@
   },
   "lib_rotacao_externa_com_elastico": {
     "vitalId": "EX-008",
-    "vitalName": "Band Pushups2 styles"
+    "vitalName": "resistance band shoulder roll"
   },
   "lib_rotacao_interna_com_elastico": {
     "vitalId": "EX-008",
-    "vitalName": "Band Pushups2 styles"
+    "vitalName": "resistance band shoulder roll"
   },
   "lib_rotacao_toracica_de_lado": {
     "vitalId": "EX-396",
@@ -793,7 +793,7 @@
   },
   "lib_snatch_com_kettlebell": {
     "vitalId": "EX-005",
-    "vitalName": "Kettlebell Sit-Ups To Press"
+    "vitalName": "kettlebell lift up"
   },
   "lib_subida_no_banco_com_halteres": {
     "vitalId": "EX-080",
@@ -801,7 +801,7 @@
   },
   "lib_subida_no_step": {
     "vitalId": "EX-291",
-    "vitalName": "Box Step-Ups"
+    "vitalName": "step-ups (weighted)"
   },
   "lib_supino_com_pegada_fechada": {
     "vitalId": "EX-013",
@@ -817,7 +817,7 @@
   },
   "lib_supino_em_pe_na_polia": {
     "vitalId": "EX-043",
-    "vitalName": "Cable Crossover (High to Low)"
+    "vitalName": "high to low cable crossover"
   },
   "lib_supino_horizontal_na_maquina": {
     "vitalId": "EX-234",

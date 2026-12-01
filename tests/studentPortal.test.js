@@ -563,3 +563,18 @@ test('importVitalPack vincula videos MP4 do pacote Vital Animations ao catalogo 
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('seedDefaultWorkoutTemplates cria modelos com e sem aparelhos sem duplicar', async () => {
+  const store = await DatabaseStore.create(null);
+  const { seedDefaultWorkoutTemplates } = await import('../src/services/exerciseCatalog.js');
+  const first = seedDefaultWorkoutTemplates(store);
+  assert.equal(first, 6);
+  const second = seedDefaultWorkoutTemplates(store);
+  assert.equal(second, 0);
+  const rows = store.all('SELECT title, exercises FROM workout_templates');
+  assert.equal(rows.length, 6);
+  for (const row of rows) {
+    const parsed = JSON.parse(row.exercises);
+    assert.ok(parsed.length >= 6, `${row.title} deve ter pelo menos 6 exercicios`);
+  }
+});

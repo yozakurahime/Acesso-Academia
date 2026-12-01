@@ -59,9 +59,12 @@
   };
 
   const WORKOUT_EXAMPLES = [
-    { key: 'corpo_inteiro', title: 'Corpo inteiro', goal: 'Força geral', rows: [['agachamento', '10'], ['flexao', '8'], ['remada_baixa', '10'], ['prancha', '20 s']] },
-    { key: 'pernas_gluteos', title: 'Pernas e glúteos', goal: 'Força de membros inferiores', rows: [['avanco', '8 por lado'], ['ponte_gluteos', '12'], ['levantamento_romeno', '10'], ['panturrilha', '12']] },
-    { key: 'superiores', title: 'Membros superiores', goal: 'Peito, costas e braços', rows: [['supino_reto', '10'], ['puxada_frente', '10'], ['elevacao_lateral', '10'], ['rosca_martelo', '10']] },
+    { key: 'abc_a_aparelhos', title: 'ABC - A: Peito, Ombro e Tríceps (Aparelhos)', goal: 'Hipertrofia e força com aparelhos', rows: [['supino_reto', '8 a 12'], ['lib_supino_inclinado_com_barra', '10 a 12'], ['lib_crucifixo_no_peck_deck', '12 a 15'], ['desenvolvimento', '10 a 12'], ['elevacao_lateral', '12 a 15'], ['triceps_pulley', '10 a 12']] },
+    { key: 'abc_b_aparelhos', title: 'ABC - B: Costas e Bíceps (Aparelhos)', goal: 'Força de dorsais e bíceps', rows: [['puxada_frente', '8 a 12'], ['remada_baixa', '10 a 12'], ['lib_remada_curvada_com_barra', '8 a 10'], ['lib_face_pull', '12 a 15'], ['rosca_direta', '10 a 12'], ['rosca_martelo', '10 a 12']] },
+    { key: 'abc_c_aparelhos', title: 'ABC - C: Pernas Completo (Aparelhos)', goal: 'Força e hipertrofia de membros inferiores', rows: [['agachamento', '8 a 12'], ['leg_press', '10 a 12'], ['cadeira_extensora', '12 a 15'], ['lib_cadeira_flexora', '12 a 15'], ['lib_cadeira_abdutora', '15'], ['panturrilha', '15 a 20']] },
+    { key: 'corpo_inteiro_sem_aparelhos', title: 'Corpo Inteiro Sem Aparelhos (Iniciante)', goal: 'Condicionamento com peso corporal', rows: [['lib_agachamento_com_peso_corporal', '12 a 15'], ['lib_flexao_com_joelhos_apoiados', '8 a 12'], ['avanco', '10 por lado'], ['ponte_gluteos', '12 a 15'], ['prancha', '20 a 30 s'], ['polichinelo', '30 s']] },
+    { key: 'funcional_sem_aparelhos', title: 'Funcional Sem Aparelhos (Intermediário)', goal: 'Resistência muscular e agilidade', rows: [['flexao', '10 a 15'], ['lib_agachamento_com_salto', '10 a 12'], ['lib_afundo_reverso', '10 por lado'], ['escalador', '30 s'], ['lib_abdominal_bicicleta', '20'], ['lib_burpee', '8 a 12']] },
+    { key: 'core_gluteos_sem_aparelhos', title: 'Core, Glúteos e Mobilidade Sem Aparelhos', goal: 'Abdômen, glúteos e mobilidade', rows: [['lib_ponte_de_gluteos_unilateral', '10 por lado'], ['lib_abducao_de_quadril_em_quatro_apoios', '15 por lado'], ['lib_extensao_de_quadril_em_quatro_apoios', '15 por lado'], ['prancha', '30 a 45 s'], ['lib_abdominal_reverso', '12 a 15'], ['lib_gato_e_vaca', '10']] },
   ].map(({ rows, ...example }) => ({
     ...example,
     notes: 'Ajuste séries, carga e descanso à orientação do professor.',

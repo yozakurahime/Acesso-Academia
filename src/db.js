@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import initSqlJs from 'sql.js';
-import { seedExerciseCatalog } from './services/exerciseCatalog.js';
+import { seedExerciseCatalog, seedDefaultWorkoutTemplates } from './services/exerciseCatalog.js';
 
 /**
  * Wrapper sobre sql.js (SQLite em WebAssembly) com persistencia em disco e migracoes idempotentes.
@@ -40,6 +40,7 @@ export class DatabaseStore {
     store.migrate();
     store.seedDefaults();
     seedExerciseCatalog(store);
+    if (filePath) seedDefaultWorkoutTemplates(store);
     return store;
   }
 

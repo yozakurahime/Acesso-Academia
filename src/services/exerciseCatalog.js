@@ -104,3 +104,126 @@ export function saveCatalogExercise(store, data, key) {
   }
   return listExerciseCatalog(store).find((entry) => entry.key === key);
 }
+
+export const DEFAULT_WORKOUT_TEMPLATES = [
+  {
+    title: 'ABC - A: Peito, Ombro e Tríceps (Aparelhos)',
+    goal: 'Hipertrofia e força de superiores com aparelhos e pesos livres',
+    notes: 'Aquecimento leve de 5 min. Ajuste a carga mantendo execução controlada.',
+    exercises: [
+      { key: 'supino_reto', sets: 4, reps: '8 a 12', rest_seconds: 90 },
+      { key: 'lib_supino_inclinado_com_barra', sets: 3, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'lib_crucifixo_no_peck_deck', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'desenvolvimento', sets: 3, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'elevacao_lateral', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'triceps_pulley', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'triceps_testa', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+    ],
+  },
+  {
+    title: 'ABC - B: Costas e Bíceps (Aparelhos)',
+    goal: 'Força e definição de dorsais, posterior de ombro e bíceps',
+    notes: 'Priorize a contração das escápulas antes de puxar o peso.',
+    exercises: [
+      { key: 'puxada_frente', sets: 4, reps: '8 a 12', rest_seconds: 75 },
+      { key: 'remada_baixa', sets: 4, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'lib_remada_curvada_com_barra', sets: 3, reps: '8 a 10', rest_seconds: 90 },
+      { key: 'lib_face_pull', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'rosca_direta', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'rosca_martelo', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'lib_rosca_scott_na_maquina', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+    ],
+  },
+  {
+    title: 'ABC - C: Pernas Completo (Aparelhos)',
+    goal: 'Força e hipertrofia de quadríceps, posteriores, glúteos e panturrilha',
+    notes: 'Mantenha coluna neutra e amplitude segura em cada aparelho.',
+    exercises: [
+      { key: 'agachamento', sets: 4, reps: '8 a 12', rest_seconds: 90 },
+      { key: 'leg_press', sets: 4, reps: '10 a 12', rest_seconds: 90 },
+      { key: 'cadeira_extensora', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_cadeira_flexora', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_cadeira_abdutora', sets: 3, reps: '15', rest_seconds: 60 },
+      { key: 'lib_ponte_de_gluteos_com_barra', sets: 3, reps: '10 a 12', rest_seconds: 75 },
+      { key: 'panturrilha', sets: 4, reps: '15 a 20', rest_seconds: 45 },
+    ],
+  },
+  {
+    title: 'Corpo Inteiro Sem Aparelhos (Iniciante)',
+    goal: 'Condicionamento geral usando apenas o peso corporal',
+    notes: 'Ideal para iniciantes, casa ou treino sem equipamentos.',
+    exercises: [
+      { key: 'lib_agachamento_com_peso_corporal', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_flexao_com_joelhos_apoiados', sets: 3, reps: '8 a 12', rest_seconds: 60 },
+      { key: 'avanco', sets: 3, reps: '10 por lado', rest_seconds: 60 },
+      { key: 'ponte_gluteos', sets: 3, reps: '12 a 15', rest_seconds: 60 },
+      { key: 'lib_bird_dog', sets: 3, reps: '10 por lado', rest_seconds: 45 },
+      { key: 'prancha', sets: 3, reps: '20 a 30 s', rest_seconds: 45 },
+      { key: 'polichinelo', sets: 3, reps: '30 s', rest_seconds: 45 },
+    ],
+  },
+  {
+    title: 'Funcional Sem Aparelhos (Intermediário)',
+    goal: 'Gasto calórico, resistência muscular e agilidade sem equipamentos',
+    notes: 'Ritmo firme com pausas curtas entre as séries.',
+    exercises: [
+      { key: 'flexao', sets: 3, reps: '10 a 15', rest_seconds: 60 },
+      { key: 'lib_agachamento_com_salto', sets: 3, reps: '10 a 12', rest_seconds: 60 },
+      { key: 'lib_afundo_reverso', sets: 3, reps: '10 por lado', rest_seconds: 60 },
+      { key: 'lib_flexao_diamante', sets: 3, reps: '8 a 12', rest_seconds: 60 },
+      { key: 'escalador', sets: 3, reps: '30 s', rest_seconds: 45 },
+      { key: 'lib_abdominal_bicicleta', sets: 3, reps: '20', rest_seconds: 45 },
+      { key: 'lib_burpee', sets: 3, reps: '8 a 12', rest_seconds: 60 },
+    ],
+  },
+  {
+    title: 'Core, Glúteos e Mobilidade Sem Aparelhos',
+    goal: 'Fortalecimento abdominal, glúteos e mobilidade sem máquinas',
+    notes: 'Movimentos lentos focando estabilidade e respiração.',
+    exercises: [
+      { key: 'lib_ponte_de_gluteos_unilateral', sets: 3, reps: '10 por lado', rest_seconds: 60 },
+      { key: 'lib_abducao_de_quadril_em_quatro_apoios', sets: 3, reps: '15 por lado', rest_seconds: 45 },
+      { key: 'lib_extensao_de_quadril_em_quatro_apoios', sets: 3, reps: '15 por lado', rest_seconds: 45 },
+      { key: 'prancha', sets: 3, reps: '30 a 45 s', rest_seconds: 45 },
+      { key: 'lib_abdominal_reverso', sets: 3, reps: '12 a 15', rest_seconds: 45 },
+      { key: 'lib_gato_e_vaca', sets: 2, reps: '10', rest_seconds: 30 },
+      { key: 'lib_alongamento_de_flexores_do_quadril', sets: 2, reps: '30 s por lado', rest_seconds: 30 },
+    ],
+  },
+];
+
+export function seedDefaultWorkoutTemplates(store) {
+  const existingTitles = new Set(
+    store.all('SELECT title FROM workout_templates').map((row) => String(row.title || '').trim().toLowerCase()),
+  );
+  const catalogByKey = new Map(
+    store.all('SELECT key, name, muscle_group FROM exercise_catalog').map((row) => [row.key, row]),
+  );
+  let inserted = 0;
+  for (const tpl of DEFAULT_WORKOUT_TEMPLATES) {
+    if (existingTitles.has(tpl.title.toLowerCase())) continue;
+    const rows = tpl.exercises
+      .map((item) => {
+        const meta = catalogByKey.get(item.key);
+        if (!meta) return null;
+        return {
+          exercise_key: meta.key,
+          exercise_name: meta.name,
+          muscle_group: meta.muscle_group,
+          sets: item.sets,
+          reps: item.reps,
+          rest_seconds: item.rest_seconds,
+          load_kg: null,
+          notes: null,
+        };
+      })
+      .filter(Boolean);
+    if (!rows.length) continue;
+    store.run(
+      'INSERT INTO workout_templates (title, goal, notes, exercises) VALUES (?, ?, ?, ?)',
+      [tpl.title, tpl.goal, tpl.notes, JSON.stringify(rows)],
+    );
+    inserted += 1;
+  }
+  return inserted;
+}
