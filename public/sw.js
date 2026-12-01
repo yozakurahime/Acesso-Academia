@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v42';
+const CACHE_VERSION = 'v43';
 const SHELL_CACHE = `oxigenio-aluno-shell-${CACHE_VERSION}`;
 const API_CACHE = `oxigenio-aluno-api-${CACHE_VERSION}`;
 const MEDIA_CACHE = 'oxigenio-media-v4';
@@ -104,10 +104,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (
-    /^\/api\/student\/me\/exercises\/\d+\/video$/.test(url.pathname) ||
-    /^\/api\/exercise-catalog\/[^/]+\/(video|gif)$/.test(url.pathname)
-  ) {
+  if (/^\/api\/exercise-catalog\/[^/]+\/gif$/.test(url.pathname)) {
     event.respondWith(cacheFirstExerciseMedia(request, url));
     return;
   }
