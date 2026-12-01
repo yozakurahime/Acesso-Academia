@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeBrPhone, brPhoneVariants, areEquivalentBrPhones } from './whatsappService.js';
 import { OnlineSalesBotService, formatBrl } from './onlineSalesBotService.js';
+import { StudentPortalService } from './studentPortalService.js';
 import { resolveGymNotices } from './fitnessProgress.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -11,6 +12,7 @@ const DEFAULT_CONTEXT_PATH = path.resolve(__dirname, '..', 'config', 'defaultBot
 export const CONTEXT_MISSING_HANDOFF_MARKER = '[[HUMAN_HANDOFF_CONTEXT_MISSING]]';
 
 const HUMAN_REQUEST_REGEX = /\b(atendente|humano|pessoa\s+real|falar\s+com\s+(?:algu[eé]m|atendente|recep[cç][aã]o|gerente|dono)|chamar\s+atendente|suporte\s+humano)\b/i;
+const PORTAL_INVITE_REGEX = /\b(portal(\s+do\s+aluno)?|convite|primeiro\s+acesso|c[oó]digo(\s+de)?\s*(acesso|convite)|link\s+(do\s+)?(portal|app|treino)|acessar\s+(o\s+)?(portal|app|treino))\b/i;
 const LLM_HANDOFF_PROMISE_REGEX = /\b(?:(?:vou|estou|j[aá])\s+(?:encaminhar|encaminhando|encaminhei|passar|passando|passei|transferir|transferindo|chamar|chamando)\b[^.\n]*\b(?:recep[cç][aã]o|equipe|atendente|humano)|(?:nossa\s+)?(?:recep[cç][aã]o|equipe)\s+(?:vai|ir[aá]|precisa)\s+(?:confirmar|verificar|conferir|responder|concluir|assumir|te\s+chamar|te\s+atender))\b/i;
 
 const DEFAULT_PLAYBOOKS = [
@@ -71,6 +73,8 @@ export class WhatsappBotService {
     this.historyTtlMs = historyTtlMs;
     this._pausedUntil = new Map();
     this._histories = new Map();
+    this._pendingPortalVerifications = new Map();
+    this.portalService = new StudentPortalService(store);
     this._cachedFileText = null;
     this._cachedFileMtimeMs = 0;
     this.onlineSalesBot = new OnlineSalesBotService(store, {
@@ -187,7 +191,7 @@ export class WhatsappBotService {
     if (!normalizedPhone) return [];
     try {
       const candidates = this.store.all(
-        `SELECT m.id, m.name, m.phone, m.status, m.valid_until, p.name AS plan_name
+        `SELECT m.id, m.name, m.phone, m.document, m.portal_password_hash, m.status, m.valid_until, p.name AS plan_name
          FROM members m
          LEFT JOIN plans p ON p.id = m.plan_id
          WHERE replace(replace(replace(replace(COALESCE(m.phone, ''), ' ', ''), '-', ''), '(', ''), ')', '') LIKE '%' || ?
@@ -692,6 +696,89 @@ export class WhatsappBotService {
     return transcript;
   }
 
+  _handlePortalInviteFlow({ phone, userText }) {
+    const now = Date.now();
+    const pending = this._pendingPortalVerifications.get(phone);
+    if (pending && pending.expiresAt <= now) {
+      this._pendingPortalVerifications.delete(phone);
+    }
+    const activePending = this._pendingPortalVerifications.get(phone);
+    const digits = String(userText || '').replace(/\D+/g, '');
+    const portalUrl = process.env.STUDENT_PORTAL_URL || 'https://academiaoxigenio.com/aluno';
+
+    const verifyAndIssue = (member, cpfDigits) => {
+      const memberCpf = String(member.document || '').replace(/\D+/g, '');
+      const matches = memberCpf.length >= 4 && (
+        cpfDigits === memberCpf
+        || (cpfDigits.length === 4 && (memberCpf.endsWith(cpfDigits) || memberCpf.startsWith(cpfDigits)))
+      );
+      if (!matches) return null;
+      this._pendingPortalVerifications.delete(phone);
+      const firstName = String(member.name || 'Aluno').trim().split(/\s+/)[0];
+      if (member.portal_password_hash) {
+        const reply =
+          `Identidade confirmada, ${firstName}! ✅\n\n` +
+          `Você já possui uma senha cadastrada no *Portal do Aluno*.\n` +
+          `Acesse em: ${portalUrl} usando seu CPF/WhatsApp e sua senha.\n` +
+          `*(Se esqueceu a senha, fale aqui que a recepção redefine para você!)*`;
+        this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
+        return { reply, requiresHuman: false };
+      }
+      const { code } = this.portalService.issueInvite(member.id);
+      const reply =
+        `Identidade confirmada, ${firstName}! ✅\n\n` +
+        `Acesse seu *Portal do Aluno* em: ${portalUrl}\n` +
+        `🔑 Seu código de convite (primeiro acesso): *${code}* (válido por 24h).\n\n` +
+        `No login, informe seu CPF ou WhatsApp e esse código!`;
+      this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
+      return { reply, requiresHuman: false };
+    };
+
+    if (activePending) {
+      if (digits.length >= 4) {
+        const member = this.store.get(
+          'SELECT id, name, document, portal_password_hash FROM members WHERE id = ?',
+          [activePending.memberId],
+        );
+        if (member) {
+          const okResult = verifyAndIssue(member, digits);
+          if (okResult) return okResult;
+          const reply = 'Os dígitos do CPF informados não conferem com o cadastro deste número. Tente novamente ou fale com nossa recepção.';
+          this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
+          return { reply, requiresHuman: false };
+        }
+        this._pendingPortalVerifications.delete(phone);
+      } else if (!PORTAL_INVITE_REGEX.test(userText)) {
+        this._pendingPortalVerifications.delete(phone);
+      }
+    }
+
+    if (!PORTAL_INVITE_REGEX.test(userText)) return null;
+
+    const member = this._findMemberForPhone(phone);
+    if (!member) {
+      const reply = 'Não encontrei nenhum cadastro de aluno vinculado a este número de WhatsApp. Se você já é aluno, informe seu nome completo ou fale com nossa recepção!';
+      this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
+      return { reply, requiresHuman: false };
+    }
+
+    if (digits.length >= 4) {
+      const immediate = verifyAndIssue(member, digits);
+      if (immediate) return immediate;
+    }
+
+    this._pendingPortalVerifications.set(phone, {
+      memberId: member.id,
+      expiresAt: now + 10 * 60 * 1000,
+    });
+    const firstName = String(member.name || 'Aluno').trim().split(/\s+/)[0];
+    const reply =
+      `Oi, ${firstName}! Para sua segurança, antes de enviar seu convite do *Portal do Aluno*, ` +
+      `confirme os *4 primeiros* ou *4 últimos dígitos do seu CPF* (ou seu CPF completo).`;
+    this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
+    return { reply, requiresHuman: false };
+  }
+
   async handleIncomingMessage({ phone, text = '', audioBuffer = null, audioMimeType = '', pushName = '', chatMessageId = null } = {}) {
     const normalized = normalizeBrPhone(phone);
     if (!normalized) return null;
@@ -732,6 +819,11 @@ export class WhatsappBotService {
     const salesResult = await this.onlineSalesBot.handleMessage({ phone: normalized, userText, settings });
     if (salesResult) {
       return salesResult;
+    }
+
+    const portalResult = this._handlePortalInviteFlow({ phone: normalized, userText });
+    if (portalResult) {
+      return portalResult;
     }
 
     const model = String(settings.gemini_model || 'gemini-3.8-flash').trim();

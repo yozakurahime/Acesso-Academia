@@ -1499,7 +1499,13 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         allowOverCapacity: Boolean(req.body?.allow_over_capacity),
       });
       if (whatsappService && (!member.access_role || member.access_role === 'student') && member.phone) {
-        whatsappService.enqueueWelcomeMessage({ member }).catch(() => {});
+        let inviteCode = null;
+        try {
+          if (!member.portal_password_hash) {
+            inviteCode = portalService.issueInvite(member.id)?.code || null;
+          }
+        } catch {}
+        whatsappService.enqueueWelcomeMessage({ member, inviteCode }).catch(() => {});
       }
       res.status(201).json(member);
     }),
