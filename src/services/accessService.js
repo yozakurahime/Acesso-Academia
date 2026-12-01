@@ -212,7 +212,8 @@ export class AccessService {
         const lastVisitBeforeToday = this.store.get(
           `SELECT substr(MAX(occurred_at), 1, 10) AS last_day
            FROM access_logs
-           WHERE member_id = ? AND event_code = 7 AND event_label = 'Acesso autorizado (FaceID)'
+           WHERE member_id = ? AND event_code = 7
+             AND event_label IN ('Acesso autorizado (FaceID)', 'Entrada autorizada (FaceID)', 'Saída autorizada (FaceID)', 'Entrada/Saída autorizada (FaceID)')
              AND occurred_at < ?`,
           [member.id, today],
         )?.last_day;
@@ -2786,10 +2787,15 @@ export class AccessService {
       const date = fitnessToday();
       const visits = currentMember.access_role === 'student' ? weeklyVisits(this.store, member.id, date) : null;
       const progress = visits && !visits.includes(date) ? { visits: visits.length + 1, goal: weeklyGoal(this.store, member.id) } : null;
+      const accessDirectionLabel = direction === 'exit'
+        ? 'Saída autorizada (FaceID)'
+        : direction === 'both'
+          ? 'Entrada/Saída autorizada (FaceID)'
+          : 'Entrada autorizada (FaceID)';
       this.store.run(
         `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
-         VALUES (?, ?, ?, 7, 'Acesso autorizado (FaceID)', datetime('now', 'localtime'))`,
-        [member.controlid_user_id, member.id, member.name],
+         VALUES (?, ?, ?, 7, ?, datetime('now', 'localtime'))`,
+        [member.controlid_user_id, member.id, member.name, accessDirectionLabel],
       );
 
       this.publishTurnstileDisplay('allowed', { member: currentMember, progress, source: 'FaceID', direction });
@@ -2848,7 +2854,7 @@ export class AccessService {
        LEFT JOIN plans p ON p.id = m.plan_id
        LEFT JOIN access_logs l ON l.member_id = m.id
          AND l.event_code = 7
-         AND l.event_label = 'Acesso autorizado (FaceID)'
+         AND l.event_label IN ('Acesso autorizado (FaceID)', 'Entrada autorizada (FaceID)', 'Saída autorizada (FaceID)', 'Entrada/Saída autorizada (FaceID)')
          AND l.occurred_at < ?
        WHERE m.access_role = 'student'
          AND m.status = 'active'

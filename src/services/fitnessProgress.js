@@ -22,8 +22,8 @@ function hasFourWeekStreak(store, memberId, date, goal) {
   return qualifyingWeeks.some(({ week }, i) => i >= 3 && qualifyingWeeks[i - 3].week === addDays(week, -21));
 }
 
-// Only a successful FaceID entry counts. Imported and manual events do not represent confirmed visits.
-const VISIT_FILTER = "l.event_code = 7 AND l.event_label = 'Acesso autorizado (FaceID)'";
+// Only a successful FaceID pass counts. Imported and manual events do not represent confirmed visits.
+const VISIT_FILTER = "l.event_code = 7 AND l.event_label IN ('Acesso autorizado (FaceID)', 'Entrada autorizada (FaceID)', 'Saída autorizada (FaceID)', 'Entrada/Saída autorizada (FaceID)')";
 
 export function weeklyVisits(store, memberId, date = fitnessToday()) {
   return store.all(`SELECT DISTINCT substr(occurred_at, 1, 10) AS day FROM access_logs l
