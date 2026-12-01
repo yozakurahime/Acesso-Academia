@@ -572,8 +572,8 @@ export class ToletusClient {
             In: inMode,
             Out: outMode,
             frontWait: '0000FF',
-            pictoWaitIn: 1,
-            pictoWaitOut: 1,
+            pictoWaitIn: 3,
+            pictoWaitOut: 3,
           },
         });
       },
