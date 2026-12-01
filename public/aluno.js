@@ -900,6 +900,7 @@ function renderWorkouts() {
     const animHtml = window.EXERCISE_LIBRARY?.renderExerciseAnimation(ex.exercise_key, {
       size: isNext ? 'lg' : 'md',
       videoUrl,
+      lazy: !isNext,
     }) || '';
     const detailsLabel = ex.has_video ? 'Tela cheia' : 'Detalhes';
     const orderBadge = isNext
@@ -958,6 +959,36 @@ function renderWorkouts() {
   }
 
   gridEl.innerHTML = sections.join('');
+  observeLazyExerciseVideos(gridEl);
+}
+
+let lazyVideoObserver = null;
+function observeLazyExerciseVideos(container) {
+  if (!container) return;
+  const videos = container.querySelectorAll('video[data-src]');
+  if (!videos.length) return;
+  const loadVideo = (video) => {
+    const src = video.dataset.src;
+    if (!src || video.getAttribute('src')) return;
+    video.setAttribute('src', src);
+    delete video.dataset.src;
+    video.load?.();
+  };
+  if (typeof IntersectionObserver === 'undefined') {
+    videos.forEach(loadVideo);
+    return;
+  }
+  if (!lazyVideoObserver) {
+    lazyVideoObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          loadVideo(entry.target);
+          lazyVideoObserver.unobserve(entry.target);
+        }
+      }
+    }, { rootMargin: '220px 0px' });
+  }
+  videos.forEach((v) => lazyVideoObserver.observe(v));
 }
 
 function remainingRestSeconds(timer) {

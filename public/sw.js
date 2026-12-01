@@ -1,7 +1,7 @@
-const CACHE_VERSION = 'v39';
+const CACHE_VERSION = 'v40';
 const SHELL_CACHE = `oxigenio-aluno-shell-${CACHE_VERSION}`;
 const API_CACHE = `oxigenio-aluno-api-${CACHE_VERSION}`;
-const MEDIA_CACHE = 'oxigenio-media-v1';
+const MEDIA_CACHE = 'oxigenio-media-v2';
 
 const SHELL_ASSETS = [
   '/',
@@ -77,14 +77,14 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  const validCaches = new Set([SHELL_CACHE, API_CACHE]);
+  const validCaches = new Set([SHELL_CACHE, API_CACHE, MEDIA_CACHE]);
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith('oxigenio-aluno-') && !validCaches.has(key))
+            .filter((key) => (key.startsWith('oxigenio-aluno-') || key.startsWith('oxigenio-media-')) && !validCaches.has(key))
             .map((key) => caches.delete(key))
         )
       )

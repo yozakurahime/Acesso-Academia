@@ -396,14 +396,15 @@
     }
   }
 
-  function renderExerciseAnimation(key, { size = 'md', videoUrl = '', controls = false } = {}) {
+  function renderExerciseAnimation(key, { size = 'md', videoUrl = '', controls = false, lazy = false } = {}) {
     ensureExerciseStyles();
     size = ['sm', 'md', 'lg'].includes(size) ? size : 'md';
     if (findExercise(key).key === 'custom' && !videoUrl) return '';
     const gifUrl = `/api/exercise-catalog/${encodeURIComponent(key)}/gif`;
     const gifTag = `<img class="ex-anim-gif" src="${gifUrl}" alt="" loading="lazy" onerror="this.closest('.ex-anim-wrap')?.remove()" />`;
+    const srcAttr = lazy ? `data-src="${videoUrl}" preload="none"` : `src="${videoUrl}" preload="auto"`;
     const mediaTag = videoUrl
-      ? `<video class="ex-anim-video" src="${videoUrl}" autoplay loop muted playsinline ${controls ? 'controls' : ''} preload="metadata" onerror="this.outerHTML='${gifTag.replace(/'/g, "\\'")}'"></video>`
+      ? `<video class="ex-anim-video" ${srcAttr} autoplay loop muted playsinline ${controls ? 'controls' : ''} onerror="this.outerHTML='${gifTag.replace(/'/g, "\\'")}'"></video>`
       : gifTag;
     return `<div class="ex-anim-wrap size-${size}">${mediaTag}</div>`;
   }
