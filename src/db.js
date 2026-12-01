@@ -798,6 +798,22 @@ export class DatabaseStore {
       CREATE INDEX IF NOT EXISTS idx_member_freezes_member_started ON member_freezes(member_id, started_at);
       CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_status_created ON whatsapp_logs(status, created_at);
       CREATE INDEX IF NOT EXISTS idx_class_bookings_member ON class_bookings(member_id);
+
+      CREATE TABLE IF NOT EXISTS error_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source TEXT NOT NULL DEFAULT 'api',
+        category TEXT NOT NULL DEFAULT 'sistema',
+        method TEXT,
+        path TEXT,
+        status_code INTEGER,
+        actor TEXT,
+        message TEXT NOT NULL,
+        explanation TEXT,
+        context_json TEXT,
+        stack TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_error_logs_category_created ON error_logs(category, created_at);
       CREATE INDEX IF NOT EXISTS idx_cash_movements_session ON cash_movements(session_id);
       CREATE INDEX IF NOT EXISTS idx_plan_enrollments_ends_on ON plan_enrollments(ends_on);
       CREATE INDEX IF NOT EXISTS idx_payment_receipts_member ON payment_receipts(member_id);

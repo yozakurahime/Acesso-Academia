@@ -1627,7 +1627,11 @@ export class AccessService {
     if (charge.payment_id != null) {
       throw new Error('Esta cobrança já foi paga e não pode ser removida.');
     }
-    this.store.run('DELETE FROM membership_charges WHERE id = ? AND payment_id IS NULL', [id]);
+    this.store.transaction(() => {
+      this.store.run('UPDATE gateway_charges SET membership_charge_id = NULL WHERE membership_charge_id = ?', [id]);
+      this.store.run('UPDATE point_orders SET membership_charge_id = NULL WHERE membership_charge_id = ?', [id]);
+      this.store.run('DELETE FROM membership_charges WHERE id = ? AND payment_id IS NULL', [id]);
+    });
     return { ok: true, id, member_id: charge.member_id, due: charge.due, amount: charge.amount };
   }
 
@@ -2286,6 +2290,14 @@ export class AccessService {
     const expireBefore = addDays(today, -2);
     const staleBefore = addDays(today, -90);
     const generateUntil = addDays(today, 10);
+
+    const expiredChargeIdsQuery = `
+      SELECT id FROM membership_charges
+      WHERE payment_id IS NULL
+        AND ((COALESCE(source, 'auto') = 'auto' AND due < ?) OR due < ?)
+    `;
+    this.store.run(`UPDATE gateway_charges SET membership_charge_id = NULL WHERE membership_charge_id IN (${expiredChargeIdsQuery})`, [expireBefore, staleBefore]);
+    this.store.run(`UPDATE point_orders SET membership_charge_id = NULL WHERE membership_charge_id IN (${expiredChargeIdsQuery})`, [expireBefore, staleBefore]);
 
     const expiredResult = this.store.run(
       "DELETE FROM membership_charges WHERE payment_id IS NULL AND COALESCE(source, 'auto') = 'auto' AND due < ?",

@@ -18,6 +18,7 @@ import { GoogleDriveBackupService } from '../services/googleDriveBackupService.j
 import { AuditService } from '../services/auditService.js';
 import { EdgeCloudHub } from '../services/edgeSyncService.js';
 import { PushService } from '../services/pushService.js';
+import { listErrorLogs, recordError } from '../services/errorLogService.js';
 
 const SECRET_SETTING_KEYS = [
   'controlid_password',
@@ -234,6 +235,18 @@ const handle = (fn) => (req, res, next) => {
     if (status >= 500) {
       console.error('[API ERROR]', err);
     }
+    if (status >= 400 && status !== 401 && req._errorStore) {
+      const actor = req.authUser?.username || req.authUser?.name || req.studentMemberId || req.professorMemberId || null;
+      recordError(req._errorStore, {
+        source: 'api',
+        method: req.method,
+        path: req.originalUrl || req.path,
+        statusCode: status,
+        actor,
+        err,
+        body: req.body,
+      });
+    }
     res.status(status).json({
       error: status >= 500 ? 'Erro interno do servidor.' : (err.message || 'Erro interno'),
       ...(err.code === 'CASH_CLOSED' ? { code: err.code } : {}),
@@ -243,6 +256,10 @@ const handle = (fn) => (req, res, next) => {
 
 export function createApiRouter({ store, controlId, toletus, accessService, gymService, importService, whatsappService, whatsappBotService = null, receiptService, gatewayService, authService = null, studentPortalService = null, googleDriveBackupService = null, pushService = null, hotkeyToken, exerciseVideos, dataDir = null, edgeCloudHub = null, edgeSyncToken = process.env.EDGE_SYNC_TOKEN || '' }) {
   const router = Router();
+  router.use((req, _res, next) => {
+    req._errorStore = store;
+    next();
+  });
   const resolvedPushService = pushService || new PushService(store);
   const portalService = studentPortalService || new StudentPortalService(store, gymService);
   const partnerService = new PartnerService(store);
@@ -3274,6 +3291,14 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   router.get('/professor/members/:id/assessments', requireProfessorAuth, handle(async (req, res) => res.json(gymService.listAssessments(req.params.id))));
   router.post('/professor/members/:id/assessments', requireProfessorAuth, handle(async (req, res) => res.status(201).json(gymService.createAssessment(req.params.id, req.body || {}))));
   router.get('/professor/classes/:id/members', requireProfessorAuth, handle(async (req, res) => res.json(gymService.listClassMembers(req.params.id))));
+
+  router.get('/error-logs', requireAdmin, handle(async (req, res) => {
+    res.json({ logs: listErrorLogs(store, { limit: req.query.limit, category: req.query.category || null }) });
+  }));
+  router.delete('/error-logs', requireAdmin, handle(async (_req, res) => {
+    store.run('DELETE FROM error_logs');
+    res.json({ ok: true });
+  }));
 
   router.use((_req, res) => {
     res.status(404).json({ error: 'Esta função não está disponível no servidor atual.', code: 'API_NOT_FOUND' });
