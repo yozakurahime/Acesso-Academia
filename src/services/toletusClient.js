@@ -580,12 +580,14 @@ export class ToletusClient {
         return legacyRes;
       },
       (cfg) => {
+        const defaultDir = String(override?.defaultDirection || '').trim().toLowerCase();
+        const inverted = typeof override?.inverted === 'boolean' ? override.inverted : defaultDir === 'exit';
         const inMode = freeSide === 'both' || freeSide === 'entry' ? 'free' : 'controls';
         const outMode = freeSide === 'both' || freeSide === 'exit' ? 'free' : 'controls';
         return this._sendLiteNet3Json(cfg.ip, cfg.port, {
           update: 'flow',
           data: {
-            inverted: false,
+            inverted,
             In: inMode,
             Out: outMode,
             frontWait: '0000FF',
