@@ -261,21 +261,7 @@ function toggleExerciseDone(exId) {
   const nextDone = !map[exId];
   map[exId] = nextDone;
   localStorage.setItem(doneStorageKey(), JSON.stringify(map));
-
-  const btn = document.querySelector(`[data-done-ex="${exId}"]`);
-  const card = btn?.closest('.exercise-card');
-  if (btn && card) {
-    card.classList.toggle('is-done', nextDone);
-    btn.classList.toggle('btn-success', nextDone);
-    btn.classList.toggle('btn-primary', !nextDone);
-    btn.setAttribute('aria-pressed', String(nextDone));
-    btn.textContent = nextDone ? 'Feito ✓' : 'Marcar feito';
-    const current = (studentState.data?.workouts || []).find((w) => Number(w.id) === Number(studentState.selectedWorkoutId));
-    const exercises = current?.exercises || [];
-    updateWorkoutChecklistUi(exercises, map);
-  } else {
-    renderWorkouts();
-  }
+  renderWorkouts();
 }
 
 function renderAvatar(imgEl, emptyEl, photo, name) {
@@ -793,16 +779,29 @@ function renderWorkouts() {
     return;
   }
 
+  const { fitness } = studentState.data;
+  const completedTodayIds = new Set((fitness?.completedToday || []).map((id) => Number(id)));
+
   if (!workouts.some((w) => Number(w.id) === Number(studentState.selectedWorkoutId))) {
-    studentState.selectedWorkoutId = workouts[0].id;
+    const nextSuggested = workouts.find((w) => !completedTodayIds.has(Number(w.id))) || workouts[0];
+    studentState.selectedWorkoutId = nextSuggested.id;
   }
 
-  pillsEl.innerHTML = workouts.map((w) =>
-    `<button type="button" class="workout-pill ${Number(w.id) === Number(studentState.selectedWorkoutId) ? 'active' : ''}" aria-pressed="${Number(w.id) === Number(studentState.selectedWorkoutId)}" data-workout-id="${w.id}">${esc(w.title)}</button>`
-  ).join('');
+  pillsEl.innerHTML = workouts.map((w) => {
+    const isSelected = Number(w.id) === Number(studentState.selectedWorkoutId);
+    const doneToday = completedTodayIds.has(Number(w.id));
+    return `<button type="button" class="workout-pill ${isSelected ? 'active' : ''} ${doneToday ? 'is-completed-today' : ''}" aria-pressed="${isSelected}" data-workout-id="${w.id}">
+      <span>${esc(w.title)}</span>
+      ${doneToday ? '<span class="workout-pill-tag">✓ Hoje</span>' : ''}
+    </button>`;
+  }).join('');
 
   const current = workouts.find((w) => Number(w.id) === Number(studentState.selectedWorkoutId)) || workouts[0];
-  metaEl.textContent = [current.goal ? `Objetivo: ${current.goal}` : '', current.instructor_name ? `Prof.: ${current.instructor_name}` : ''].filter(Boolean).join(' · ');
+  metaEl.textContent = [
+    completedTodayIds.has(Number(current.id)) ? 'Treino concluído hoje' : 'Treino de hoje',
+    current.goal ? `Objetivo: ${current.goal}` : '',
+    current.instructor_name ? `Prof.: ${current.instructor_name}` : '',
+  ].filter(Boolean).join(' · ');
   notesEl.textContent = current.notes ? `Observações do treino: ${current.notes}` : '';
 
   const exercises = current.exercises || [];
@@ -811,9 +810,8 @@ function renderWorkouts() {
     gridEl.innerHTML = '<p class="muted">Este treino ainda não possui exercícios.</p>';
     return;
   }
-  const { fitness } = studentState.data;
   if (fitness) {
-    const completed = fitness.completedToday.includes(Number(current.id));
+    const completed = completedTodayIds.has(Number(current.id));
     completeButton.classList.remove('hidden');
     completeButton.disabled = completed || studentState.completingWorkout;
     completeButton.textContent = completed ? 'Treino concluído hoje' : 'Concluir treino de hoje';
@@ -821,18 +819,30 @@ function renderWorkouts() {
 
   const doneMap = getTodayDoneMap();
   updateWorkoutChecklistUi(exercises, doneMap);
-  gridEl.innerHTML = exercises.map((ex) => {
-    const isDone = Boolean(doneMap[ex.id]);
+
+  const renderExerciseCard = (ex, index, role) => {
+    const isDone = role === 'done';
+    const isNext = role === 'next';
     const restSec = Number(ex.rest_seconds || 60);
     const activeTimer = studentState.restTimers[ex.id];
     const restLabel = activeTimer ? `Descanso: ${remainingRestSeconds(activeTimer)}s` : `Descansar ${restSec}s`;
     const catalogEx = window.EXERCISE_LIBRARY?.findExercise(ex.exercise_key);
-    const animHtml = ex.has_video ? '' : window.EXERCISE_LIBRARY?.renderExerciseAnimation(ex.exercise_key, { size: 'md' }) || '';
-    const detailsLabel = ex.has_video ? 'Ver execução' : 'Detalhes';
+    const videoUrl = ex.has_video ? `/api/student/me/exercises/${Number(ex.id)}/video` : '';
+    const animHtml = window.EXERCISE_LIBRARY?.renderExerciseAnimation(ex.exercise_key, {
+      size: isNext ? 'lg' : 'md',
+      videoUrl,
+    }) || '';
+    const detailsLabel = ex.has_video ? 'Tela cheia' : 'Detalhes';
+    const orderBadge = isNext
+      ? `▶ Próximo exercício · #${index + 1}`
+      : isDone
+        ? `✓ Concluído · #${index + 1}`
+        : `Exercício #${index + 1}`;
 
-    return `<article class="exercise-card ${isDone ? 'is-done' : ''}" data-card-ex="${ex.id}">
+    return `<article class="exercise-card ${isNext ? 'is-next' : ''} ${isDone ? 'is-done' : ''}" data-card-ex="${ex.id}">
       <div class="exercise-heading">
         <div>
+          <span class="exercise-order-badge">${orderBadge}</span>
           <h3 style="margin:0 0 4px;">${esc(ex.exercise_name)}</h3>
           <span class="exercise-chip">${esc(ex.muscle_group || catalogEx?.muscle_group || 'Geral')}</span>
         </div>
@@ -848,10 +858,37 @@ function renderWorkouts() {
       ${ex.notes ? `<p class="muted" style="margin:0;font-size:13px;">${esc(ex.notes)}</p>` : ''}
       <div class="student-action-grid">
         <button type="button" class="btn btn-secondary btn-sm" data-rest-ex="${ex.id}" data-rest-sec="${restSec}" aria-pressed="${Boolean(activeTimer)}">${restLabel}</button>
-        <button type="button" class="btn ${isDone ? 'btn-success' : 'btn-primary'} btn-sm" data-done-ex="${ex.id}" aria-pressed="${isDone}">${isDone ? 'Feito ✓' : 'Marcar feito'}</button>
+        <button type="button" class="btn ${isDone ? 'btn-success' : 'btn-primary'} btn-sm" data-done-ex="${ex.id}" aria-pressed="${isDone}">${isDone ? 'Concluído ✓' : 'Concluir exercício'}</button>
       </div>
     </article>`;
-  }).join('');
+  };
+
+  const pendingItems = [];
+  const doneItems = [];
+  exercises.forEach((ex, idx) => {
+    if (doneMap[ex.id]) doneItems.push({ ex, idx });
+    else pendingItems.push({ ex, idx });
+  });
+
+  const sections = [];
+  if (pendingItems.length) {
+    const [nextItem, ...restPending] = pendingItems;
+    sections.push(`<div class="workout-section-title is-next-title"><span>Próximo exercício</span><span>${pendingItems.length} restante(s)</span></div>`);
+    sections.push(renderExerciseCard(nextItem.ex, nextItem.idx, 'next'));
+    if (restPending.length) {
+      sections.push(`<div class="workout-section-title"><span>Próximos na fila</span><span>${restPending.length}</span></div>`);
+      sections.push(...restPending.map(({ ex, idx }) => renderExerciseCard(ex, idx, 'pending')));
+    }
+  } else {
+    sections.push(`<div class="workout-all-done-banner">Todos os ${exercises.length} exercícios deste treino foram concluídos hoje! Clique em "Concluir treino de hoje" abaixo para registrar sua frequência.</div>`);
+  }
+
+  if (doneItems.length) {
+    sections.push(`<div class="workout-section-title is-done-title"><span>Concluídos hoje</span><span>${doneItems.length} de ${exercises.length}</span></div>`);
+    sections.push(...doneItems.map(({ ex, idx }) => renderExerciseCard(ex, idx, 'done')));
+  }
+
+  gridEl.innerHTML = sections.join('');
 }
 
 function remainingRestSeconds(timer) {
@@ -947,28 +984,12 @@ function openExerciseModal(exId) {
   document.getElementById('stExModalSub').textContent = `${found.muscle_group || cat?.muscle_group || ''} · ${found.sets} séries × ${found.reps} · Descanso ${found.rest_seconds}s`;
   document.getElementById('stExModalTips').textContent = found.notes || found.catalog_tips || cat?.tips || '';
   const controls = document.getElementById('stExAnimationControls');
-  controls.classList.toggle('hidden', Boolean(found.has_video));
-  if (found.has_video) {
-    const container = document.getElementById('stExModalAnim');
-    const video = document.createElement('video');
-    video.className = 'exercise-video';
-    video.controls = true;
-    video.playsInline = true;
-    video.preload = 'metadata';
-    video.setAttribute('aria-label', `Execução de ${found.exercise_name}`);
-    video.addEventListener('error', () => {
-      if (!video.isConnected) return;
-      const message = document.createElement('p');
-      message.textContent = 'O vídeo não pôde ser reproduzido neste aparelho.';
-      renderModalAnimation();
-      container.prepend(message);
-      controls.classList.remove('hidden');
-    });
-    container.replaceChildren(video);
-    video.src = `/api/student/me/exercises/${Number(exId)}/video`;
-  } else {
-    renderModalAnimation();
-  }
+  controls.classList.add('hidden');
+  const videoUrl = found.has_video ? `/api/student/me/exercises/${Number(exId)}/video` : '';
+  document.getElementById('stExModalAnim').innerHTML = window.EXERCISE_LIBRARY.renderExerciseAnimation(
+    found.exercise_key,
+    { size: 'lg', videoUrl, controls: Boolean(videoUrl) },
+  );
   document.getElementById('stExerciseModal').showModal();
 }
 
@@ -976,7 +997,7 @@ function renderModalAnimation() {
   if (!studentState.modalExerciseKey) return;
   document.getElementById('stExModalAnim').innerHTML = window.EXERCISE_LIBRARY.renderExerciseAnimation(
     studentState.modalExerciseKey,
-    { size: 'lg', speed: studentState.modalSpeed, paused: studentState.modalPaused, allowMotion: true },
+    { size: 'lg' },
   );
   document.getElementById('btnExTogglePause').textContent = studentState.modalPaused ? 'Continuar' : 'Pausar';
   const hasAnimation = window.EXERCISE_LIBRARY.findExercise(studentState.modalExerciseKey).key !== 'custom';

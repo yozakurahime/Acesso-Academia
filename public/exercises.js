@@ -85,29 +85,25 @@
         position: relative;
         width: 100%;
         aspect-ratio: 4 / 3;
-        overflow: hidden;
-      }
-      .ex-anim-gif {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
         background: #ffffff;
-        z-index: 2;
-      }
-        background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0b1220 100%);
-        border: 1px solid rgba(148, 163, 184, 0.2);
+        border: 1px solid rgba(148, 163, 184, 0.25);
         border-radius: 12px;
         overflow: hidden;
         display: flex;
         align-items: center;
         justify-content: center;
       }
+      .ex-anim-video,
+      .ex-anim-gif {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #ffffff;
+        display: block;
+      }
       .ex-anim-wrap.size-sm { max-width: 150px; }
-      .ex-anim-wrap.size-md { max-width: 240px; }
-      .ex-anim-wrap.size-lg { max-width: 380px; }
-      .ex-anim-svg { width: 100%; height: 100%; display: block; }
+      .ex-anim-wrap.size-md { max-width: 260px; }
+      .ex-anim-wrap.size-lg { max-width: 420px; }
       .ex-anim-wrap.is-paused * { animation-play-state: paused !important; }
       .ex-anim-placeholder { color: #e2e8f0; text-align: center; padding: 6px; font-size: 12px; }
       @media (prefers-reduced-motion: reduce) {
@@ -400,16 +396,16 @@
     }
   }
 
-  function renderExerciseAnimation(key, { size = 'md', speed = 1, paused = false, allowMotion = false } = {}) {
+  function renderExerciseAnimation(key, { size = 'md', videoUrl = '', controls = false } = {}) {
     ensureExerciseStyles();
     size = ['sm', 'md', 'lg'].includes(size) ? size : 'md';
-    if (findExercise(key).key === 'custom') return `<div class="ex-anim-wrap size-${size}"><span class="ex-anim-placeholder">Sem animação</span></div>`;
-    const dur = Math.max(0.5, 2.2 / Number(speed || 1)).toFixed(2) + 's';
+    if (findExercise(key).key === 'custom' && !videoUrl) return '';
     const gifUrl = `/api/exercise-catalog/${encodeURIComponent(key)}/gif`;
-    return `<div class="ex-anim-wrap size-${size} ${paused ? 'is-paused' : ''} ${allowMotion ? 'allow-motion' : ''}" style="--ex-dur:${dur}">
-      <svg class="ex-anim-svg" viewBox="0 0 200 150" aria-hidden="true">${svgScene(key)}</svg>
-      <img class="ex-anim-gif" src="${gifUrl}" alt="" loading="lazy" onerror="this.remove()" />
-    </div>`;
+    const gifTag = `<img class="ex-anim-gif" src="${gifUrl}" alt="" loading="lazy" onerror="this.closest('.ex-anim-wrap')?.remove()" />`;
+    const mediaTag = videoUrl
+      ? `<video class="ex-anim-video" src="${videoUrl}" autoplay loop muted playsinline ${controls ? 'controls' : ''} preload="metadata" onerror="this.outerHTML='${gifTag.replace(/'/g, "\\'")}'"></video>`
+      : gifTag;
+    return `<div class="ex-anim-wrap size-${size}">${mediaTag}</div>`;
   }
 
   function findExercise(key) {
