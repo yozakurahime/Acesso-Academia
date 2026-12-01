@@ -109,6 +109,9 @@ function switchStudentTab(tab) {
   document.getElementById('stTabWorkouts').classList.toggle('hidden', targetTab !== 'workouts');
   document.getElementById('stTabPayments').classList.toggle('hidden', targetTab !== 'payments');
   document.getElementById('stTabProfile').classList.toggle('hidden', targetTab !== 'profile');
+  if (targetTab === 'workouts') {
+    observeLazyExerciseVideos(document.getElementById('stWorkoutsGrid'));
+  }
   if (scrollToProgress) {
     document.getElementById('stTabProgress')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -900,7 +903,7 @@ function renderWorkouts() {
     const animHtml = window.EXERCISE_LIBRARY?.renderExerciseAnimation(ex.exercise_key, {
       size: isNext ? 'lg' : 'md',
       videoUrl,
-      lazy: !isNext,
+      lazy: false,
     }) || '';
     const detailsLabel = ex.has_video ? 'Tela cheia' : 'Detalhes';
     const orderBadge = isNext
@@ -958,6 +961,13 @@ function renderWorkouts() {
     sections.push(...doneItems.map(({ ex, idx }) => renderExerciseCard(ex, idx, 'done')));
   }
 
+  gridEl.querySelectorAll('video').forEach((v) => {
+    try {
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+    } catch {}
+  });
   gridEl.innerHTML = sections.join('');
   observeLazyExerciseVideos(gridEl);
 }
