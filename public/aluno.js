@@ -963,16 +963,43 @@ function renderWorkouts() {
 }
 
 let lazyVideoObserver = null;
+function prepareExerciseVideo(video) {
+  if (!video) return;
+  video.muted = true;
+  video.defaultMuted = true;
+  video.playsInline = true;
+  video.setAttribute('muted', '');
+  video.setAttribute('playsinline', '');
+  video.setAttribute('webkit-playsinline', '');
+  if (!video.dataset.playBound) {
+    video.dataset.playBound = '1';
+    const tryPlay = () => {
+      video.muted = true;
+      video.play?.().catch(() => {});
+    };
+    video.addEventListener('loadeddata', tryPlay);
+    video.addEventListener('canplay', tryPlay);
+  }
+}
+
 function observeLazyExerciseVideos(container) {
   if (!container) return;
+  container.querySelectorAll('video.ex-anim-video').forEach((video) => {
+    prepareExerciseVideo(video);
+    if (video.getAttribute('src')) {
+      video.play?.().catch(() => {});
+    }
+  });
   const videos = container.querySelectorAll('video[data-src]');
   if (!videos.length) return;
   const loadVideo = (video) => {
     const src = video.dataset.src;
     if (!src || video.getAttribute('src')) return;
+    prepareExerciseVideo(video);
     video.setAttribute('src', src);
     delete video.dataset.src;
     video.load?.();
+    video.play?.().catch(() => {});
   };
   if (typeof IntersectionObserver === 'undefined') {
     videos.forEach(loadVideo);
