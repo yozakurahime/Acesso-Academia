@@ -1,7 +1,43 @@
 import net from 'node:net';
 import dgram from 'node:dgram';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import os from 'node:os';
 
 const TRANSIENT_TCP_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'ECONNABORTED', 'EPIPE']);
+const LITENET3_WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+
+function encodeWsFrame(opcode, payloadBuf) {
+  const len = payloadBuf.length;
+  let header;
+  if (len < 126) {
+    header = Buffer.alloc(2);
+    header[0] = 0x80 | opcode;
+    header[1] = len;
+  } else {
+    header = Buffer.alloc(4);
+    header[0] = 0x80 | opcode;
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  }
+  return Buffer.concat([header, payloadBuf]);
+}
+
+function findLocalIpForTarget(targetIp) {
+  const targetPrefix = String(targetIp || '').split('.').slice(0, 3).join('.');
+  const ifaces = os.networkInterfaces();
+  let fallback = null;
+  for (const entries of Object.values(ifaces)) {
+    for (const info of entries || []) {
+      if (info.family !== 'IPv4' || info.internal) continue;
+      if (!fallback) fallback = info.address;
+      if (targetPrefix && info.address.startsWith(`${targetPrefix}.`)) {
+        return info.address;
+      }
+    }
+  }
+  return fallback || '127.0.0.1';
+}
 
 /**
  * Cliente TCP para catracas Toletus LiteNet / LiteNet2 (pacotes fixos de 20 bytes).
@@ -13,6 +49,12 @@ export class ToletusClient {
     this._queues = new Map();
     this.lastSuccessAt = 0;
     this.lastError = null;
+    this._wsServer = null;
+    this._wsPort = null;
+    this._wsStartPromise = null;
+    this._wsClients = new Map();
+    this._ipToSerial = new Map();
+    this._wsWaiters = new Map();
   }
 
   getConfig(override = null) {
@@ -92,46 +134,183 @@ export class ToletusClient {
     }
   }
 
-  _sendPacketUdp(packet, cfg) {
+  _ensureWsServer() {
+    if (this._wsPort && this._wsServer?.listening) return Promise.resolve(this._wsPort);
+    if (this._wsStartPromise) return this._wsStartPromise;
+
+    this._wsStartPromise = new Promise((resolve, reject) => {
+      const server = http.createServer((_req, res) => {
+        res.writeHead(426);
+        res.end('Upgrade Required');
+      });
+
+      server.on('upgrade', (req, socket) => {
+        const wsKey = req.headers['sec-websocket-key'];
+        const serial = String(req.headers['serial'] || '').trim();
+        if (!wsKey || !serial) {
+          socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+        const accept = crypto.createHash('sha1').update(`${wsKey}${LITENET3_WS_GUID}`).digest('base64');
+        socket.write(
+          'HTTP/1.1 101 Switching Protocols\r\n'
+          + 'Upgrade: websocket\r\n'
+          + 'Connection: Upgrade\r\n'
+          + `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        );
+
+        const remoteIp = String(socket.remoteAddress || '').replace(/^::ffff:/, '');
+        const old = this._wsClients.get(serial);
+        if (old && old.socket !== socket) {
+          try { old.socket.destroy(); } catch {}
+        }
+
+        const keepAlive = setInterval(() => {
+          if (socket.destroyed || !socket.writable) return;
+          try { socket.write(encodeWsFrame(0x9, Buffer.alloc(0))); } catch {}
+        }, 15000);
+        keepAlive.unref?.();
+
+        const client = { socket, serial, ip: remoteIp, keepAlive };
+        this._wsClients.set(serial, client);
+        if (remoteIp) this._ipToSerial.set(remoteIp, serial);
+
+        const waiters = this._wsWaiters.get(serial);
+        if (waiters) {
+          this._wsWaiters.delete(serial);
+          waiters.forEach((fn) => fn(client));
+        }
+
+        socket.on('data', (chunk) => {
+          // Reply Pong (0xA) if client sends Ping (0x9)
+          if (chunk.length >= 2 && (chunk[0] & 0x0f) === 0x9) {
+            try { socket.write(encodeWsFrame(0xa, Buffer.alloc(0))); } catch {}
+          } else if (chunk.length >= 2 && (chunk[0] & 0x0f) === 0x8) {
+            socket.destroy();
+          }
+        });
+
+        const cleanup = () => {
+          clearInterval(keepAlive);
+          if (this._wsClients.get(serial) === client) {
+            this._wsClients.delete(serial);
+          }
+        };
+        socket.on('close', cleanup);
+        socket.on('error', cleanup);
+      });
+
+      const tryListen = (port) => {
+        server.once('error', (err) => {
+          if (err.code === 'EADDRINUSE' && port !== 0) {
+            tryListen(0);
+          } else {
+            this._wsStartPromise = null;
+            reject(err);
+          }
+        });
+        server.listen(port, '0.0.0.0', () => {
+          this._wsServer = server;
+          this._wsPort = server.address().port;
+          this._wsStartPromise = null;
+          resolve(this._wsPort);
+        });
+      };
+      tryListen(7880);
+    });
+
+    return this._wsStartPromise;
+  }
+
+  _discoverLiteNet3(ip, port = 7878) {
     return new Promise((resolve, reject) => {
       const sock = dgram.createSocket('udp4');
       let settled = false;
-      let timer = null;
-      const finish = (err, data = null) => {
+      const done = (err, data = null) => {
         if (settled) return;
         settled = true;
-        if (timer) clearTimeout(timer);
+        clearTimeout(timer);
         try { sock.close(); } catch {}
-        if (err) {
-          this.lastError = err.message || 'Erro UDP Toletus';
-          reject(err);
-        } else {
-          this.lastSuccessAt = Date.now();
-          this.lastError = null;
-          resolve(data);
-        }
+        if (err) reject(err);
+        else resolve(data);
       };
-
-      timer = setTimeout(() => {
-        finish(new Error(`Timeout UDP Toletus (${cfg.ip}:${cfg.port}).`));
-      }, 1500);
-
-      sock.on('error', (err) => finish(new Error(`Erro UDP Toletus (${cfg.ip}:${cfg.port}): ${err.message}`)));
+      const timer = setTimeout(() => done(new Error(`Timeout discovery LiteNet3 (${ip}:${port}).`)), 1500);
+      sock.on('error', (err) => done(err));
       sock.on('message', (msg) => {
-        finish(null, {
-          ok: true,
-          mock: false,
-          protocol: 'udp',
-          ip: cfg.ip,
-          port: cfg.port,
-          responseHex: msg.toString('hex'),
-        });
+        try {
+          const parsed = JSON.parse(msg.toString('utf8'));
+          if (parsed?.data?.serial) {
+            return done(null, parsed.data);
+          }
+        } catch {}
       });
-
-      sock.send(packet, cfg.port, cfg.ip, (err) => {
-        if (err) finish(new Error(`Erro ao enviar UDP Toletus (${cfg.ip}:${cfg.port}): ${err.message}`));
+      const payload = Buffer.from(JSON.stringify({ fetch: 'discovery' }), 'utf8');
+      sock.send(payload, port, ip, (err) => {
+        if (err) done(err);
       });
     });
+  }
+
+  async _ensureLiteNet3Connected(ip, port = 7878) {
+    const existingSerial = this._ipToSerial.get(ip);
+    if (existingSerial) {
+      const existingClient = this._wsClients.get(existingSerial);
+      if (existingClient && !existingClient.socket.destroyed && existingClient.socket.writable) {
+        return existingClient;
+      }
+    }
+
+    const wsPort = await this._ensureWsServer();
+    const info = await this._discoverLiteNet3(ip, port);
+    const serial = String(info.serial);
+    this._ipToSerial.set(ip, serial);
+
+    const existingClient = this._wsClients.get(serial);
+    if (existingClient && !existingClient.socket.destroyed && existingClient.socket.writable) {
+      return existingClient;
+    }
+
+    const localIp = findLocalIpForTarget(ip);
+    const wsUri = `ws://${localIp}:${wsPort}`;
+
+    await new Promise((resolve, reject) => {
+      const sock = dgram.createSocket('udp4');
+      const payload = Buffer.from(JSON.stringify({ update: 'server', data: { serial, uri: wsUri } }), 'utf8');
+      sock.send(payload, port, ip, (err) => {
+        try { sock.close(); } catch {}
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const list = this._wsWaiters.get(serial) || [];
+        this._wsWaiters.set(serial, list.filter((fn) => fn !== onConnect));
+        reject(new Error(`Catraca LiteNet3 (${ip}) nao conectou ao WebSocket ${wsUri}.`));
+      }, 10000);
+
+      const onConnect = (client) => {
+        clearTimeout(timer);
+        resolve(client);
+      };
+
+      const list = this._wsWaiters.get(serial) || [];
+      list.push(onConnect);
+      this._wsWaiters.set(serial, list);
+    });
+  }
+
+  async _sendLiteNet3Json(ip, port, payloadObj) {
+    const client = await this._ensureLiteNet3Connected(ip, port);
+    const frame = encodeWsFrame(0x1, Buffer.from(JSON.stringify(payloadObj), 'utf8'));
+    await new Promise((resolve, reject) => {
+      client.socket.write(frame, (err) => (err ? reject(err) : resolve()));
+    });
+    this.lastSuccessAt = Date.now();
+    this.lastError = null;
+    return { ok: true, mock: false, protocol: 'litenet3-ws', serial: client.serial, ip, port };
   }
 
   _sendPacketOnce(packet, override = null) {
@@ -170,13 +349,6 @@ export class ToletusClient {
         }
         socket.destroy();
         if (err) {
-          if (err.code === 'ETIMEDOUT' || err.code === 'ECONNREFUSED') {
-            this._sendPacketUdp(packet, cfg).then(resolve, () => {
-              this.lastError = err.message || 'Erro TCP Toletus';
-              reject(err);
-            });
-            return;
-          }
           this.lastError = err.message || 'Erro TCP Toletus';
           reject(err);
         } else {
@@ -254,16 +426,17 @@ export class ToletusClient {
         }
       };
 
-      const tryUdpFallback = (errMessage) => {
+      const tryLiteNet3Fallback = (errMessage) => {
         if (settled) return;
         settled = true;
         socket.destroy();
-        this._sendPacketUdp(this.buildBinaryPacket(0x0108), cfg).then(
-          () => resolve({
+        this._ensureLiteNet3Connected(cfg.ip, cfg.port).then(
+          (client) => resolve({
             connected: true,
             mock: false,
-            protocol: 'udp',
-            message: `Catraca Toletus conectada via UDP em ${cfg.ip}:${cfg.port}!`,
+            protocol: 'litenet3-ws',
+            serial: client.serial,
+            message: `Catraca Toletus LiteNet3 (${client.serial}) conectada em ${cfg.ip}:${cfg.port}!`,
           }),
           () => {
             this.lastError = errMessage;
@@ -273,10 +446,10 @@ export class ToletusClient {
       };
 
       socket.setTimeout(2500);
-      socket.on('timeout', () => tryUdpFallback(`Timeout ao testar Toletus (${cfg.ip}:${cfg.port}).`));
+      socket.on('timeout', () => tryLiteNet3Fallback(`Timeout ao testar Toletus (${cfg.ip}:${cfg.port}).`));
       socket.on('error', (err) => {
         if (err?.code === 'ECONNREFUSED' || err?.code === 'ETIMEDOUT') {
-          tryUdpFallback(`Nao foi possivel conectar na Toletus (${cfg.ip}:${cfg.port}): ${err.message}`);
+          tryLiteNet3Fallback(`Nao foi possivel conectar na Toletus (${cfg.ip}:${cfg.port}): ${err.message}`);
         } else {
           done(new Error(`Nao foi possivel conectar na Toletus (${cfg.ip}:${cfg.port}): ${err.message}`));
         }
@@ -305,13 +478,44 @@ export class ToletusClient {
 
   /** Libera entrada, saida ou ambos os lados. */
   async releaseDirection(direction = 'entry', message = 'LIBERADO', override = null) {
-    if (direction === 'exit') return this.releaseExit(message, override);
-    if (direction === 'both') {
-      const entry = await this.releaseEntry(message, override);
-      const exit = await this.releaseExit(message, override);
-      return { ok: true, direction: 'both', entry, exit };
+    const cfg = this.getConfig(override);
+    if (cfg.mockMode || cfg.enabled === false) {
+      if (direction === 'exit') return this.releaseExit(message, override);
+      if (direction === 'both') {
+        const entry = await this.releaseEntry(message, override);
+        const exit = await this.releaseExit(message, override);
+        return { ok: true, direction: 'both', entry, exit };
+      }
+      return this.releaseEntry(message, override);
     }
-    return this.releaseEntry(message, override);
+    const releaseType = direction === 'exit' ? 'Out' : direction === 'both' ? 'Both' : 'In';
+    const sendLiteNet3 = () => this._sendLiteNet3Json(cfg.ip, cfg.port, {
+      action: 'litenet3',
+      data: {
+        release: releaseType,
+        topRow: 'OXIGENIO',
+        bottomRow: String(message || 'BEM VINDO!').slice(0, 16),
+      },
+    });
+
+    if (this._ipToSerial.has(cfg.ip)) {
+      return sendLiteNet3();
+    }
+
+    try {
+      if (direction === 'exit') return await this.releaseExit(message, override);
+      if (direction === 'both') {
+        const entry = await this.releaseEntry(message, override);
+        const exit = await this.releaseExit(message, override);
+        return { ok: true, direction: 'both', entry, exit };
+      }
+      return await this.releaseEntry(message, override);
+    } catch (err) {
+      if (err?.code === 'ECONNREFUSED' || err?.code === 'ETIMEDOUT' || /ECONNREFUSED|ETIMEDOUT|Timeout/i.test(err?.message || '')) {
+        return sendLiteNet3();
+      }
+      throw err;
+    }
   }
 
   /** Configura o tempo de liberacao (0x020A) em milissegundos na placa LiteNet2. */
