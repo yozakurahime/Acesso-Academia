@@ -5895,6 +5895,9 @@ function renderTurnstiles() {
       releaseDir.value = activeTurnstiles[0].default_direction || 'entry';
     }
     releaseSelect.classList.toggle('hidden', activeTurnstiles.length <= 1);
+    const btnEntryLabel = document.querySelector('#btnRelease [data-button-label]');
+    if (btnEntryLabel) btnEntryLabel.textContent = activeTurnstiles.length > 1 ? 'Liberar Entrada' : 'Liberar catraca';
+    document.getElementById('btnReleaseExit')?.classList.toggle('hidden', activeTurnstiles.length <= 1);
   }
 
   if (!tbody) return;
@@ -8704,14 +8707,42 @@ async function releaseTurnstilePreferLocal(payload) {
   });
 }
 
+function getEntryExitTurnstiles() {
+  const active = (state.turnstiles || []).filter((t) => t.active);
+  const entryT = active.find((t) => /entrada|principal/i.test(t.name)) || active[0] || null;
+  const exitT = active.find((t) => t.id !== entryT?.id && /sa[ií]da|2/i.test(t.name))
+    || active.find((t) => t.id !== entryT?.id)
+    || entryT;
+  return { active, entryT, exitT };
+}
+
 document.getElementById('btnRelease').addEventListener('click', async (e) => {
   await withLoading(e.currentTarget, async () => {
     try {
-      const direction = document.getElementById('releaseDirection')?.value || 'entry';
+      const { active, entryT } = getEntryExitTurnstiles();
+      const useEntryShortcut = active.length > 1 && entryT;
+      const direction = useEntryShortcut
+        ? (entryT.default_direction || 'entry')
+        : (document.getElementById('releaseDirection')?.value || 'entry');
       const turnstileVal = document.getElementById('releaseTurnstileId')?.value || '';
-      const turnstile_id = turnstileVal ? Number(turnstileVal) : null;
+      const turnstile_id = useEntryShortcut ? entryT.id : (turnstileVal ? Number(turnstileVal) : null);
       await releaseTurnstilePreferLocal({ direction, turnstile_id });
-      showToast(`Catraca liberada (${DIRECTION_LABELS[direction] || direction})!`);
+      showToast(useEntryShortcut ? `Entrada liberada (${entryT.name})!` : `Catraca liberada (${DIRECTION_LABELS[direction] || direction})!`);
+      await loadDashboard();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
+
+document.getElementById('btnReleaseExit')?.addEventListener('click', async (e) => {
+  await withLoading(e.currentTarget, async () => {
+    try {
+      const { entryT, exitT } = getEntryExitTurnstiles();
+      const turnstile_id = exitT?.id || null;
+      const direction = exitT && exitT.id !== entryT?.id ? (exitT.default_direction || 'exit') : 'exit';
+      await releaseTurnstilePreferLocal({ direction, turnstile_id });
+      showToast(exitT ? `Saída liberada (${exitT.name})!` : 'Saída liberada!');
       await loadDashboard();
     } catch (err) {
       showToast(err.message, true);
