@@ -2526,24 +2526,45 @@
         </section>
 
         <section id="profAccessRestrictionSection" class="panel prof-access-card" style="margin-top:16px;" aria-labelledby="profAccessRestrictionTitle">
-          <div class="prof-access-header">
-            <strong id="profAccessRestrictionTitle">Restrição de Acesso</strong>
-            <span id="profAccessFrequencyBadge" class="prof-access-freq">📅 Frequência · Livre</span>
+          <div id="profAccessRestrictionView">
+            <div class="prof-access-header">
+              <strong id="profAccessRestrictionTitle">Restrição de Acesso</strong>
+              <span id="profAccessFrequencyBadge" class="prof-access-freq">📅 Frequência · Livre</span>
+            </div>
+            <div class="prof-access-week-grid" id="profAccessWeekGrid">
+              <div class="prof-access-day" data-day="0"><span>DOM</span><div class="prof-access-mark"></div></div>
+              <div class="prof-access-day is-allowed" data-day="1"><span>SEG</span><div class="prof-access-mark">✓</div></div>
+              <div class="prof-access-day is-allowed" data-day="2"><span>TER</span><div class="prof-access-mark">✓</div></div>
+              <div class="prof-access-day is-allowed" data-day="3"><span>QUA</span><div class="prof-access-mark">✓</div></div>
+              <div class="prof-access-day is-allowed" data-day="4"><span>QUI</span><div class="prof-access-mark">✓</div></div>
+              <div class="prof-access-day is-allowed" data-day="5"><span>SEX</span><div class="prof-access-mark">✓</div></div>
+              <div class="prof-access-day is-allowed" data-day="6"><span>SÁB</span><div class="prof-access-mark">✓</div></div>
+            </div>
+            <button type="button" id="btnOpenMemberAccessHistory" class="prof-access-footer prof-access-footer-btn">
+              <div class="prof-access-footer-icon" aria-hidden="true">↻</div>
+              <div style="flex:1;text-align:left;">
+                <strong>Acompanhe todos os acessos</strong>
+                <p class="muted" id="profAccessSummaryNote" style="margin:2px 0 0;font-size:12px;">Saiba quando foi bloqueado e quem liberou o acesso.</p>
+              </div>
+              <span aria-hidden="true" style="font-size:18px;opacity:0.75;">→</span>
+            </button>
           </div>
-          <div class="prof-access-week-grid" id="profAccessWeekGrid">
-            <div class="prof-access-day" data-day="0"><span>DOM</span><div class="prof-access-mark"></div></div>
-            <div class="prof-access-day is-allowed" data-day="1"><span>SEG</span><div class="prof-access-mark">✓</div></div>
-            <div class="prof-access-day is-allowed" data-day="2"><span>TER</span><div class="prof-access-mark">✓</div></div>
-            <div class="prof-access-day is-allowed" data-day="3"><span>QUA</span><div class="prof-access-mark">✓</div></div>
-            <div class="prof-access-day is-allowed" data-day="4"><span>QUI</span><div class="prof-access-mark">✓</div></div>
-            <div class="prof-access-day is-allowed" data-day="5"><span>SEX</span><div class="prof-access-mark">✓</div></div>
-            <div class="prof-access-day is-allowed" data-day="6"><span>SÁB</span><div class="prof-access-mark">✓</div></div>
-          </div>
-          <div class="prof-access-footer">
-            <div class="prof-access-footer-icon" aria-hidden="true">↻</div>
-            <div>
-              <strong>Acompanhe todos os acessos</strong>
-              <p class="muted" id="profAccessSummaryNote" style="margin:2px 0 0;font-size:12px;">Saiba quando foi bloqueado e quem liberou o acesso.</p>
+          <div id="profAccessHistoryView" class="hidden" style="padding:14px 16px;">
+            <div class="panel-header" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:15px;">Histórico de Acessos</strong>
+                <span id="profAccessHistoryCount" class="badge badge-neutral" style="margin-left:6px;">0</span>
+              </div>
+              <button type="button" id="btnBackToAccessRestriction" class="btn btn-secondary btn-sm">← Voltar para restrição</button>
+            </div>
+            <div id="profAccessHistoryFilters" class="prof-enr-filters" style="margin-bottom:10px;">
+              <button type="button" class="prof-enr-filter active" data-acc-filter="all">Todos</button>
+              <button type="button" class="prof-enr-filter" data-acc-filter="allowed">Liberados</button>
+              <button type="button" class="prof-enr-filter" data-acc-filter="denied">Bloqueados</button>
+            </div>
+            <ul id="profAccessHistoryList" class="simple-list prof-access-history-list"></ul>
+            <div id="profAccessHistoryMoreWrap" class="hidden" style="margin-top:10px;text-align:center;">
+              <button type="button" id="btnLoadMoreMemberAccess" class="btn btn-secondary btn-sm">Carregar mais acessos</button>
             </div>
           </div>
         </section>

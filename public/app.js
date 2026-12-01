@@ -3303,6 +3303,7 @@ window.openProfile = async (id) => {
     state.selectedProfileName = m.name;
     state.selectedProfileMember = m;
     state.selectedProfileOpenCharges = data.openCharges || [];
+    resetMemberAccessHistoryView();
     document.getElementById('faceLinkDeviceId').value = m.controlid_user_id || '';
     document.getElementById('profFaceLinkStatus').textContent = m.controlid_user_id
       ? `ID vinculado no leitor: ${m.controlid_user_id}.` : 'Nenhum ID vinculado ao leitor.';
@@ -3628,6 +3629,87 @@ document.getElementById('profEnrFilters')?.addEventListener('click', (e) => {
       planEnrollment: state.selectedProfileEnrollment,
     });
   }
+});
+
+let memberAccessHistoryState = { filter: 'all', offset: 0, total: 0, items: [], hasMore: false };
+
+function resetMemberAccessHistoryView() {
+  memberAccessHistoryState = { filter: 'all', offset: 0, total: 0, items: [], hasMore: false };
+  document.getElementById('profAccessRestrictionView')?.classList.remove('hidden');
+  document.getElementById('profAccessHistoryView')?.classList.add('hidden');
+  document.querySelectorAll('#profAccessHistoryFilters [data-acc-filter]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.accFilter === 'all');
+  });
+}
+
+function renderMemberAccessHistoryList() {
+  const listEl = document.getElementById('profAccessHistoryList');
+  const countEl = document.getElementById('profAccessHistoryCount');
+  const moreWrap = document.getElementById('profAccessHistoryMoreWrap');
+  if (!listEl) return;
+  if (countEl) countEl.textContent = `${memberAccessHistoryState.total} registro(s)`;
+  if (moreWrap) moreWrap.classList.toggle('hidden', !memberAccessHistoryState.hasMore);
+  if (!memberAccessHistoryState.items.length) {
+    listEl.innerHTML = '<li class="muted">Nenhum acesso registrado neste filtro.</li>';
+    return;
+  }
+  listEl.innerHTML = memberAccessHistoryState.items.map((l) => {
+    const code = Number(l.event_code);
+    const isAllowed = [7, 11, 12].includes(code);
+    const isDenied = [3, 6].includes(code);
+    const badgeCls = isAllowed ? 'badge-active' : (isDenied ? 'badge-blocked' : 'badge-neutral');
+    const statusText = isAllowed ? 'Liberado' : (isDenied ? 'Bloqueado' : 'Evento');
+    return `
+      <li style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="badge ${badgeCls}">${statusText}</span>
+          <span>${escapeHtml(l.event_label || '-')}</span>
+        </div>
+        <span class="muted" style="font-size:12px;">${escapeHtml(fmtDateTime(l.occurred_at))}</span>
+      </li>`;
+  }).join('');
+}
+
+async function loadMemberAccessHistory({ append = false } = {}) {
+  const memberId = Number(state.selectedProfileId || 0);
+  if (!memberId) return;
+  const offset = append ? memberAccessHistoryState.items.length : 0;
+  const data = await api(`/api/members/${memberId}/access-logs?limit=50&offset=${offset}&filter=${encodeURIComponent(memberAccessHistoryState.filter)}`);
+  memberAccessHistoryState.total = Number(data.total || 0);
+  memberAccessHistoryState.hasMore = Boolean(data.hasMore);
+  memberAccessHistoryState.items = append
+    ? [...memberAccessHistoryState.items, ...(data.items || [])]
+    : (data.items || []);
+  renderMemberAccessHistoryList();
+}
+
+document.getElementById('btnOpenMemberAccessHistory')?.addEventListener('click', async () => {
+  document.getElementById('profAccessRestrictionView')?.classList.add('hidden');
+  document.getElementById('profAccessHistoryView')?.classList.remove('hidden');
+  const listEl = document.getElementById('profAccessHistoryList');
+  if (listEl) listEl.innerHTML = '<li class="muted">Carregando acessos...</li>';
+  try {
+    await loadMemberAccessHistory({ append: false });
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+document.getElementById('btnBackToAccessRestriction')?.addEventListener('click', () => {
+  document.getElementById('profAccessHistoryView')?.classList.add('hidden');
+  document.getElementById('profAccessRestrictionView')?.classList.remove('hidden');
+});
+
+document.getElementById('profAccessHistoryFilters')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-acc-filter]');
+  if (!btn) return;
+  memberAccessHistoryState.filter = btn.dataset.accFilter || 'all';
+  document.querySelectorAll('#profAccessHistoryFilters [data-acc-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+  loadMemberAccessHistory({ append: false }).catch((err) => showToast(err.message, true));
+});
+
+document.getElementById('btnLoadMoreMemberAccess')?.addEventListener('click', (e) => {
+  withLoading(e.currentTarget, () => loadMemberAccessHistory({ append: true }).catch((err) => showToast(err.message, true)));
 });
 
 function normalizeProfilePaymentBucket(methodCode) {

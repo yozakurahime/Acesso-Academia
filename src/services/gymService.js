@@ -115,6 +115,43 @@ export class GymService {
     return { member: { ...profileMember, has_portal_password: Boolean(portal_password_hash) }, payments, gatewayCharges, pointOrders, logs, classes, modalities, planEnrollment, inGrace, weeklyGoal, openCharges, mpSubscriptions };
   }
 
+  listMemberAccessLogs(memberId, { limit = 50, offset = 0, filter = 'all' } = {}) {
+    const id = Number(memberId);
+    const member = this.store.get('SELECT id, controlid_user_id FROM members WHERE id = ?', [id]);
+    if (!member) throw Object.assign(new Error('Aluno não encontrado.'), { statusCode: 404 });
+
+    const safeLimit = Math.max(1, Math.min(100, Number(limit) || 50));
+    const safeOffset = Math.max(0, Number(offset) || 0);
+    const filterKey = String(filter || 'all').toLowerCase();
+    const filterClause = filterKey === 'allowed'
+      ? 'AND event_code IN (7, 11, 12)'
+      : filterKey === 'denied'
+        ? 'AND event_code IN (3, 6)'
+        : '';
+
+    const params = [id, member.controlid_user_id || -1];
+    const totalRow = this.store.get(
+      `SELECT COUNT(*) AS total
+       FROM access_logs
+       WHERE (member_id = ? OR controlid_user_id = ?) ${filterClause}`,
+      params,
+    );
+    const total = Number(totalRow?.total || 0);
+    const items = this.store.all(
+      `SELECT id, controlid_user_id, member_id, member_name, event_code, event_label, occurred_at
+       FROM access_logs
+       WHERE (member_id = ? OR controlid_user_id = ?) ${filterClause}
+       ORDER BY id DESC
+       LIMIT ? OFFSET ?`,
+      [...params, safeLimit, safeOffset],
+    );
+    return {
+      items,
+      total,
+      hasMore: safeOffset + items.length < total,
+    };
+  }
+
   updateMember(memberId, data) {
     const id = Number(memberId);
     const existing = this.store.get('SELECT * FROM members WHERE id = ?', [id]);

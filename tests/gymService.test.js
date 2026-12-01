@@ -354,3 +354,29 @@ test('Gestão de turmas: reserva recorrente, lista de espera e chamada (presente
   assert.equal(noShow.status, 'no_show');
 });
 
+test('listMemberAccessLogs pagina e filtra acessos especificos do aluno (todos, liberados e bloqueados)', async () => {
+  const file = path.join(os.tmpdir(), `gym-logs-${Date.now()}.sqlite`);
+  const { store, accessService, gymService } = await createEnv(file);
+  const m1 = await accessService.createMember({ name: 'Aluno Logs', document: nextCpf() });
+  const m2 = await accessService.createMember({ name: 'Outro Aluno', document: nextCpf() });
+
+  store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado (FaceID)', '2026-12-01 08:00:00')", [m1.id, m1.name]);
+  store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 6, 'Acesso negado (Matrícula vencida)', '2026-12-01 09:00:00')", [m1.id, m1.name]);
+  store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 12, 'Liberação manual', '2026-12-01 10:00:00')", [m1.id, m1.name]);
+  store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso outro', '2026-12-01 11:00:00')", [m2.id, m2.name]);
+
+  const page1 = gymService.listMemberAccessLogs(m1.id, { limit: 2, offset: 0, filter: 'all' });
+  assert.equal(page1.total, 3);
+  assert.equal(page1.hasMore, true);
+  assert.equal(page1.items.length, 2);
+
+  const denied = gymService.listMemberAccessLogs(m1.id, { limit: 50, offset: 0, filter: 'denied' });
+  assert.equal(denied.total, 1);
+  assert.equal(denied.items[0].event_code, 6);
+
+  const allowed = gymService.listMemberAccessLogs(m1.id, { limit: 50, offset: 0, filter: 'allowed' });
+  assert.equal(allowed.total, 2);
+
+  fs.unlinkSync(file);
+});
+

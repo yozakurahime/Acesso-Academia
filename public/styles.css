@@ -2409,6 +2409,22 @@ input.is-cpf-error {
   padding: 12px 16px;
   background: var(--surface);
 }
+.prof-access-footer-btn {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.prof-access-footer-btn:hover {
+  background: var(--surface-alt);
+}
+.prof-access-history-list {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
 .prof-access-footer-icon {
   width: 34px;
   height: 34px;

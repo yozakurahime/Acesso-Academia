@@ -1882,6 +1882,18 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     }),
   );
 
+  router.get(
+    '/members/:id/access-logs',
+    requireReception,
+    handle(async (req, res) => {
+      res.json(gymService.listMemberAccessLogs(req.params.id, {
+        limit: req.query.limit,
+        offset: req.query.offset,
+        filter: req.query.filter,
+      }));
+    }),
+  );
+
   router.put(
     '/members/:id',
     requireReception,
