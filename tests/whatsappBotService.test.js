@@ -941,3 +941,27 @@ test('WhatsappBotService aplica regexes expandidas, TTL de 2h e safety check de 
   assert.match(ctx, /Personal Trainer: contratado à parte/i);
   assert.match(ctx, /não há bloqueio da catraca no próprio dia do vencimento/i);
 });
+
+test('WhatsappBotService bloqueia envio de convite por 30 minutos apos 3 tentativas erradas de CPF', async () => {
+  const store = await DatabaseStore.create(null);
+  store.updateSettings({ whatsapp_bot_enabled: '1', gemini_api_key: 'fake-key' });
+  store.run(
+    "INSERT INTO members (name, document, phone, access_role, status) VALUES ('Carlos Teste', '12345678900', '5562998887766', 'student', 'active')",
+  );
+  const bot = new WhatsappBotService(store, { fetchFn: async () => new Response('{}', { status: 200 }) });
+
+  const ask = await bot.handleIncomingMessage({ phone: '5562998887766', text: 'quero acessar o portal' });
+  assert.match(ask.reply, /4 primeiros/i);
+
+  const err1 = await bot.handleIncomingMessage({ phone: '5562998887766', text: '9999' });
+  assert.match(err1.reply, /tentativa 1\/3/i);
+
+  const err2 = await bot.handleIncomingMessage({ phone: '5562998887766', text: '8888' });
+  assert.match(err2.reply, /tentativa 2\/3/i);
+
+  const err3 = await bot.handleIncomingMessage({ phone: '5562998887766', text: '7777' });
+  assert.match(err3.reply, /bloqueamos novas tentativas de convite por 30 minutos/i);
+
+  const blocked = await bot.handleIncomingMessage({ phone: '5562998887766', text: 'convite portal' });
+  assert.match(blocked.reply, /pausada temporariamente/i);
+});

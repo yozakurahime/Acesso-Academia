@@ -1356,6 +1356,15 @@ export class AccessService {
       this.store.run('DELETE FROM members WHERE id = ?', [id]);
     });
 
+    const localPhotoPath = this.getPhotoPath(id, member);
+    if (localPhotoPath) {
+      try {
+        fs.rmSync(localPhotoPath, { force: true });
+      } catch {
+        // ignore local photo cleanup failure
+      }
+    }
+
     if (member.controlid_user_id && typeof this.controlId?.deleteUser === 'function') {
       const stillUsed = this.store.get(
         'SELECT id FROM members WHERE controlid_user_id = ? LIMIT 1',

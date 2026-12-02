@@ -33,7 +33,7 @@ export class GoogleDriveBackupService {
     this.store.updateSettings(updates);
   }
 
-  buildAuthUrl(redirectUri) {
+  buildAuthUrl(redirectUri, { state = null } = {}) {
     const settings = this.store.getSettings();
     const clientId = String(settings.backup_gdrive_client_id || '').trim();
     if (!clientId) {
@@ -47,6 +47,9 @@ export class GoogleDriveBackupService {
       access_type: 'offline',
       prompt: 'consent',
     });
+    if (state) {
+      params.set('state', String(state));
+    }
     return `${OAUTH_AUTH_URL}?${params.toString()}`;
   }
 

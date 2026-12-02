@@ -75,6 +75,7 @@ export class WhatsappBotService {
     this._pausedUntil = new Map();
     this._histories = new Map();
     this._pendingPortalVerifications = new Map();
+    this._portalVerifyCooldowns = new Map();
     this.portalService = new StudentPortalService(store);
     this._cachedFileText = null;
     this._cachedFileMtimeMs = 0;
@@ -699,6 +700,14 @@ export class WhatsappBotService {
 
   _handlePortalInviteFlow({ phone, userText }) {
     const now = Date.now();
+    const blockedUntil = this._portalVerifyCooldowns.get(phone);
+    if (blockedUntil && blockedUntil <= now) {
+      this._portalVerifyCooldowns.delete(phone);
+    } else if (blockedUntil && blockedUntil > now && PORTAL_INVITE_REGEX.test(userText)) {
+      const reply = 'Por segurança, a confirmação de identidade foi pausada temporariamente por excesso de tentativas incorretas. Aguarde 30 minutos ou fale com nossa recepção.';
+      this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
+      return { reply, requiresHuman: false };
+    }
     const pending = this._pendingPortalVerifications.get(phone);
     if (pending && pending.expiresAt <= now) {
       this._pendingPortalVerifications.delete(phone);
@@ -744,7 +753,15 @@ export class WhatsappBotService {
         if (member) {
           const okResult = verifyAndIssue(member, digits);
           if (okResult) return okResult;
-          const reply = 'Os dígitos do CPF informados não conferem com o cadastro deste número. Tente novamente ou fale com nossa recepção.';
+          activePending.attempts = Number(activePending.attempts || 0) + 1;
+          if (activePending.attempts >= 3) {
+            this._pendingPortalVerifications.delete(phone);
+            this._portalVerifyCooldowns.set(phone, now + 30 * 60 * 1000);
+            const reply = 'Os dígitos do CPF não conferem. Por segurança, bloqueamos novas tentativas de convite por 30 minutos. Caso precise, fale com nossa recepção.';
+            this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
+            return { reply, requiresHuman: false };
+          }
+          const reply = `Os dígitos do CPF informados não conferem com o cadastro deste número (tentativa ${activePending.attempts}/3). Tente novamente ou fale com nossa recepção.`;
           this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
           return { reply, requiresHuman: false };
         }
@@ -771,6 +788,7 @@ export class WhatsappBotService {
     this._pendingPortalVerifications.set(phone, {
       memberId: member.id,
       expiresAt: now + 10 * 60 * 1000,
+      attempts: digits.length >= 4 ? 1 : 0,
     });
     const firstName = String(member.name || 'Aluno').trim().split(/\s+/)[0];
     const reply =

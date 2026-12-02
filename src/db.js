@@ -814,6 +814,12 @@ export class DatabaseStore {
         created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
       );
       CREATE INDEX IF NOT EXISTS idx_error_logs_category_created ON error_logs(category, created_at);
+      CREATE TABLE IF NOT EXISTS used_single_use_tokens (
+        token_hash TEXT PRIMARY KEY,
+        purpose TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      );
       CREATE INDEX IF NOT EXISTS idx_cash_movements_session ON cash_movements(session_id);
       CREATE INDEX IF NOT EXISTS idx_plan_enrollments_ends_on ON plan_enrollments(ends_on);
       CREATE INDEX IF NOT EXISTS idx_payment_receipts_member ON payment_receipts(member_id);
@@ -898,6 +904,7 @@ export class DatabaseStore {
       portal_password_hash: 'TEXT',
       portal_invite_hash: 'TEXT',
       portal_invite_expires_at: 'INTEGER',
+      portal_invite_attempts: 'INTEGER NOT NULL DEFAULT 0',
       portal_token_version: 'INTEGER NOT NULL DEFAULT 1',
       credit_cents: 'INTEGER NOT NULL DEFAULT 0',
       partner_provider: 'TEXT',

@@ -397,3 +397,128 @@ test('RBAC protege rotas de recepcao/financeiro contra anonimo e instructor mant
   const recepMembers = await recepMembersRes.json();
   assert.equal(recepMembers[0].document, '12345678901');
 });
+
+test('Endurecimento P0/P1: redacao de errorLogs, webhook Meta fail-closed, local-release restrito, logout revoga admin, CSRF e face-upload uso unico', async (t) => {
+  const { sanitizeContext } = await import('../src/services/errorLogService.js');
+  const sanitized = JSON.parse(sanitizeContext({
+    new_password: '123',
+    current_password: '456',
+    document: '12345678900',
+    cpf: '11122233344',
+    phone: '62999998888',
+    mp_access_token: 'APP_USR-123',
+    nested: { gemini_api_key: 'AIza-secret', safe: 'ok' },
+  }));
+  assert.equal(sanitized.new_password, '[REDACTED]');
+  assert.equal(sanitized.current_password, '[REDACTED]');
+  assert.equal(sanitized.document, '[REDACTED]');
+  assert.equal(sanitized.cpf, '[REDACTED]');
+  assert.equal(sanitized.phone, '[REDACTED]');
+  assert.equal(sanitized.mp_access_token, '[REDACTED]');
+  assert.equal(sanitized.nested.gemini_api_key, '[REDACTED]');
+  assert.equal(sanitized.nested.safe, 'ok');
+
+  const store = await DatabaseStore.create(null);
+  const authService = new AuthService(store);
+  authService.configure({ enabled: true, username: 'admin', password: 'senha-admin-forte' });
+
+  const memberId = store.run(
+    "INSERT INTO members (name, status, access_role) VALUES ('Aluno Seg', 'active', 'student')",
+  ).lastInsertRowid;
+
+  let releases = 0;
+  const accessService = {
+    getMember: (id) => store.get('SELECT * FROM members WHERE id = ?', [Number(id)]),
+    releaseTurnstile: async () => { releases += 1; return { ok: true }; },
+    registerFace: async (id) => store.get('SELECT * FROM members WHERE id = ?', [Number(id)]),
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api', createApiRouter({ store, authService, accessService, hotkeyToken: 'hk-secret' }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+
+  // Webhook WhatsApp Meta sem app_secret configurado retorna 503 (fail-closed)
+  const metaWebhookRes = await fetch(`${base}/whatsapp/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ object: 'whatsapp_business_account' }),
+  });
+  assert.equal(metaWebhookRes.status, 503);
+
+  // /edge/local-release rejeita origem do portal do aluno e falta de X-Requested-With
+  const prevEdgeRole = process.env.EDGE_ROLE;
+  process.env.EDGE_ROLE = 'edge';
+  try {
+    assert.equal((await fetch(`${base}/edge/local-release`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://academiaoxigenio.com', 'X-Requested-With': 'oxigenio-admin' },
+      body: JSON.stringify({ direction: 'entry' }),
+    })).status, 403);
+
+    assert.equal((await fetch(`${base}/edge/local-release`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://sistema.academiaoxigenio.com' },
+      body: JSON.stringify({ direction: 'entry' }),
+    })).status, 403);
+
+    assert.equal((await fetch(`${base}/edge/local-release`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://sistema.academiaoxigenio.com', 'X-Requested-With': 'oxigenio-admin' },
+      body: JSON.stringify({ direction: 'entry' }),
+    })).status, 200);
+    assert.equal(releases, 1);
+  } finally {
+    if (prevEdgeRole === undefined) delete process.env.EDGE_ROLE;
+    else process.env.EDGE_ROLE = prevEdgeRole;
+  }
+
+  // Fallback admin logout revoga o cookie antigo + CSRF bloqueia cross-site
+  const loginRes = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: 'senha-admin-forte' }),
+  });
+  const adminCookie = loginRes.headers.get('set-cookie').split(';')[0];
+
+  const csrfRes1 = await fetch(`${base}/plans`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie: adminCookie, 'Sec-Fetch-Site': 'cross-site' },
+    body: JSON.stringify({ name: 'Hacker' }),
+  });
+  assert.equal(csrfRes1.status, 403);
+
+  const csrfRes2 = await fetch(`${base}/plans`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie: adminCookie, Origin: 'https://evil.example' },
+    body: JSON.stringify({ name: 'Hacker' }),
+  });
+  assert.equal(csrfRes2.status, 403);
+
+  await fetch(`${base}/auth/logout`, { method: 'POST', headers: { cookie: adminCookie } });
+  const afterLogoutRes = await fetch(`${base}/settings`, { headers: { cookie: adminCookie } });
+  assert.equal(afterLogoutRes.status, 401);
+
+  // /public/face-upload funciona sem sessao admin e e uso unico
+  const faceToken = authService.signFaceUploadToken(memberId, 60_000);
+  const infoRes = await fetch(`${base}/public/face-upload-info?t=${encodeURIComponent(faceToken)}`);
+  assert.equal(infoRes.status, 200);
+
+  const upload1 = await fetch(`${base}/public/face-upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: faceToken, photo_base64: 'data:image/jpeg;base64,abc' }),
+  });
+  assert.equal(upload1.status, 200);
+
+  const upload2 = await fetch(`${base}/public/face-upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: faceToken, photo_base64: 'data:image/jpeg;base64,abc' }),
+  });
+  assert.equal(upload2.status, 401);
+});

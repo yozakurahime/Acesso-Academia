@@ -8689,7 +8689,10 @@ async function releaseTurnstilePreferLocal(payload) {
     try {
       const localRes = await fetch('http://127.0.0.1:3000/api/edge/local-release', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'oxigenio-admin',
+        },
         body: JSON.stringify(payload),
         signal: controller?.signal,
       });

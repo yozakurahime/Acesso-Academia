@@ -19,6 +19,7 @@ function httpError(message, statusCode = 400) {
 }
 
 const MAX_PHOTO_DATA_URL_LEN = 2 * 1024 * 1024; // ~1.5MB em base64
+const DUMMY_SCRYPT_HASH = hashPassword('dummy-anti-timing-secret-value');
 
 const TEAM_PORTAL_ROLES = ['instructor', 'staff', 'user', 'admin'];
 
@@ -112,13 +113,13 @@ export class StudentPortalService {
   issueInvite(memberId, { allowedRoles = ['student', ...TEAM_PORTAL_ROLES] } = {}) {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let code = '';
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       code += alphabet[randomInt(alphabet.length)];
     }
     const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
     const placeholders = allowedRoles.map(() => '?').join(', ');
     const result = this.store.run(
-      `UPDATE members SET portal_invite_hash = ?, portal_invite_expires_at = ? WHERE id = ? AND access_role IN (${placeholders}) AND portal_password_hash IS NULL`,
+      `UPDATE members SET portal_invite_hash = ?, portal_invite_expires_at = ?, portal_invite_attempts = 0 WHERE id = ? AND access_role IN (${placeholders}) AND portal_password_hash IS NULL`,
       [hashInviteCode(code), expiresAt, Number(memberId), ...allowedRoles],
     );
     if (!result.changes) throw httpError('Cadastro não encontrado ou já possui senha.', 409);
@@ -126,19 +127,20 @@ export class StudentPortalService {
   }
 
   authenticatePortalMember(identifier, secret, allowedRoles = ['student']) {
-    const member = this.findMemberByIdentifier(identifier, allowedRoles);
-    if (!member) {
-      throw httpError('Identificador ou credencial inválidos.', 401);
-    }
-
     const provided = String(secret || '').trim();
     if (!provided) {
       throw httpError('Informe a senha ou o código de convite.', 400);
     }
 
+    const member = this.findMemberByIdentifier(identifier, allowedRoles);
+    if (!member) {
+      verifyPassword(provided, DUMMY_SCRYPT_HASH);
+      throw httpError('Identificador ou credencial inválidos.', 401);
+    }
+
     if (member.portal_password_hash) {
       if (!verifyPassword(provided, member.portal_password_hash)) {
-        throw httpError('Senha incorreta.', 401);
+        throw httpError('Identificador ou credencial inválidos.', 401);
       }
       return this._sanitizeMember(member);
     }
@@ -146,10 +148,30 @@ export class StudentPortalService {
     if (
       !member.portal_invite_hash ||
       !member.portal_invite_expires_at ||
-      member.portal_invite_expires_at <= Date.now() ||
-      !verifyPassword(provided.toUpperCase(), member.portal_invite_hash)
+      member.portal_invite_expires_at <= Date.now()
     ) {
-      throw httpError('Identificador ou credencial inválidos. Solicite um convite à recepção.', 401);
+      verifyPassword(provided, DUMMY_SCRYPT_HASH);
+      throw httpError('Identificador ou credencial inválidos.', 401);
+    }
+
+    if (!verifyPassword(provided.toUpperCase(), member.portal_invite_hash)) {
+      const attempts = Number(member.portal_invite_attempts || 0) + 1;
+      if (attempts >= 5) {
+        this.store.run(
+          'UPDATE members SET portal_invite_hash = NULL, portal_invite_expires_at = NULL, portal_invite_attempts = 0 WHERE id = ?',
+          [Number(member.id)],
+        );
+        throw httpError('Código bloqueado por excesso de tentativas. Peça um novo convite no WhatsApp ou na recepção.', 401);
+      }
+      this.store.run(
+        'UPDATE members SET portal_invite_attempts = ? WHERE id = ?',
+        [attempts, Number(member.id)],
+      );
+      throw httpError('Identificador ou credencial inválidos.', 401);
+    }
+
+    if (Number(member.portal_invite_attempts || 0) > 0) {
+      this.store.run('UPDATE members SET portal_invite_attempts = 0 WHERE id = ?', [Number(member.id)]);
     }
     return this._sanitizeMember(member);
   }
@@ -362,7 +384,7 @@ export class StudentPortalService {
 
     const hash = hashPassword(new_password);
     this.store.run(
-      "UPDATE members SET portal_password_hash = ?, portal_invite_hash = NULL, portal_invite_expires_at = NULL, portal_token_version = COALESCE(portal_token_version, 1) + 1, updated_at = datetime('now', 'localtime') WHERE id = ?",
+      "UPDATE members SET portal_password_hash = ?, portal_invite_hash = NULL, portal_invite_expires_at = NULL, portal_invite_attempts = 0, portal_token_version = COALESCE(portal_token_version, 1) + 1, updated_at = datetime('now', 'localtime') WHERE id = ?",
       [hash, Number(memberId)],
     );
     return { ok: true, has_portal_password: true };

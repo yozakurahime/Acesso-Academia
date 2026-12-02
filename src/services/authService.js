@@ -80,6 +80,7 @@ export function verifyPassword(password, storedHash) {
 export class AuthService {
   constructor(store) {
     this.store = store;
+    this._sessionLastActivity = new Map();
   }
 
   getSecret() {
@@ -168,6 +169,63 @@ export class AuthService {
     }
   }
 
+  getAdminTokenVersion() {
+    return Number(this.store.getSettings().auth_admin_token_version || 1);
+  }
+
+  getOAuthStateSecret() {
+    return crypto.createHmac('sha256', this.getSecret()).update('oauth-state-v1').digest();
+  }
+
+  signOAuthState(purpose = 'gdrive_backup', ttlMs = 15 * 60 * 1000) {
+    const exp = Date.now() + Math.max(60_000, Number(ttlMs) || 15 * 60 * 1000);
+    const nonce = crypto.randomBytes(12).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ purpose, exp, nonce })).toString('base64url');
+    const sig = crypto.createHmac('sha256', this.getOAuthStateSecret()).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+  }
+
+  verifyOAuthState(state, purpose = 'gdrive_backup') {
+    if (!state || !String(state).includes('.')) return null;
+    const [payload, sig] = String(state).trim().split('.');
+    if (!payload || !sig) return null;
+    const expectedSig = crypto.createHmac('sha256', this.getOAuthStateSecret()).update(payload).digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    try {
+      const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      if (data?.purpose !== purpose || !data?.exp || Date.now() > Number(data.exp)) return null;
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  _hashSingleUseToken(token) {
+    return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+  }
+
+  isSingleUseTokenUsed(token) {
+    if (!token) return false;
+    try {
+      const hash = this._hashSingleUseToken(token);
+      return Boolean(this.store.get('SELECT token_hash FROM used_single_use_tokens WHERE token_hash = ?', [hash]));
+    } catch {
+      return false;
+    }
+  }
+
+  consumeSingleUseToken(token, purpose = 'single_use', expiresAt = Date.now() + 48 * 60 * 60 * 1000) {
+    if (!token) return;
+    const hash = this._hashSingleUseToken(token);
+    this.store.run('DELETE FROM used_single_use_tokens WHERE expires_at < ?', [Date.now()]);
+    this.store.run(
+      'INSERT OR IGNORE INTO used_single_use_tokens (token_hash, purpose, expires_at) VALUES (?, ?, ?)',
+      [hash, String(purpose || 'single_use'), Number(expiresAt) || (Date.now() + 48 * 60 * 60 * 1000)],
+    );
+  }
+
   rotateSessionSecret() {
     const generated = crypto.randomBytes(32).toString('hex');
     this.store.updateSettings({ auth_session_secret: generated });
@@ -180,6 +238,10 @@ export class AuthService {
       'UPDATE app_users SET token_version = COALESCE(token_version, 1) + 1 WHERE LOWER(TRIM(username)) = LOWER(?)',
       [clean],
     );
+    const expectedAdmin = String(this.store.getSettings().auth_username || 'admin').trim().toLowerCase();
+    if (clean.toLowerCase() === expectedAdmin) {
+      this.store.updateSettings({ auth_admin_token_version: String(this.getAdminTokenVersion() + 1) });
+    }
   }
 
   revokeStudentTokens(memberId) {
@@ -242,10 +304,11 @@ export class AuthService {
         'SELECT * FROM app_users WHERE LOWER(TRIM(username)) = LOWER(?) LIMIT 1',
         [String(username || '').trim()],
       );
-      tv = appUser ? Number(appUser.token_version ?? 1) : null;
+      tv = appUser ? Number(appUser.token_version ?? 1) : this.getAdminTokenVersion();
     }
     const effectiveTtlMs = Number.isFinite(Number(ttlMs)) && Number(ttlMs) > 0 ? Number(ttlMs) : this.getSessionTtlMs();
-    const payloadObj = { u: username, username, role: cleanRole, exp: Date.now() + effectiveTtlMs };
+    const now = Date.now();
+    const payloadObj = { u: username, username, role: cleanRole, iat: now, exp: now + effectiveTtlMs };
     if (tv !== null && tv !== undefined) payloadObj.tv = Number(tv);
     const payload = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
     const sig = crypto.createHmac('sha256', this.getAdminSecret()).update(payload).digest('base64url');
@@ -277,11 +340,28 @@ export class AuthService {
         const expectedAdminUser = String(settings.auth_username || 'admin').trim().toLowerCase();
         const isFallbackAdmin =
           settings.auth_enabled === '1' &&
-          String(data.u).trim().toLowerCase() === expectedAdminUser &&
-          data.tv === undefined;
+          String(data.u).trim().toLowerCase() === expectedAdminUser;
         if (settings.auth_enabled === '1' && !isFallbackAdmin) {
           return null;
         }
+        if (isFallbackAdmin && Number(data.tv ?? 1) !== this.getAdminTokenVersion()) {
+          return null;
+        }
+      }
+      const idleMinutes = this.getIdleTimeoutMinutes();
+      if (idleMinutes > 0) {
+        const idleMs = idleMinutes * 60 * 1000;
+        const now = Date.now();
+        const sessionKey = `${String(data.u).toLowerCase()}:${data.iat || data.exp}`;
+        const lastSeen = this._sessionLastActivity.get(sessionKey);
+        if (lastSeen !== undefined && now - lastSeen > idleMs) {
+          this._sessionLastActivity.delete(sessionKey);
+          return null;
+        }
+        if (this._sessionLastActivity.size > 2000) {
+          this._sessionLastActivity.clear();
+        }
+        this._sessionLastActivity.set(sessionKey, now);
       }
       return data;
     } catch {

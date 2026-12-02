@@ -22,6 +22,9 @@ test('EdgeCloudHub gera snapshot seguro e EdgeSyncClient aplica no banco local',
   assert.ok(snapshot.plans.length >= 1);
   assert.equal(snapshot.members.length, 1);
   assert.equal(snapshot.members[0].name, 'Carlos Silva');
+  assert.equal(snapshot.members[0].document, undefined);
+  assert.equal(snapshot.members[0].phone, undefined);
+  assert.equal(snapshot.members[0].birth_date, undefined);
   assert.equal(snapshot.settings.tolerance_days, '3');
   assert.equal(snapshot.settings.gemini_api_key, undefined);
 

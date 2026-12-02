@@ -66,10 +66,14 @@ async function start() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=(self), payment=(self)');
+    if (req.secure || req.headers?.['x-forwarded-proto'] === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
   const port = Number(process.env.PORT || 3000);
@@ -301,7 +305,8 @@ async function start() {
   let unsubscribeDesktopDenied = () => {};
   let unsubscribeDesktopPartner = () => {};
   let edgeSyncClient = null;
-  const mainServer = app.listen(port, '0.0.0.0', () => {
+  const bindHost = String(process.env.BIND_HOST || (edgeRole === 'cloud' ? '127.0.0.1' : '0.0.0.0')).trim();
+  const mainServer = app.listen(port, bindHost, () => {
     console.log(`Sistema de Academia rodando em http://localhost:${port} (modo: ${edgeRole})`);
     console.log(`Banco de dados local: ${dbPath}`);
     startGlobalHotkey(rootDir, port, hotkeyToken);

@@ -46,7 +46,7 @@ export class EdgeCloudHub {
        FROM plans ORDER BY id ASC`,
     );
     const members = this.store.all(
-      `SELECT id, name, document, phone, birth_date, manual_access, access_role,
+      `SELECT id, name, manual_access, access_role,
               plan_id, status, valid_until, controlid_user_id, face_registered,
               partner_provider, wellhub_id, frozen_until, frozen_started_at,
               is_visitor, visitor_expires_at, updated_at

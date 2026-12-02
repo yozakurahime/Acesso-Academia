@@ -36,8 +36,8 @@ test('StudentPortalService autentica no 1o acesso, troca senha e atualiza foto d
 
   // Definir senha própria (convite antigo deixa de valer)
   portal.updatePortalPassword(memberId, { new_password: 'minha-senha' });
-  assert.throws(() => portal.authenticateStudent('11988881234', code), /Senha incorreta/);
-  assert.throws(() => portal.authenticateStudent('12345678900', '1234'), /Senha incorreta/);
+  assert.throws(() => portal.authenticateStudent('11988881234', code), /Identificador ou credencial inválidos/);
+  assert.throws(() => portal.authenticateStudent('12345678900', '1234'), /Identificador ou credencial inválidos/);
   const loggedWithPass = portal.authenticateStudent('12345678900', 'minha-senha');
   assert.equal(loggedWithPass.has_portal_password, true);
 
@@ -611,4 +611,23 @@ test('applyAbcPackage aplica os 3 treinos A, B e C de uma vez sem duplicar exist
   const abcde = gymService.applyAbcPackage(memberId, null, { prefix: 'ABCDE' });
   assert.equal(abcde.createdCount, 5);
   assert.equal(abcde.workouts.length, 8);
+});
+
+test('StudentPortalService emite convite de 6 caracteres e invalida apos 5 tentativas incorretas', async () => {
+  const store = await DatabaseStore.create(null);
+  const gymService = new GymService(store);
+  const portal = new StudentPortalService(store, gymService);
+
+  const memberId = store.run(
+    "INSERT INTO members (name, document, phone, access_role, status) VALUES ('Aluno Lockout', '12345678909', '62988887766', 'student', 'active')",
+  ).lastInsertRowid;
+
+  const { code } = portal.issueInvite(memberId);
+  assert.equal(code.length, 6);
+
+  for (let i = 1; i <= 4; i += 1) {
+    assert.throws(() => portal.authenticateStudent('62988887766', 'WRONG1'), /Identificador ou credencial inválidos/);
+  }
+  assert.throws(() => portal.authenticateStudent('62988887766', 'WRONG1'), /Código bloqueado por excesso de tentativas/);
+  assert.throws(() => portal.authenticateStudent('62988887766', code), /Identificador ou credencial inválidos/);
 });

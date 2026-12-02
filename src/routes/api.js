@@ -293,15 +293,68 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     keyFn: clientIpKey,
     decrementOnSuccess: true,
   });
+  const normalizeLoginBucket = (raw) => {
+    const clean = String(raw || '').trim();
+    if (!clean) return null;
+    if (clean.includes('@')) return clean.toLowerCase();
+    const digits = clean.replace(/\D+/g, '');
+    if (digits.length >= 4) {
+      return digits.startsWith('55') && digits.length >= 12 ? digits.slice(2) : digits;
+    }
+    return clean.toLowerCase();
+  };
   const limitAccountLogin = createRateLimiter({
     max: 10,
     windowMs: 10 * 60 * 1000,
     message: 'Muitas tentativas para esta conta. Aguarde alguns minutos.',
     keyFn: (req) => {
-      const id = String(req.body?.username || req.body?.identifier || '').trim().toLowerCase();
+      const id = normalizeLoginBucket(req.body?.username || req.body?.identifier);
       return id ? `acct:${id}` : null;
     },
     decrementOnSuccess: true,
+  });
+
+  // Bloqueio anti-CSRF para rotas autenticadas por cookie
+  router.use((req, res, next) => {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+    const p = req.path || '';
+    if (
+      p.startsWith('/webhooks/')
+      || p === '/whatsapp/webhook'
+      || p === '/members/webhook'
+      || p.endsWith('.fcgi')
+      || p.startsWith('/edge/')
+      || p.startsWith('/public/')
+    ) {
+      return next();
+    }
+    if (!req.headers?.cookie) return next();
+    const fetchSite = String(req.get('sec-fetch-site') || '').trim().toLowerCase();
+    if (fetchSite === 'cross-site') {
+      return res.status(403).json({ error: 'Requisição cross-site bloqueada.' });
+    }
+    const originHeader = String(req.get('origin') || '').trim();
+    if (originHeader) {
+      let originHost = '';
+      try {
+        originHost = new URL(originHeader).hostname.toLowerCase();
+      } catch {
+        return res.status(403).json({ error: 'Origem da requisição inválida.' });
+      }
+      const reqHost = String(req.hostname || req.get('host') || '').split(':')[0].trim().toLowerCase();
+      const allowedHosts = new Set([
+        reqHost,
+        'academiaoxigenio.com',
+        'www.academiaoxigenio.com',
+        'sistema.academiaoxigenio.com',
+        'localhost',
+        '127.0.0.1',
+      ]);
+      if (!allowedHosts.has(originHost)) {
+        return res.status(403).json({ error: 'Origem da requisição não permitida.' });
+      }
+    }
+    return next();
   });
   const limitLogin = [limitIpLogin, limitAccountLogin];
   const limitSetup = createRateLimiter({
@@ -351,17 +404,18 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     try {
       const settings = store.getSettings();
       const appSecret = String(settings?.whatsapp_meta_app_secret || '').trim();
-      if (appSecret) {
-        const sigHeader = String(req.get('x-hub-signature-256') || '').trim();
-        const expectedHex = createHmac('sha256', appSecret)
-          .update(req.rawBody || Buffer.from(JSON.stringify(req.body || {})))
-          .digest('hex');
-        const providedHex = sigHeader.replace(/^sha256=/i, '').toLowerCase();
-        const a = Buffer.from(providedHex);
-        const b = Buffer.from(expectedHex);
-        if (a.length !== b.length || !timingSafeEqual(a, b)) {
-          return res.sendStatus(401);
-        }
+      if (!appSecret) {
+        return res.status(503).json({ error: 'Segredo do webhook WhatsApp Meta não configurado.' });
+      }
+      const sigHeader = String(req.get('x-hub-signature-256') || '').trim();
+      const expectedHex = createHmac('sha256', appSecret)
+        .update(req.rawBody || Buffer.from(JSON.stringify(req.body || {})))
+        .digest('hex');
+      const providedHex = sigHeader.replace(/^sha256=/i, '').toLowerCase();
+      const a = Buffer.from(providedHex);
+      const b = Buffer.from(expectedHex);
+      if (a.length !== b.length || !timingSafeEqual(a, b)) {
+        return res.sendStatus(401);
       }
       if (whatsappService?.handleMetaWebhook) {
         await whatsappService.handleMetaWebhook(req.body);
@@ -658,6 +712,40 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.set('Cache-Control', 'no-store').json({ ranking });
   }));
 
+  router.get('/public/push-vapid-key', (_req, res) => {
+    res.json({ publicKey: resolvedPushService.getPublicKey() });
+  });
+
+  router.get('/public/face-upload-info', limitExpensive, handle(async (req, res) => {
+    const rawToken = String(req.query?.t || '').trim();
+    const parsed = authService?.verifyFaceUploadToken(rawToken);
+    if (!parsed) return res.status(401).json({ error: 'Link inválido ou expirado. Solicite um novo link à recepção.' });
+    if (authService?.isSingleUseTokenUsed(rawToken)) {
+      return res.status(401).json({ error: 'Este link já foi utilizado. Solicite um novo link à recepção.' });
+    }
+    const member = accessService.getMember(parsed.memberId);
+    if (!member) return res.status(404).json({ error: 'Cadastro do aluno não encontrado.' });
+    res.set('Cache-Control', 'no-store').json({
+      gymName: store.getSettings().gym_name || 'Academia Oxigênio',
+      memberName: member.name,
+      hasPhoto: Boolean(member.profile_photo),
+    });
+  }));
+
+  router.post('/public/face-upload', limitExpensive, handle(async (req, res) => {
+    const rawToken = String(req.body?.token || '').trim();
+    const parsed = authService?.verifyFaceUploadToken(rawToken);
+    if (!parsed) return res.status(401).json({ error: 'Link inválido ou expirado. Solicite um novo link à recepção.' });
+    if (authService?.isSingleUseTokenUsed(rawToken)) {
+      return res.status(401).json({ error: 'Este link já foi utilizado. Solicite um novo link à recepção.' });
+    }
+    const imageBase64 = typeof req.body?.photo_base64 === 'string' ? req.body.photo_base64.trim() : '';
+    if (!imageBase64) return res.status(400).json({ error: 'Envie uma foto válida para cadastrar o FaceID.' });
+    const member = await accessService.registerFace(parsed.memberId, imageBase64);
+    authService?.consumeSingleUseToken(rawToken, 'face_upload', parsed.exp);
+    res.json({ ok: true, memberName: member?.name || 'Aluno' });
+  }));
+
   const requireEdgeToken = (req, res, next) => {
     const expected = String(edgeSyncToken || store.getSettings()?.edge_sync_token || '').trim();
     const authHeader = String(req.get('authorization') || '');
@@ -736,7 +824,6 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
 
   const LOCAL_RELEASE_ORIGINS = new Set([
     'https://sistema.academiaoxigenio.com',
-    'https://academiaoxigenio.com',
     'http://localhost:3000',
     'http://127.0.0.1:3000',
   ]);
@@ -749,7 +836,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       res.set('Vary', 'Origin');
     }
     res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.set('Access-Control-Allow-Headers', 'Content-Type');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With');
     res.set('Access-Control-Allow-Private-Network', 'true');
     return true;
   };
@@ -767,6 +854,14 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'cloud') return res.sendStatus(404);
       if (!isLocalDeviceRequest(req)) return res.sendStatus(403);
       if (!applyLocalReleaseCors(req, res)) return res.sendStatus(403);
+      const origin = String(req.get('origin') || '').trim();
+      const hasValidHotkey = Boolean(hotkeyToken && equalSecret(req.get('x-oxigenio-hotkey'), hotkeyToken));
+      if (req.get('x-requested-with') !== 'oxigenio-admin' && !hasValidHotkey) {
+        return res.status(403).json({ error: 'Cabeçalho de autorização local ausente.' });
+      }
+      if (!origin && !hasValidHotkey) {
+        return res.status(403).json({ error: 'Origem local obrigatória.' });
+      }
       const direction = req.body?.direction || null;
       const turnstileId = req.body?.turnstile_id ? Number(req.body.turnstile_id) : null;
       const result = await accessService.releaseTurnstile(direction, 'LIBERADO', { turnstileId });
@@ -793,7 +888,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json({ ok: true, active: Boolean(state?.active) });
   });
 
-  router.get('/turnstile/events', (req, res) => {
+  router.get('/turnstile/events', requireStaff, (req, res) => {
     res.set({
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
@@ -841,7 +936,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     });
   });
 
-  router.get('/partner-requests/pending', (_req, res) => {
+  router.get('/partner-requests/pending', requireStaff, (_req, res) => {
     res.json(accessService.listPendingPartnerRequests());
   });
 
@@ -896,6 +991,13 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     const { username, password, rememberSession } = req.body || {};
     const user = authService.authenticateUser(username, password);
     if (!user) {
+      auditService?.log({
+        actorUser: String(username || '').slice(0, 64) || 'unknown',
+        actorRole: 'anonymous',
+        action: 'auth.login_failed',
+        entity: 'auth',
+        details: { ip: clientIpKey(req), route: 'login' },
+      });
       return res.status(401).json({ error: 'Usuário ou senha inválidos.' });
     }
     authService.setSessionCookie(req, res, user.username, user.role, {
@@ -916,6 +1018,13 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     const { username, password, rememberSession } = req.body || {};
     const user = authService.authenticateUser(username, password);
     if (!user) {
+      auditService?.log({
+        actorUser: String(username || '').slice(0, 64) || 'unknown',
+        actorRole: req.authRole || 'anonymous',
+        action: 'auth.login_failed',
+        entity: 'auth',
+        details: { ip: clientIpKey(req), route: 'switch' },
+      });
       return res.status(401).json({ error: 'Usuário ou senha inválidos.' });
     }
     const previousUser = req.authUser || null;
@@ -1072,7 +1181,8 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
 
   router.get('/backups/gdrive/auth-url', requireAdmin, handle(async (req, res) => {
     const redirectUri = `${req.protocol}://${req.get('host')}/api/backups/gdrive/callback`;
-    const url = gdriveBackup.buildAuthUrl(redirectUri);
+    const state = authService ? authService.signOAuthState('gdrive_backup') : null;
+    const url = gdriveBackup.buildAuthUrl(redirectUri, { state });
     res.json({ url, redirectUri });
   }));
 
@@ -1080,6 +1190,9 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     if (req.query?.error) {
       store.updateSettings({ backup_gdrive_last_error: String(req.query.error) });
       return res.redirect('/#settings');
+    }
+    if (authService && !authService.verifyOAuthState(req.query?.state, 'gdrive_backup')) {
+      return res.status(400).send('Estado OAuth inválido ou expirado. Inicie a conexão novamente.');
     }
     const code = String(req.query?.code || '').trim();
     if (!code) return res.status(400).send('Código de autorização ausente.');
@@ -1094,6 +1207,13 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
 
   router.get('/backups/csv/:kind', requireAdmin, handle(async (req, res) => {
     const exported = backupService.buildCsvExport(req.params.kind);
+    auditService?.log({
+      actorUser: req.authUser,
+      actorRole: req.authRole,
+      action: 'backup.download',
+      entity: 'backup_csv',
+      entityId: String(req.params.kind || ''),
+    });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
     res.send(exported.content);
@@ -1101,6 +1221,13 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
 
   router.get('/backups/:filename', requireAdmin, handle(async (req, res) => {
     const filePath = backupService.getBackupPath(req.params.filename);
+    auditService?.log({
+      actorUser: req.authUser,
+      actorRole: req.authRole,
+      action: 'backup.download',
+      entity: 'backup_sqlite',
+      entityId: String(req.params.filename || ''),
+    });
     res.download(filePath);
   }));
 
@@ -1260,7 +1387,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     }),
   );
 
-  router.get('/occupancy', handle(async (_req, res) => {
+  router.get('/occupancy', requireStaff, handle(async (_req, res) => {
     res.json(accessService.getCurrentOccupancy());
   }));
 
@@ -1269,7 +1396,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   }));
 
   // ---- Multiplas Catracas & Leitores Faciais ----
-  router.get('/devices/turnstiles', (_req, res) => {
+  router.get('/devices/turnstiles', requireStaff, (_req, res) => {
     res.json({ items: deviceService.listTurnstiles() });
   });
 
@@ -1313,7 +1440,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     }),
   );
 
-  router.get('/devices/readers', (_req, res) => {
+  router.get('/devices/readers', requireStaff, (_req, res) => {
     res.json({ items: deviceService.listReaders() });
   });
 
@@ -2060,7 +2187,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   }));
 
   // Atendentes (Equipe)
-  router.get('/staff', (_req, res) => res.json(gymService.listStaff()));
+  router.get('/staff', requireStaff, (_req, res) => res.json(gymService.listStaff()));
   router.post(
     '/staff',
     requireAdmin,
@@ -2788,26 +2915,6 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.set('Cache-Control', 'no-store').json({ ok: true, url, expiresAt: Date.now() + ttlMs, sentWhatsapp, whatsappError });
   }));
 
-  router.get('/public/face-upload-info', limitExpensive, handle(async (req, res) => {
-    const parsed = authService?.verifyFaceUploadToken(req.query?.t);
-    if (!parsed) return res.status(401).json({ error: 'Link inválido ou expirado. Solicite um novo link à recepção.' });
-    const member = accessService.getMember(parsed.memberId);
-    if (!member) return res.status(404).json({ error: 'Cadastro do aluno não encontrado.' });
-    res.set('Cache-Control', 'no-store').json({
-      gymName: store.getSettings().gym_name || 'Academia Oxigênio',
-      memberName: member.name,
-      hasPhoto: Boolean(member.profile_photo),
-    });
-  }));
-
-  router.post('/public/face-upload', limitExpensive, handle(async (req, res) => {
-    const parsed = authService?.verifyFaceUploadToken(req.body?.token);
-    if (!parsed) return res.status(401).json({ error: 'Link inválido ou expirado. Solicite um novo link à recepção.' });
-    const imageBase64 = typeof req.body?.photo_base64 === 'string' ? req.body.photo_base64.trim() : '';
-    if (!imageBase64) return res.status(400).json({ error: 'Envie uma foto válida para cadastrar o FaceID.' });
-    const member = await accessService.registerFace(parsed.memberId, imageBase64);
-    res.json({ ok: true, memberName: member?.name || 'Aluno' });
-  }));
   const requireStudentAuth = authService
     ? authService.studentMiddleware()
     : (_req, res) => res.status(500).json({ error: 'AuthService não configurado.' });
@@ -3137,10 +3244,6 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       authService.clearProfessorSessionCookie(res);
     }
     res.json({ ok: true });
-  });
-
-  router.get('/public/push-vapid-key', (_req, res) => {
-    res.json({ publicKey: resolvedPushService.getPublicKey() });
   });
 
   router.post(

@@ -1,32 +1,51 @@
-const SENSITIVE_KEYS = new Set([
-  'password',
-  'secret',
-  'token',
-  'imageBase64',
-  'image_base64',
-  'photo',
-  'photoBase64',
-  'photo_base64',
-  'accessToken',
-  'access_token',
-]);
+const SENSITIVE_KEY_PATTERN = /pass|secret|token|key|auth|cookie|cpf|document|phone|tel|email|photo|image|base64|signature|qr_code|pix/i;
 
-function sanitizeContext(obj) {
-  if (!obj || typeof obj !== 'object') return null;
+function sanitizeValue(value, depth = 0) {
+  if (value === null || value === undefined) return value;
+  if (depth >= 4) return '[TRUNCATED]';
+  if (typeof value === 'string') {
+    return value.length > 200 ? `${value.slice(0, 200)}...` : value;
+  }
+  if (typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.slice(0, 20).map((item) => sanitizeValue(item, depth + 1));
+  }
   const out = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (SENSITIVE_KEYS.has(k)) {
+  for (const [k, v] of Object.entries(value)) {
+    if (SENSITIVE_KEY_PATTERN.test(k)) {
       out[k] = '[REDACTED]';
-    } else if (typeof v === 'string' && v.length > 200) {
-      out[k] = `${v.slice(0, 200)}...`;
     } else {
-      out[k] = v;
+      out[k] = sanitizeValue(v, depth + 1);
     }
   }
+  return out;
+}
+
+export function sanitizeContext(obj) {
+  if (!obj || typeof obj !== 'object') return null;
   try {
-    return JSON.stringify(out).slice(0, 800);
+    return JSON.stringify(sanitizeValue(obj, 0)).slice(0, 800);
   } catch {
     return null;
+  }
+}
+
+export function purgeLegacySensitiveErrorLogs(store) {
+  if (!store) return 0;
+  try {
+    const res = store.run(
+      `DELETE FROM error_logs
+       WHERE lower(COALESCE(context_json, '')) LIKE '%password%'
+          OR lower(COALESCE(context_json, '')) LIKE '%cpf%'
+          OR lower(COALESCE(context_json, '')) LIKE '%document%'
+          OR lower(COALESCE(context_json, '')) LIKE '%phone%'
+          OR lower(COALESCE(context_json, '')) LIKE '%mp_access_token%'
+          OR lower(COALESCE(context_json, '')) LIKE '%gemini_api_key%'
+          OR lower(COALESCE(context_json, '')) LIKE '%refresh_token%'`,
+    );
+    return Number(res?.changes || 0);
+  } catch {
+    return 0;
   }
 }
 
