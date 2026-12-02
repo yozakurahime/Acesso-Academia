@@ -227,18 +227,14 @@ test('freezeMember allows 7/14/30/60/90 days up to 2x per month, blocks access w
   await service.recordPayment({ member_id: member.id, plan_id: mensal.id, amount_cents: mensal.price_cents });
   const beforeValid = service.getMember(member.id).valid_until;
 
-  // Períodos fora de 7, 14, 30, 60 ou 90 dias são rejeitados
+  // Períodos fora de 7, 14, 30, 60, 90 ou indeterminado são rejeitados
   await assert.rejects(
     service.freezeMember(member.id, { days: 10, reason: 'Invalido' }),
-    /7, 14, 30, 60 ou 90/,
+    /7, 14, 30, 60, 90 dias ou indeterminado/,
   );
   await assert.rejects(
     service.freezeMember(member.id, { days: 500, reason: 'Invalido' }),
-    /7, 14, 30, 60 ou 90/,
-  );
-  await assert.rejects(
-    service.freezeMember(member.id, { days: null, reason: 'Sem dias' }),
-    /7, 14, 30, 60 ou 90/,
+    /7, 14, 30, 60, 90 dias ou indeterminado/,
   );
 
   // 1º trancamento no mês: 7 dias
@@ -260,9 +256,9 @@ test('freezeMember allows 7/14/30/60/90 days up to 2x per month, blocks access w
   assert.equal(enrollment.ends_on, unfrozen.member.valid_until);
   assert.equal(service.getAccessDenial(unfrozen.member), null);
 
-  // 2º trancamento no mesmo mês é permitido (ex: 14 dias)
-  const secondFreeze = await service.freezeMember(member.id, { days: 14, reason: 'Segundo no mês' });
-  assert.ok(secondFreeze.member.frozen_until);
+  // 2º trancamento no mesmo mês é permitido (ex: indeterminado)
+  const secondFreeze = await service.freezeMember(member.id, { days: null, reason: 'Indeterminado no mês' });
+  assert.equal(secondFreeze.member.frozen_until, '9999-12-31');
   await service.unfreezeMember(member.id);
 
   // 3º trancamento no mesmo mês deve ser bloqueado (limite 2x/mês)

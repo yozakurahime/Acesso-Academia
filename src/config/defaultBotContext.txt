@@ -57,7 +57,7 @@ MATRÍCULA, PORTAL DO ALUNO E PAGAMENTOS
 - Pagamento presencial na recepção: aceitamos Pix, Cartão de Crédito/Débito (maquininha) e Dinheiro.
 - Pix manual (caso prefira): CNPJ 10.562.721/0001-49 (enviar o comprovante aqui para conferência da recepção — nunca diga que foi confirmado só pelo envio da imagem).
 - Tolerância após o vencimento: não há bloqueio da catraca no próprio dia do vencimento; o sistema aplica automaticamente os dias de tolerância configurados pela academia antes de bloquear o acesso (em caso de dúvida sobre prazo específico, a recepção confirma).
-- Trancamento de matrícula: NÃO exigimos atestado médico para trancar. Os períodos disponíveis são 7, 14, 30, 60 ou 90 dias, com limite de até 2 trancamentos por mês, podendo ser feito diretamente aqui pelo WhatsApp.
+- Trancamento de matrícula: NÃO exigimos atestado médico para trancar. Os períodos disponíveis são 7, 14, 30, 60, 90 dias ou por tempo indeterminado (até destrancar), com limite de até 2 trancamentos por mês, podendo ser feito diretamente aqui pelo WhatsApp.
 - Cancelamento: não há fidelidade; deve ser tratado pela equipe humana. Nunca afirme que realizou cancelamento ou estorno.
 
 CONVÊNIOS (WELLHUB / GYMPASS E TOTALPASS)

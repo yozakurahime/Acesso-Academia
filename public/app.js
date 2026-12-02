@@ -3502,7 +3502,7 @@ window.openProfile = async (id) => {
           : `Trancado até ${fmtDate(m.frozen_until)}`;
         freezeStatus.textContent = `${untilLabel}${m.frozen_reason ? ` (${m.frozen_reason})` : ''}`;
       } else {
-        freezeStatus.textContent = 'Matrícula ativa (trancamentos de 7, 14, 30, 60 ou 90 dias — máx. 2x por mês).';
+        freezeStatus.textContent = 'Matrícula ativa (trancamentos de 7, 14, 30, 60, 90 dias ou indeterminado — máx. 2x por mês).';
       }
     }
     document.getElementById('btnUnfreezeMember')?.classList.toggle('hidden', !isFrozen);

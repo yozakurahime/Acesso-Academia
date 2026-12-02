@@ -3243,17 +3243,18 @@ export class AccessService {
     }
 
     let frozenUntil = null;
+    const rawDays = days === null || days === undefined ? '' : String(days).trim().toLowerCase();
     if (until) {
       if (typeof until !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error('Data final de trancamento inválida.');
       if (until < today) throw new Error('A data de trancamento deve ser a partir de hoje.');
       frozenUntil = until;
+    } else if (!rawDays || rawDays === 'indeterminado') {
+      frozenUntil = '9999-12-31';
     } else {
-      const hasDays = days !== null && days !== undefined && String(days).trim() !== '';
-      const nDays = hasDays ? Number(days) : NaN;
+      const nDays = Number(rawDays);
       if (!Number.isInteger(nDays) || !ALLOWED_FREEZE_DAYS.includes(nDays)) {
-        const listLabel = `${ALLOWED_FREEZE_DAYS.slice(0, -1).join(', ')} ou ${ALLOWED_FREEZE_DAYS[ALLOWED_FREEZE_DAYS.length - 1]}`;
         throw Object.assign(
-          new Error(`Escolha um prazo válido de trancamento: ${listLabel} dias.`),
+          new Error(`Escolha um prazo válido de trancamento: ${ALLOWED_FREEZE_DAYS.join(', ')} dias ou indeterminado.`),
           { statusCode: 400 },
         );
       }
