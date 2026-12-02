@@ -11,6 +11,7 @@ const EDGE_SAFE_SETTINGS = [
   'wellhub_require_checkin',
   'totalpass_enabled',
   'totalpass_require_checkin',
+  'ranking_holidays',
 ];
 
 export class EdgeCloudHub {

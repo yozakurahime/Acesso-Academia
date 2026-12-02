@@ -117,6 +117,7 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'turnstile_direction',
   'turnstile_free_side',
   'turnstile_notices',
+  'ranking_holidays',
   'antipassback_minutes',
   'reserve_daily_enabled',
   'reserve_daily_phone',

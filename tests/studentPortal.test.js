@@ -691,5 +691,29 @@ test('ranking continuo conta Seg-Sex, sabado da +1 bonus sem cancelar quem falta
     cur.setUTCDate(cur.getUTCDate() - 1);
   }
   assert.equal(memberStreak(store, m1, '2026-11-30'), 106);
+
+  // Feriados (ex: 2026-11-20 Consciencia Negra, sexta-feira, e feriado customizado 2026-12-03):
+  // Quem faltar no feriado nao perde a sequencia; quem treinar ganha +1 bonus.
+  store.updateSettings({ ranking_holidays: '2026-12-03' });
+  const m4 = store.run(
+    "INSERT INTO members (name, document, access_role, status) VALUES ('Duda Feriado', '44444444444', 'student', 'active')",
+  ).lastInsertRowid;
+  const m5 = store.run(
+    "INSERT INTO members (name, document, access_role, status) VALUES ('Edu FeriadoBonus', '55555555555', 'student', 'active')",
+  ).lastInsertRowid;
+  for (const d of ['2026-12-01', '2026-12-02', '2026-12-04']) {
+    log(m4, d); // Duda faltou no feriado customizado 2026-12-03 (quinta)
+    log(m5, d); // Edu tambem foi nos dias uteis
+  }
+  log(m5, '2026-12-03'); // Edu foi no feriado (+1 bonus)
+  assert.equal(memberStreak(store, m4, '2026-12-04'), 3);
+  assert.equal(memberStreak(store, m5, '2026-12-04'), 4);
+
+  // Feriado nacional automatico: 2026-11-20 (sexta)
+  const m6 = store.run(
+    "INSERT INTO members (name, document, access_role, status) VALUES ('Fabi Nacional', '66666666666', 'student', 'active')",
+  ).lastInsertRowid;
+  for (const d of ['2026-11-19', '2026-11-23']) log(m6, d); // Quinta antes do feriado + segunda depois
+  assert.equal(memberStreak(store, m6, '2026-11-23'), 2);
 });
 

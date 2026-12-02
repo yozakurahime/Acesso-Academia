@@ -38,7 +38,70 @@ export function monthlyVisits(store, memberId, date = fitnessToday()) {
   [memberId, monthStart, addDays(date, 1)]).map((row) => row.day);
 }
 
-function computeContinuousStreak(daysSet, date) {
+const HOLIDAY_CACHE = new Map();
+
+function easterSundayIso(year) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getBrazilNationalHolidays(year) {
+  let set = HOLIDAY_CACHE.get(year);
+  if (set) return set;
+  const easter = easterSundayIso(year);
+  set = new Set([
+    `${year}-01-01`, // Confraternização Universal
+    `${year}-04-21`, // Tiradentes
+    `${year}-05-01`, // Dia do Trabalho
+    `${year}-09-07`, // Independência do Brasil
+    `${year}-10-12`, // Nossa Senhora Aparecida
+    `${year}-11-02`, // Finados
+    `${year}-11-15`, // Proclamação da República
+    `${year}-11-20`, // Dia da Consciência Negra
+    `${year}-12-25`, // Natal
+    addDays(easter, -48), // Carnaval (segunda)
+    addDays(easter, -47), // Carnaval (terça)
+    addDays(easter, -2),  // Sexta-feira Santa
+    addDays(easter, 60),  // Corpus Christi
+  ]);
+  HOLIDAY_CACHE.set(year, set);
+  return set;
+}
+
+function parseCustomHolidays(store) {
+  const raw = store?.getSettings?.()?.ranking_holidays;
+  const set = new Set();
+  if (!raw) return set;
+  for (const token of String(raw).split(/[\s,;]+/)) {
+    const clean = token.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean) || /^\d{2}-\d{2}$/.test(clean)) {
+      set.add(clean);
+    }
+  }
+  return set;
+}
+
+function isHolidayIso(isoDate, customHolidays) {
+  const year = Number(isoDate.slice(0, 4));
+  if (getBrazilNationalHolidays(year).has(isoDate)) return true;
+  if (customHolidays && (customHolidays.has(isoDate) || customHolidays.has(isoDate.slice(5)))) return true;
+  return false;
+}
+
+function computeContinuousStreak(daysSet, date, customHolidays = null) {
   if (!daysSet || daysSet.size === 0) return 0;
   let minDay = null;
   for (const d of daysSet) {
@@ -54,13 +117,13 @@ function computeContinuousStreak(daysSet, date) {
       cursor = addDays(cursor, -1);
       continue;
     }
-    if (dow === 6) {
-      // Sábado: +1 ponto de bônus se foi, não cancela se não foi
+    if (dow === 6 || isHolidayIso(cursor, customHolidays)) {
+      // Sábado ou Feriado: +1 ponto de bônus se foi, não cancela se não foi
       if (trained) points += 1;
       cursor = addDays(cursor, -1);
       continue;
     }
-    // Segunda a Sexta
+    // Segunda a Sexta (dia útil normal)
     if (trained) {
       points += 1;
       cursor = addDays(cursor, -1);
@@ -82,7 +145,8 @@ export function memberStreak(store, memberId, date = fitnessToday()) {
     [memberId, addDays(date, 1)],
   );
   const days = new Set(rows.map((r) => r.day).filter(Boolean));
-  return computeContinuousStreak(days, date);
+  const customHolidays = parseCustomHolidays(store);
+  return computeContinuousStreak(days, date, customHolidays);
 }
 
 export function weeklyGoal(store, memberId) {
@@ -136,9 +200,10 @@ export function consecutiveDaysRanking(store, date = fitnessToday(), limit = 5) 
     if (row.visit_day) entry.days.add(row.visit_day);
   }
 
+  const customHolidays = parseCustomHolidays(store);
   const ranked = [];
   for (const entry of byMember.values()) {
-    const streak = computeContinuousStreak(entry.days, date);
+    const streak = computeContinuousStreak(entry.days, date, customHolidays);
     if (streak > 0) {
       ranked.push({
         memberId: entry.memberId,
