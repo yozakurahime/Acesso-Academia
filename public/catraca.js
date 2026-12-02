@@ -455,7 +455,7 @@ function render(state, event) {
       if (streakVal >= 2) {
         const streakPill = document.createElement('span');
         streakPill.className = 'turnstile-streak-pill';
-        streakPill.textContent = `🔥 ${streakVal} dias seguidos`;
+        streakPill.textContent = `🔥 ${streakVal} pts`;
         displayBadges.appendChild(streakPill);
       }
       if (event?.returning) {
@@ -679,8 +679,6 @@ async function fetchWithTimeout(url, ms = 3000, externalSignal = null) {
 }
 
 let rankingState = { streakRanking: [], ranking: [] };
-let rankingMode = 'streak';
-let rankingSwitchTimer = null;
 
 function buildRankingEntries(rawList) {
   return rawList.slice(0, 5).map((entry, index) => {
@@ -695,53 +693,23 @@ function buildRankingEntries(rawList) {
     position.textContent = index === 0 ? '🥇 1º' : index === 1 ? '🥈 2º' : index === 2 ? '🥉 3º' : `${index + 1}º`;
     name.textContent = entry.alias;
     count.className = 'turnstile-rank-streak';
-    if (typeof entry.streak === 'number') {
-      count.textContent = `${entry.streak} ${entry.streak === 1 ? 'dia seguido' : 'dias seguidos'}`;
-    } else {
-      const visits = Number(entry.visits || 0);
-      count.textContent = `${visits} ${visits === 1 ? 'visita' : 'visitas'}`;
-    }
+    const pts = Number(entry.streak || 0);
+    count.textContent = `${pts} ${pts === 1 ? 'pt' : 'pts'}`;
     item.append(position, name, count);
     return item;
   });
 }
 
-function renderRankingView(animate = false) {
-  const hasStreak = rankingState.streakRanking.length > 0;
-  const hasWeek = rankingState.ranking.length > 0;
-  if (!hasStreak && !hasWeek) {
+function renderRankingView() {
+  const targetList = rankingState.streakRanking;
+  if (!targetList.length) {
     rankingList.replaceChildren();
     updateIdleWidgetsVisibility();
     return;
   }
-  const useStreak = (rankingMode === 'streak' && hasStreak) || !hasWeek;
-  const targetTitle = useStreak ? '🔥 Top 5 · Dias seguidos' : '🏆 Top 5 · Semana';
-  const targetList = useStreak ? rankingState.streakRanking : rankingState.ranking;
-
-  const applyUpdate = () => {
-    if (rankingTitle) rankingTitle.textContent = targetTitle;
-    rankingList.replaceChildren(...buildRankingEntries(targetList));
-    updateIdleWidgetsVisibility();
-  };
-
-  if (animate && ranking) {
-    clearTimeout(rankingSwitchTimer);
-    ranking.classList.add('is-switching');
-    rankingSwitchTimer = setTimeout(() => {
-      applyUpdate();
-      ranking.classList.remove('is-switching');
-    }, 220);
-  } else {
-    applyUpdate();
-  }
-}
-
-function rotateRankingMode() {
-  if (document.hidden || display?.dataset.state !== 'idle') return;
-  if (rankingState.streakRanking.length > 0 && rankingState.ranking.length > 0) {
-    rankingMode = rankingMode === 'streak' ? 'week' : 'streak';
-    renderRankingView(true);
-  }
+  if (rankingTitle) rankingTitle.textContent = '🔥 Top 5 · Sequência Contínua';
+  rankingList.replaceChildren(...buildRankingEntries(targetList));
+  updateIdleWidgetsVisibility();
 }
 
 async function pollRanking() {
@@ -913,5 +881,4 @@ setInterval(refreshWeather, 30 * 60 * 1000);
 requestKioskWakeLock();
 pollDisplay();
 pollRanking();
-setInterval(rotateRankingMode, 16000);
 setInterval(() => renderNotice(true), 12000);

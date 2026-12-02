@@ -10,6 +10,7 @@ import { AccessService } from '../src/services/accessService.js';
 import { AuthService } from '../src/services/authService.js';
 import { StudentPortalService } from '../src/services/studentPortalService.js';
 import { createApiRouter } from '../src/routes/api.js';
+import { consecutiveDaysRanking, memberStreak } from '../src/services/fitnessProgress.js';
 import { fitnessToday, saveFitnessPreferences } from '../src/services/fitnessProgress.js';
 import { getExerciseGifFilename, serveExerciseGif } from '../src/services/exerciseGifs.js';
 import { importVitalPack, loadVitalAnimationsMap } from '../src/services/vitalImport.js';
@@ -631,3 +632,64 @@ test('StudentPortalService emite convite de 6 caracteres e invalida apos 5 tenta
   assert.throws(() => portal.authenticateStudent('62988887766', 'WRONG1'), /Código bloqueado por excesso de tentativas/);
   assert.throws(() => portal.authenticateStudent('62988887766', code), /Identificador ou credencial inválidos/);
 });
+
+test('ranking continuo conta Seg-Sex, sabado da +1 bonus sem cancelar quem faltar e domingo e neutro', async () => {
+  const store = await DatabaseStore.create(null);
+
+  const m1 = store.run(
+    "INSERT INTO members (name, document, access_role, status) VALUES ('Ana SegSex', '11111111111', 'student', 'active')",
+  ).lastInsertRowid;
+  const m2 = store.run(
+    "INSERT INTO members (name, document, access_role, status) VALUES ('Bruno Sabado', '22222222222', 'student', 'active')",
+  ).lastInsertRowid;
+  const m3 = store.run(
+    "INSERT INTO members (name, document, access_role, status) VALUES ('Carlos FaltouSeg', '33333333333', 'student', 'active')",
+  ).lastInsertRowid;
+
+  const log = (memberId, day) => {
+    store.run(
+      "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, 'Teste', 7, 'Acesso autorizado (FaceID)', ?)",
+      [memberId, `${day} 08:00:00`],
+    );
+  };
+
+  // Semana de 2026-11-23 (Seg) a 2026-11-29 (Dom)
+  for (const d of ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27']) {
+    log(m1, d); // Ana: Seg-Sex (sem sab/dom)
+    log(m2, d); // Bruno: Seg-Sex
+    log(m3, d); // Carlos: Seg-Sex
+  }
+  log(m2, '2026-11-28'); // Bruno foi sabado (+1 bonus)
+  log(m2, '2026-11-29'); // Bruno foi domingo (0 pts, neutro)
+  log(m1, '2026-11-30'); // Ana foi segunda
+  log(m2, '2026-11-30'); // Bruno foi segunda
+  // Carlos NAO foi segunda (2026-11-30)
+
+  // Na segunda (2026-11-30) antes de Carlos treinar: Carlos ainda mantem 5 pts; Ana tem 6 pts; Bruno tem 7 pts
+  assert.equal(memberStreak(store, m2, '2026-11-30'), 7);
+  assert.equal(memberStreak(store, m1, '2026-11-30'), 6);
+  assert.equal(memberStreak(store, m3, '2026-11-30'), 5);
+
+  // Na terca (2026-12-01): Carlos zerou porque faltou na segunda; Ana (6) e Bruno (7) seguem vivos
+  assert.equal(memberStreak(store, m3, '2026-12-01'), 0);
+  const rankingTue = consecutiveDaysRanking(store, '2026-12-01', 5);
+  assert.equal(rankingTue.length, 2);
+  assert.equal(rankingTue[0].memberId, m2);
+  assert.equal(rankingTue[0].streak, 7);
+  assert.equal(rankingTue[1].memberId, m1);
+  assert.equal(rankingTue[1].streak, 6);
+
+  // Historico indefinido (> 90 dias): adiciona 100 dias uteis para tras para Ana e confirma > 90 pts
+  let cur = new Date('2026-11-20T12:00:00Z');
+  let added = 0;
+  while (added < 100) {
+    const dow = cur.getUTCDay();
+    if (dow >= 1 && dow <= 5) {
+      log(m1, cur.toISOString().slice(0, 10));
+      added += 1;
+    }
+    cur.setUTCDate(cur.getUTCDate() - 1);
+  }
+  assert.equal(memberStreak(store, m1, '2026-11-30'), 106);
+});
+

@@ -38,21 +38,51 @@ export function monthlyVisits(store, memberId, date = fitnessToday()) {
   [memberId, monthStart, addDays(date, 1)]).map((row) => row.day);
 }
 
+function computeContinuousStreak(daysSet, date) {
+  if (!daysSet || daysSet.size === 0) return 0;
+  let minDay = null;
+  for (const d of daysSet) {
+    if (!minDay || d < minDay) minDay = d;
+  }
+  let cursor = date;
+  let points = 0;
+  while (cursor >= minDay) {
+    const dow = new Date(`${cursor}T12:00:00Z`).getUTCDay();
+    const trained = daysSet.has(cursor);
+    if (dow === 0) {
+      // Domingo: não vale pontos e não cancela o placar
+      cursor = addDays(cursor, -1);
+      continue;
+    }
+    if (dow === 6) {
+      // Sábado: +1 ponto de bônus se foi, não cancela se não foi
+      if (trained) points += 1;
+      cursor = addDays(cursor, -1);
+      continue;
+    }
+    // Segunda a Sexta
+    if (trained) {
+      points += 1;
+      cursor = addDays(cursor, -1);
+      continue;
+    }
+    if (cursor === date) {
+      cursor = addDays(cursor, -1);
+      continue;
+    }
+    break;
+  }
+  return points;
+}
+
 export function memberStreak(store, memberId, date = fitnessToday()) {
   const rows = store.all(
     `SELECT DISTINCT substr(occurred_at, 1, 10) AS day FROM access_logs l
-     WHERE member_id = ? AND ${VISIT_FILTER} AND occurred_at >= ? AND occurred_at < ?`,
-    [memberId, addDays(date, -90), addDays(date, 1)],
+     WHERE member_id = ? AND ${VISIT_FILTER} AND occurred_at < ?`,
+    [memberId, addDays(date, 1)],
   );
-  const days = new Set(rows.map((r) => r.day));
-  const yesterday = addDays(date, -1);
-  let cursor = days.has(date) ? date : (days.has(yesterday) ? yesterday : null);
-  let streak = 0;
-  while (cursor && days.has(cursor)) {
-    streak += 1;
-    cursor = addDays(cursor, -1);
-  }
-  return streak;
+  const days = new Set(rows.map((r) => r.day).filter(Boolean));
+  return computeContinuousStreak(days, date);
 }
 
 export function weeklyGoal(store, memberId) {
@@ -77,7 +107,6 @@ function shortRankingName(fullName) {
 }
 
 export function consecutiveDaysRanking(store, date = fitnessToday(), limit = 5) {
-  const lookbackStart = addDays(date, -90);
   const nextDay = addDays(date, 1);
   const rows = store.all(
     `SELECT m.id AS member_id, m.name AS member_name, f.ranking_alias AS ranking_alias,
@@ -87,10 +116,10 @@ export function consecutiveDaysRanking(store, date = fitnessToday(), limit = 5) 
      LEFT JOIN student_fitness_preferences f ON f.member_id = m.id
      WHERE m.access_role = 'student' AND m.status = 'active'
        AND ${VISIT_FILTER}
-       AND l.occurred_at >= ? AND l.occurred_at < ?
+       AND l.occurred_at < ?
      GROUP BY m.id, visit_day
      ORDER BY m.id ASC, visit_day DESC`,
-    [lookbackStart, nextDay],
+    [nextDay],
   );
 
   const byMember = new Map();
@@ -107,16 +136,9 @@ export function consecutiveDaysRanking(store, date = fitnessToday(), limit = 5) 
     if (row.visit_day) entry.days.add(row.visit_day);
   }
 
-  const yesterday = addDays(date, -1);
   const ranked = [];
   for (const entry of byMember.values()) {
-    let cursor = entry.days.has(date) ? date : (entry.days.has(yesterday) ? yesterday : null);
-    if (!cursor) continue;
-    let streak = 0;
-    while (entry.days.has(cursor)) {
-      streak += 1;
-      cursor = addDays(cursor, -1);
-    }
+    const streak = computeContinuousStreak(entry.days, date);
     if (streak > 0) {
       ranked.push({
         memberId: entry.memberId,
