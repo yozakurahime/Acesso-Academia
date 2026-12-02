@@ -788,6 +788,18 @@ export class OnlineSalesBotService {
     return null;
   }
 
+  _parseRequestedFreezeDays(text, { allowBareNumber = false } = {}) {
+    const ALLOWED_FREEZE_DAYS = new Set([7, 14, 30, 60, 90]);
+    const match = String(text || '').match(/\b(\d{1,3})\s*dias?\b/i)
+      || (allowBareNumber ? String(text || '').match(/^\s*(\d{1,3})\s*$/) : null);
+    if (!match) return { hasExplicit: false, validDays: null };
+    const value = Number(match[1]);
+    return {
+      hasExplicit: true,
+      validDays: ALLOWED_FREEZE_DAYS.has(value) ? value : null,
+    };
+  }
+
   async _executeFreezeForMember({ phone, member, days = null, reason = null }) {
     try {
       const result = await this.accessService.freezeMember(
@@ -798,29 +810,44 @@ export class OnlineSalesBotService {
       this._sessions.delete(phone);
       const frozenUntil = result?.member?.frozen_until;
       const untilText = frozenUntil && frozenUntil !== '9999-12-31'
-        ? `até *${frozenUntil.split('-').reverse().join('/')}*`
+        ? `até *${frozenUntil.split('-').reverse().join('/')}* (${days} dias)`
         : 'por tempo indeterminado (até você pedir para destrancar na recepção ou por aqui)';
       const reply = [
         `✅ Matrícula de *${member.name}* trancada com sucesso ${untilText}!`,
-        'Não é necessário enviar atestado médico.',
+        'Não é necessário enviar atestado médico. (Limite de até 2 trancamentos por mês.)',
       ].join('\n\n');
       this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
       return { reply, requiresHuman: false, member: result.member };
     } catch (err) {
       this._sessions.delete(phone);
       const msg = String(err?.message || 'Não foi possível trancar a matrícula agora.');
-      const reply = `${msg}\n\n_(Não exigimos atestado médico para trancamento. Se precisar de ajuda da recepção, responda *atendente*.)_`;
+      const reply = `${msg}\n\n_(Não exigimos atestado médico para trancamento. Períodos disponíveis: 7, 14, 30, 60 ou 90 dias, até 2x por mês. Se precisar de ajuda da recepção, responda *atendente*.)_`;
       this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
       return { reply, requiresHuman: false };
     }
+  }
+
+  _promptFreezeDays({ phone, member, reason, invalidExplicit = false }) {
+    this._setSession(phone, {
+      kind: 'freeze',
+      step: 'awaiting_days',
+      member,
+      reason,
+    });
+    const firstName = String(member?.name || '').trim().split(/\s+/)[0] || 'Aluno';
+    const prefix = invalidExplicit
+      ? `Esse período não está disponível. Os trancamentos são feitos apenas por *7, 14, 30, 60 ou 90 dias* (máx. 2x por mês).\n\n`
+      : `Claro, ${firstName}! Não precisa de atestado médico para trancar (máx. 2 trancamentos por mês).\n\n`;
+    const reply = `${prefix}Por quantos dias deseja trancar sua matrícula?\nEscolha uma opção: *7*, *14*, *30*, *60* ou *90* dias (ou responda *cancelar*).`;
+    this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
+    return { reply, requiresHuman: false };
   }
 
   async _handleFreezeFlow({ phone, userText, session }) {
     if (!this.accessService) return null;
 
     if (!session) {
-      const daysMatch = String(userText || '').match(/\b(\d{1,3})\s*dias?\b/i);
-      const days = daysMatch ? Math.max(1, Number(daysMatch[1])) : null;
+      const { hasExplicit, validDays } = this._parseRequestedFreezeDays(userText);
       const cleanReason = String(userText || '').trim().slice(0, 120) || 'Trancamento via WhatsApp';
 
       const phoneMembers = this.store
@@ -828,16 +855,40 @@ export class OnlineSalesBotService {
         .filter((m) => areEquivalentBrPhones(m.phone, phone));
 
       if (phoneMembers.length === 1) {
-        return this._executeFreezeForMember({ phone, member: phoneMembers[0], days, reason: cleanReason });
+        const target = phoneMembers[0];
+        const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
+        if (target.frozen_until && target.frozen_until >= today) {
+          return this._executeFreezeForMember({ phone, member: target, days: validDays || 7, reason: cleanReason });
+        }
+        if (validDays) {
+          return this._executeFreezeForMember({ phone, member: target, days: validDays, reason: cleanReason });
+        }
+        return this._promptFreezeDays({ phone, member: target, reason: cleanReason, invalidExplicit: hasExplicit });
       }
 
       this._setSession(phone, {
         kind: 'freeze',
         step: 'awaiting_cpf',
-        days,
+        days: validDays,
+        hasExplicitInvalidDays: Boolean(hasExplicit && !validDays),
         reason: cleanReason,
       });
-      const reply = 'Claro! Não precisa de atestado médico para trancar. Para localizar seu cadastro e realizar o trancamento agora, informe seu *CPF (11 dígitos)* (ou responda *cancelar*).';
+      const reply = 'Claro! Não precisa de atestado médico para trancar (períodos de *7, 14, 30, 60 ou 90 dias*, máx. 2x/mês). Para localizar seu cadastro agora, informe seu *CPF (11 dígitos)* (ou responda *cancelar*).';
+      this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
+      return { reply, requiresHuman: false };
+    }
+
+    if (session.step === 'awaiting_days') {
+      const { validDays } = this._parseRequestedFreezeDays(userText, { allowBareNumber: true });
+      if (validDays) {
+        return this._executeFreezeForMember({
+          phone,
+          member: session.member,
+          days: validDays,
+          reason: session.reason || 'Trancamento via WhatsApp',
+        });
+      }
+      const reply = 'Escolha um prazo válido de trancamento: *7*, *14*, *30*, *60* ou *90* dias (ou responda *cancelar*).';
       this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });
       return { reply, requiresHuman: false };
     }
@@ -864,11 +915,21 @@ export class OnlineSalesBotService {
       return { reply, requiresHuman: false };
     }
 
-    return this._executeFreezeForMember({
+    const target = matched[0];
+    const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
+    if ((target.frozen_until && target.frozen_until >= today) || session.days) {
+      return this._executeFreezeForMember({
+        phone,
+        member: target,
+        days: session.days || 7,
+        reason: session.reason || 'Trancamento via WhatsApp',
+      });
+    }
+    return this._promptFreezeDays({
       phone,
-      member: matched[0],
-      days: session.days || null,
+      member: target,
       reason: session.reason || 'Trancamento via WhatsApp',
+      invalidExplicit: Boolean(session.hasExplicitInvalidDays),
     });
   }
 

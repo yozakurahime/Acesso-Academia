@@ -190,7 +190,7 @@ test('plan allowed_start_time/allowed_end_time and weekly_limit are enforced in 
   }
 });
 
-test('freezeMember blocks access while frozen and unfreezeMember extends valid_until and plan_enrollments.ends_on', async () => {
+test('freezeMember allows 7/14/30/60/90 days up to 2x per month, blocks access while frozen and extends valid_until on unfreeze', async () => {
   const { store, service } = await createTestEnv();
   const mensal = service.listPlans().find((p) => p.name === 'Mensal');
 
@@ -198,7 +198,22 @@ test('freezeMember blocks access while frozen and unfreezeMember extends valid_u
   await service.recordPayment({ member_id: member.id, plan_id: mensal.id, amount_cents: mensal.price_cents });
   const beforeValid = service.getMember(member.id).valid_until;
 
-  const frozen = await service.freezeMember(member.id, { days: 10, reason: 'Viagem' });
+  // Períodos fora de 7, 14, 30, 60 ou 90 dias são rejeitados
+  await assert.rejects(
+    service.freezeMember(member.id, { days: 10, reason: 'Invalido' }),
+    /7, 14, 30, 60 ou 90/,
+  );
+  await assert.rejects(
+    service.freezeMember(member.id, { days: 500, reason: 'Invalido' }),
+    /7, 14, 30, 60 ou 90/,
+  );
+  await assert.rejects(
+    service.freezeMember(member.id, { days: null, reason: 'Sem dias' }),
+    /7, 14, 30, 60 ou 90/,
+  );
+
+  // 1º trancamento no mês: 7 dias
+  const frozen = await service.freezeMember(member.id, { days: 7, reason: 'Viagem' });
   assert.ok(frozen.member.frozen_until);
   assert.equal(frozen.member.frozen_reason, 'Viagem');
   assert.match(service.getAccessDenial(frozen.member), /trancada/i);
@@ -216,16 +231,21 @@ test('freezeMember blocks access while frozen and unfreezeMember extends valid_u
   assert.equal(enrollment.ends_on, unfrozen.member.valid_until);
   assert.equal(service.getAccessDenial(unfrozen.member), null);
 
-  // Não pode trancar uma segunda vez no mesmo mês (limite 1x/mês)
+  // 2º trancamento no mesmo mês é permitido (ex: 14 dias)
+  const secondFreeze = await service.freezeMember(member.id, { days: 14, reason: 'Segundo no mês' });
+  assert.ok(secondFreeze.member.frozen_until);
+  await service.unfreezeMember(member.id);
+
+  // 3º trancamento no mesmo mês deve ser bloqueado (limite 2x/mês)
   await assert.rejects(
-    service.freezeMember(member.id, { days: 400, reason: 'Segundo no mês' }),
-    /1x por mês/i,
+    service.freezeMember(member.id, { days: 30, reason: 'Terceiro no mês' }),
+    /limite de 2 trancamentos neste mês/i,
   );
 
-  // Em outro mês pode trancar sem limite de dias (inclusive > 365 dias ou indeterminado)
+  // Em outro mês volta a permitir (ex: 90 dias)
   store.run(`UPDATE member_freezes SET started_at = '2020-01-01' WHERE member_id = ?`, [member.id]);
-  const longFreeze = await service.freezeMember(member.id, { days: 500, reason: 'Licença longa' });
-  assert.ok(longFreeze.member.frozen_until);
+  const freeze90 = await service.freezeMember(member.id, { days: 90, reason: 'Licença longa' });
+  assert.ok(freeze90.member.frozen_until);
 });
 
 test('createVisitor allows day-use access until visitor_expires_at and signMemberContract records PAR-Q/contract', async () => {

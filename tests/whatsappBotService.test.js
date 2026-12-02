@@ -711,16 +711,25 @@ test('OnlineSalesBotService tranca matricula pelo WhatsApp sem pedir atestado me
 
   const bot = new WhatsappBotService(store, { accessService });
 
-  const res = await bot.handleIncomingMessage({
+  const askDays = await bot.handleIncomingMessage({
     phone: '5562992223344',
     text: 'So que eu pedi pra trancar que fiz cirurgia e não posso fazer esforço',
+  });
+  assert.ok(askDays);
+  assert.match(askDays.reply, /7.*14.*30.*60.*90/);
+  assert.match(askDays.reply, /Não precisa de atestado médico/i);
+
+  const res = await bot.handleIncomingMessage({
+    phone: '5562992223344',
+    text: '30',
   });
   assert.ok(res);
   assert.match(res.reply, /trancada com sucesso/i);
   assert.match(res.reply, /Não é necessário enviar atestado médico/i);
 
   const updated = accessService.getMember(member.id);
-  assert.equal(updated.frozen_until, '9999-12-31');
+  assert.match(updated.frozen_until, /^\d{4}-\d{2}-\d{2}$/);
+  assert.notEqual(updated.frozen_until, '9999-12-31');
 
   const again = await bot.handleIncomingMessage({
     phone: '5562992223344',
@@ -834,7 +843,7 @@ test('WhatsappBotService e OnlineSalesBotService reconhecem equivalencia de 9o d
   assert.ok(payMenu);
   assert.match(payMenu.reply, /Pedro Nono Digito/);
 
-  const freezeRes = await bot.handleIncomingMessage({ phone: '5562992093611', text: 'tranca minha matrícula' });
+  const freezeRes = await bot.handleIncomingMessage({ phone: '5562992093611', text: 'tranca minha matrícula por 14 dias' });
   assert.ok(freezeRes);
   assert.match(freezeRes.reply, /trancada com sucesso/i);
 });

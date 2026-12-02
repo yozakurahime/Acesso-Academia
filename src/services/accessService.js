@@ -15,6 +15,8 @@ function withoutPortalCredentials(member) {
 }
 
 const ACCESS_ROLES = ['student', 'user', 'instructor', 'staff'];
+export const ALLOWED_FREEZE_DAYS = [7, 14, 30, 60, 90];
+export const MAX_FREEZES_PER_MONTH = 2;
 
 const EVENT_LABELS = {
   1: 'Equipamento inválido',
@@ -3215,12 +3217,14 @@ export class AccessService {
     }
 
     const monthPrefix = today.slice(0, 7);
-    const usedThisMonth = this.store.get(
-      'SELECT id FROM member_freezes WHERE member_id = ? AND substr(started_at, 1, 7) = ? LIMIT 1',
-      [member.id, monthPrefix],
+    const usedThisMonth = Number(
+      this.store.get(
+        'SELECT COUNT(*) AS count FROM member_freezes WHERE member_id = ? AND substr(started_at, 1, 7) = ?',
+        [member.id, monthPrefix],
+      )?.count || 0,
     );
-    if (usedThisMonth) {
-      throw Object.assign(new Error('Este aluno já utilizou o trancamento neste mês (limite de 1x por mês).'), { statusCode: 409 });
+    if (usedThisMonth >= MAX_FREEZES_PER_MONTH) {
+      throw Object.assign(new Error(`Este aluno já atingiu o limite de ${MAX_FREEZES_PER_MONTH} trancamentos neste mês.`), { statusCode: 409 });
     }
 
     let frozenUntil = null;
@@ -3228,12 +3232,17 @@ export class AccessService {
       if (typeof until !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error('Data final de trancamento inválida.');
       if (until < today) throw new Error('A data de trancamento deve ser a partir de hoje.');
       frozenUntil = until;
-    } else if (days !== null && days !== undefined && String(days).trim() !== '') {
-      const nDays = Number(days);
-      if (!Number.isInteger(nDays) || nDays < 1) throw new Error('Informe uma quantidade de dias válida (mínimo 1 dia) ou deixe em branco.');
-      frozenUntil = addDays(today, nDays);
     } else {
-      frozenUntil = '9999-12-31';
+      const hasDays = days !== null && days !== undefined && String(days).trim() !== '';
+      const nDays = hasDays ? Number(days) : NaN;
+      if (!Number.isInteger(nDays) || !ALLOWED_FREEZE_DAYS.includes(nDays)) {
+        const listLabel = `${ALLOWED_FREEZE_DAYS.slice(0, -1).join(', ')} ou ${ALLOWED_FREEZE_DAYS[ALLOWED_FREEZE_DAYS.length - 1]}`;
+        throw Object.assign(
+          new Error(`Escolha um prazo válido de trancamento: ${listLabel} dias.`),
+          { statusCode: 400 },
+        );
+      }
+      frozenUntil = addDays(today, nDays);
     }
 
     const cleanReason = String(reason || '').trim() || 'Trancamento / Férias';

@@ -2593,7 +2593,15 @@
           <h3 id="profFreezeTitle">Trancamento / Férias</h3>
           <p id="profFreezeStatus" class="muted"></p>
           <form id="freezeForm" class="form-grid">
-            <label>Dias de trancamento (vazio = até destrancar) <input type="number" id="freezeDays" min="1" placeholder="Sem limite" /></label>
+            <label>Período de trancamento
+              <select id="freezeDays" required>
+                <option value="7">7 dias</option>
+                <option value="14">14 dias</option>
+                <option value="30" selected>30 dias</option>
+                <option value="60">60 dias</option>
+                <option value="90">90 dias</option>
+              </select>
+            </label>
             <label>Motivo <input type="text" id="freezeReason" placeholder="Ex: Férias, viagem" /></label>
             <div class="inline-actions" style="align-self:end;">
               <button type="submit" id="btnFreezeMember" class="btn btn-warning btn-sm">Trancar</button>
