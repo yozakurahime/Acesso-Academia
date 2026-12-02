@@ -13,6 +13,8 @@
   let sentNamesToday = new Set();
   let lastRefreshAt = 0;
   let lastConfirmClickAt = 0;
+  let tpPhase = 'validate';
+  let tpPhaseAt = Date.now();
   let badgeEl = null;
   let lastBadgeText = '';
   let scanTimer = null;
@@ -86,20 +88,58 @@
     );
   }
 
+  function findTotalpassTabs() {
+    const tabs = [...document.querySelectorAll('[role="tablist"] [role="tab"]')];
+    if (tabs.length < 2) return null;
+    const validateTab = tabs.find((t) => /validar/i.test(t.textContent || '')) || tabs[0];
+    const historyTab = tabs.find((t) => /hist[oó]rico|validad/i.test(t.textContent || '')) || tabs[1];
+    const activeTab = tabs.find((t) => t.getAttribute('aria-selected') === 'true') || null;
+    return { validateTab, historyTab, activeTab };
+  }
+
   function clickRefreshButtons() {
     const now = Date.now();
     const intervalMs = Math.max(3, Number(cfg.refreshSeconds) || 4) * 1000;
-    if (now - lastRefreshAt < intervalMs) return;
-    lastRefreshAt = now;
 
     if (isTotalpass) {
-      // O painel TotalPass nao possui botao manual de atualizar; recarrega a cada 6s (ou refreshSeconds), sem interromper clique recem-disparado
-      const tpIntervalMs = Math.max(6000, intervalMs);
-      if (performance.now() > tpIntervalMs && now - lastConfirmClickAt > 2000) {
-        location.reload();
+      const tabs = findTotalpassTabs();
+      const hasPendingValidate = document.querySelectorAll('button[data-testid="buttonValidate"]:not(:disabled)').length > 0;
+      if (tpPhase === 'validate') {
+        if (tabs && tabs.activeTab && tabs.activeTab !== tabs.validateTab && performance.now() < 4000) {
+          tabs.validateTab.click();
+          tpPhaseAt = now;
+          return;
+        }
+        if (!hasPendingValidate && now - lastConfirmClickAt > 1800 && now - tpPhaseAt >= Math.max(4000, intervalMs)) {
+          if (tabs?.historyTab) {
+            tabs.historyTab.click();
+            tpPhase = 'history';
+            tpPhaseAt = now;
+            updateBadge('Oxigênio Bot (TotalPass): Lendo histórico (CPFs)...');
+            scheduleScan(700);
+          } else if (performance.now() > Math.max(6000, intervalMs)) {
+            location.reload();
+          }
+        }
+        return;
+      }
+
+      if (tpPhase === 'history') {
+        if (now - tpPhaseAt >= 2600 && now - lastConfirmClickAt > 1800) {
+          if (tabs?.validateTab && tabs.activeTab !== tabs.validateTab) {
+            tabs.validateTab.click();
+          }
+          tpPhase = 'validate';
+          tpPhaseAt = now;
+          location.reload();
+        }
+        return;
       }
       return;
     }
+
+    if (now - lastRefreshAt < intervalMs) return;
+    lastRefreshAt = now;
 
     [findPendingCard(), findConfirmedCard()].forEach((card) => {
       if (!card) return;
