@@ -536,6 +536,19 @@ export class AccessService {
 
       const matchedModalityId = resolveModalityId(rawItem?.modality);
       let createdNow = false;
+      if (member && targetProvider === 'totalpass' && cpfRaw.length === 11 && !String(member.document || '').trim()) {
+        try {
+          const gym = new GymService(this.store);
+          const formattedCpf = gym.assertValidAndUniqueCpf(cpfRaw, member.id);
+          this.store.run(
+            "UPDATE members SET document = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+            [formattedCpf, member.id],
+          );
+          member.document = formattedCpf;
+        } catch {
+          // Ignora se CPF inválido ou já vinculado a outro aluno
+        }
+      }
       if (!member) {
         const cleanTokens = normalizeName(name).split(' ').filter((t) => t.length >= 2);
         const canAutoCreate = Boolean(name && (cleanTokens.length >= 2 || (targetProvider === 'totalpass' && cpfRaw.length === 11)));
