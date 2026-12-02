@@ -1743,6 +1743,19 @@
               <hr class="settings-divider" />
 
               <h4 class="settings-section-title">Leitores Faciais (Control iD)</h4>
+              <div class="inline-actions" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,0.02);">
+                <label style="display:inline-flex;align-items:center;gap:8px;margin:0;">
+                  <span>Distância de ativação dos leitores (cm):</span>
+                  <input type="number" id="quickReadersDistanceCm" value="65" min="30" max="200" style="width:84px;" />
+                </label>
+                <div class="inline-actions" style="gap:4px;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-reader-distance-preset="50">50 cm</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-reader-distance-preset="65">65 cm</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-reader-distance-preset="80">80 cm</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-reader-distance-preset="100">100 cm</button>
+                </div>
+                <button type="button" id="btnApplyAllReadersDistance" class="btn btn-primary btn-sm">Aplicar nos leitores</button>
+              </div>
               <div class="table-wrap">
                 <table>
                   <thead>
@@ -1750,13 +1763,14 @@
                       <th>Nome</th>
                       <th>IP:Porta</th>
                       <th>Direção</th>
+                      <th>Distância</th>
                       <th>Catraca vinculada</th>
                       <th>Status</th>
                       <th>Ações</th>
                     </tr>
                   </thead>
                   <tbody id="readersBody">
-                    <tr><td colspan="6" class="muted">Carregando leitores...</td></tr>
+                    <tr><td colspan="7" class="muted">Carregando leitores...</td></tr>
                   </tbody>
                 </table>
               </div>

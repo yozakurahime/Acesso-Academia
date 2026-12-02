@@ -573,6 +573,25 @@ export class EdgeSyncClient {
       }
       return;
     }
+    if (cmd.type === 'apply_reader_distance') {
+      const cm = Math.max(30, Math.min(200, Math.round(Number(cmd.payload?.distanceCm || 100))));
+      const readerId = cmd.payload?.readerId ? Number(cmd.payload.readerId) : null;
+      const targets = readerId
+        ? this.store.all('SELECT * FROM readers WHERE id = ? AND active = 1', [readerId])
+        : this.store.all('SELECT * FROM readers WHERE active = 1 ORDER BY id ASC');
+      for (const r of targets) {
+        this.store.run(
+          "UPDATE readers SET max_distance_cm = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+          [cm, r.id],
+        );
+        if (typeof this.accessService?.controlId?.setFaceDetectionDistanceCm === 'function') {
+          await this.accessService.controlId.setFaceDetectionDistanceCm(cm, r).catch((err) => {
+            this.lastError = `Erro ao aplicar distância no leitor ${r.name}: ${err.message}`;
+          });
+        }
+      }
+      return;
+    }
     if (cmd.type === 'import_controlid') {
       if (typeof this.importService?.syncUsersFromControlId === 'function') {
         try {

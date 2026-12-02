@@ -6056,10 +6056,15 @@ function renderTurnstiles() {
 
 function renderReaders() {
   const readers = state.readers || [];
+  const quickDistInput = document.getElementById('quickReadersDistanceCm');
+  const firstActive = readers.find((r) => r.active) || readers[0];
+  if (quickDistInput && firstActive?.max_distance_cm) {
+    quickDistInput.value = String(firstActive.max_distance_cm);
+  }
   const tbody = document.getElementById('readersBody');
   if (!tbody) return;
   if (!readers.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="muted">Nenhum leitor cadastrado.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="muted">Nenhum leitor cadastrado.</td></tr>';
     return;
   }
   tbody.innerHTML = readers.map((r) => `
@@ -6067,6 +6072,7 @@ function renderReaders() {
       <td><strong>${escapeHtml(r.name)}</strong></td>
       <td><code>${escapeHtml(r.ip)}:${Number(r.port) || 80}</code></td>
       <td>${escapeHtml(DIRECTION_LABELS[r.direction] || r.direction)}</td>
+      <td><strong>${Number(r.max_distance_cm) || 100} cm</strong></td>
       <td>${escapeHtml(r.turnstile_name || 'Padrão do sistema')}</td>
       <td><span class="badge ${r.active ? 'badge-active' : 'badge-inactive'}">${r.active ? 'Ativo' : 'Inativo'}</span></td>
       <td class="inline-actions">
@@ -8994,6 +9000,38 @@ document.getElementById('readerForm')?.addEventListener('submit', async (e) => {
 });
 
 document.getElementById('btnCancelReaderEdit')?.addEventListener('click', resetReaderForm);
+
+document.querySelectorAll('[data-reader-distance-preset]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById('quickReadersDistanceCm');
+    if (input) input.value = btn.dataset.readerDistancePreset;
+  });
+});
+
+document.getElementById('btnApplyAllReadersDistance')?.addEventListener('click', async (e) => {
+  const input = document.getElementById('quickReadersDistanceCm');
+  const cm = Number(input?.value || 0);
+  if (!Number.isFinite(cm) || cm < 30 || cm > 200) {
+    showToast('Informe uma distância entre 30 e 200 cm.', true);
+    return;
+  }
+  await withLoading(e.currentTarget, async () => {
+    try {
+      const res = await api('/api/devices/readers/apply-distance', {
+        method: 'POST',
+        body: JSON.stringify({ distance_cm: Math.round(cm) }),
+      });
+      showToast(
+        res.queuedForEdge
+          ? `Distância de ${res.distanceCm} cm salva e enviada para os leitores locais!`
+          : `Distância de ${res.distanceCm} cm aplicada nos leitores!`,
+      );
+      await loadDevices();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
 
 document.getElementById('readersBody')?.addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-reader-action]');

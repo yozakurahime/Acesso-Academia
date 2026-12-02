@@ -1519,9 +1519,53 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   );
 
   router.post(
+    '/devices/readers/apply-distance',
+    requireAdmin,
+    handle(async (req, res) => {
+      const cm = Math.round(Number(req.body?.distance_cm));
+      if (!Number.isFinite(cm) || cm < 30 || cm > 200) {
+        return res.status(400).json({ error: 'Distância inválida. Informe entre 30 e 200 cm.' });
+      }
+      const activeReaders = deviceService.listReaders().filter((r) => r.active);
+      for (const r of activeReaders) {
+        deviceService.updateReader(r.id, { max_distance_cm: cm });
+      }
+      auditService?.log({
+        actorUser: req.authUser,
+        actorRole: req.authRole,
+        action: 'device.readers.apply_distance',
+        entity: 'reader',
+        details: { distanceCm: cm, count: activeReaders.length },
+      });
+      if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'cloud') {
+        edgeHub.enqueueCommand('apply_reader_distance', { distanceCm: cm });
+        return res.json({
+          ok: true,
+          distanceCm: cm,
+          queuedForEdge: true,
+          edgeConnected: edgeHub.hasConnectedEdge(),
+          count: activeReaders.length,
+        });
+      }
+      const results = [];
+      for (const r of activeReaders) {
+        results.push(await deviceService.applyReaderConfig(r.id));
+      }
+      res.json({ ok: true, distanceCm: cm, queuedForEdge: false, count: activeReaders.length, results });
+    }),
+  );
+
+  router.post(
     '/devices/readers/:id/apply',
     requireAdmin,
     handle(async (req, res) => {
+      const reader = deviceService.listReaders().find((r) => r.id === Number(req.params.id));
+      if (!reader) return res.status(404).json({ error: 'Leitor não encontrado.' });
+      if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'cloud') {
+        const cm = Number(reader.max_distance_cm || 100);
+        edgeHub.enqueueCommand('apply_reader_distance', { readerId: reader.id, distanceCm: cm });
+        return res.json({ ok: true, queuedForEdge: true, distanceCm: cm, id: reader.id, name: reader.name });
+      }
       const result = await deviceService.applyReaderConfig(req.params.id);
       res.json(result);
     }),
