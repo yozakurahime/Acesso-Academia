@@ -2557,15 +2557,16 @@ function renderBillingSummary() {
   const charge = member?.next_charge;
   const planField = document.getElementById('pPlan');
   const amountField = document.getElementById('pAmount');
-  if (charge) {
+  const changingPlan = Boolean(state.billingChangePlanOpen);
+  if (charge && !changingPlan) {
     planField.value = String(member.plan_id || '');
     amountField.value = (charge.amount / 100).toFixed(2);
   } else if (amountField.disabled) {
     const selectedPlan = state.plans.find((entry) => entry.id === Number(planField.value));
     amountField.value = selectedPlan ? (selectedPlan.price_cents / 100).toFixed(2) : '';
   }
-  planField.disabled = Boolean(charge);
-  amountField.disabled = Boolean(charge);
+  planField.disabled = Boolean(charge && !changingPlan);
+  amountField.disabled = Boolean(charge && !changingPlan);
   const plan = state.plans.find((entry) => entry.id === Number(planField.value));
   const amount = toCents(amountField.value);
   const summary = document.getElementById('billingSummary');
@@ -2573,7 +2574,8 @@ function renderBillingSummary() {
   const today = billingDateFormat.format(new Date());
   const due = charge?.due || member?.valid_until;
   const expired = due && due < today;
-  const baseAmount = charge?.amount ?? amount;
+  const planChanged = Boolean(charge && plan && Number(plan.id) !== Number(member?.plan_id));
+  const baseAmount = (charge && !changingPlan && !planChanged) ? charge.amount : amount;
   const creditCents = Number(member?.credit_cents || 0);
   const creditBox = document.getElementById('pCreditBox');
   const useCreditChk = document.getElementById('pUseCredit');
@@ -2622,7 +2624,7 @@ function renderBillingSummary() {
             </div>
           </div>
           <div class="inline-actions">
-            ${member.plan_id && !charge ? `<button type="button" class="btn btn-secondary btn-sm" data-toggle-billing-plan="1">${state.billingChangePlanOpen ? 'Ocultar planos' : 'Trocar matrícula'}</button>` : ''}
+            ${member.plan_id ? `<button type="button" class="btn btn-secondary btn-sm" data-toggle-billing-plan="1">${state.billingChangePlanOpen ? 'Ocultar planos' : 'Trocar matrícula'}</button>` : ''}
             <button type="button" class="btn btn-secondary btn-sm billing-clear-member" data-clear-billing-member="1">Trocar aluno</button>
           </div>
         </div>
@@ -2664,7 +2666,7 @@ function renderBillingSummary() {
   }
 
   const hasBillableMember = Boolean(member && !team);
-  const showPlanStep = hasBillableMember && (!member.plan_id || (Boolean(state.billingChangePlanOpen) && !charge));
+  const showPlanStep = hasBillableMember && (!member.plan_id || Boolean(state.billingChangePlanOpen));
   document.getElementById('billingStep2')?.classList.toggle('hidden', !showPlanStep);
   document.getElementById('billingStep3')?.classList.toggle('hidden', !hasBillableMember);
   document.getElementById('billingCheckoutAsideWrap')?.classList.toggle('hidden', !hasBillableMember);
@@ -6724,7 +6726,11 @@ document.getElementById('paymentForm').addEventListener('submit', async (e) => {
       const splitData = splitActive ? readSplitState() : null;
       const debtDueDate = splitActive ? (document.getElementById('pDebtDueDate')?.value || null) : null;
       const useCredit = Boolean(document.getElementById('pUseCredit')?.checked);
-      const baseExpectedCents = charge?.amount ?? toCents(document.getElementById('pAmount').value);
+      const selectedPlanId = Number(document.getElementById('pPlan')?.value || 0) || null;
+      const planChanged = Boolean(charge && selectedPlanId && selectedPlanId !== Number(member?.plan_id));
+      const baseExpectedCents = (charge && !state.billingChangePlanOpen && !planChanged)
+        ? charge.amount
+        : toCents(document.getElementById('pAmount').value);
       const creditUsedPreview = useCredit ? Math.min(Number(member?.credit_cents || 0), baseExpectedCents) : 0;
       const netExpectedCents = Math.max(0, baseExpectedCents - creditUsedPreview);
       const finalPaidCents = toCents(document.getElementById('billingAsideFinalAmount')?.value ?? (netExpectedCents / 100));

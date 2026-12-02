@@ -1872,7 +1872,9 @@ export class AccessService {
     if (reconcileOpenCharge && charge && Number(amount_cents) !== charge.amount) {
       throw Object.assign(new Error('Valor confirmado difere da mensalidade. Confira a cobrança.'), { statusCode: 409 });
     }
-    const chosenPlanId = charge ? member.plan_id : plan_id ? Number(plan_id) : member.plan_id;
+    const chosenPlanId = (charge && (reconcileOpenCharge || exactCharge))
+      ? member.plan_id
+      : (plan_id ? Number(plan_id) : member.plan_id);
     if (reconcileOpenCharge && charge && plan_id && Number(plan_id) !== member.plan_id) {
       throw Object.assign(new Error('O plano mudou desde a emissão da cobrança.'), { statusCode: 409 });
     }
@@ -2046,7 +2048,10 @@ export class AccessService {
       }
 
       if (charge && primaryPaymentId != null) {
-        this.store.run('UPDATE membership_charges SET payment_id = ? WHERE id = ?', [primaryPaymentId, charge.id]);
+        this.store.run(
+          'UPDATE membership_charges SET payment_id = ?, amount = ? WHERE id = ?',
+          [primaryPaymentId, finalAmount, charge.id],
+        );
       } else if (charge && primaryPaymentId == null && parsedDebtCents > 0) {
         this.store.run('DELETE FROM membership_charges WHERE id = ? AND payment_id IS NULL', [charge.id]);
       }

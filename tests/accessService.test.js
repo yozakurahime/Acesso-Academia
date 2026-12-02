@@ -1298,3 +1298,45 @@ test('turnstileDisplay, releaseEvent e recentLogs/syncAccessLogs exibem plan_lab
   assert.equal(syncedByName.get('Aluno TotalPass').plan_label, 'TotalPass');
   assert.equal(syncedByName.get('Aluno Plano Direto').plan_label, plan.name);
 });
+
+test('recebimento na recepcao permite trocar plano mesmo com cobranca em aberto', async () => {
+  const { service, store } = await createTestEnv();
+  const planA = service.createPlan({ name: 'Mensal Basico', duration_days: 30, price_cents: 10000 });
+  const planB = service.createPlan({ name: 'Trimestral VIP', duration_days: 90, price_cents: 24000 });
+  const member = await service.createMember({
+    name: 'Aluno Troca Plano',
+    document: nextCpf(),
+    birth_date: '1995-05-10',
+    phone: '62999998888',
+    plan_id: planA.id,
+  });
+
+  const openCharge = store.get(
+    'SELECT * FROM membership_charges WHERE member_id = ? AND payment_id IS NULL',
+    [member.id],
+  );
+  assert.ok(openCharge, 'createMember deve abrir cobrança inicial');
+  const chargeId = openCharge.id;
+
+  const result = await service.recordPayment({
+    member_id: member.id,
+    charge_id: chargeId,
+    plan_id: planB.id,
+    amount_cents: planB.price_cents,
+    method: 'pix',
+  });
+
+  assert.equal(result.payment.plan_id, planB.id);
+  assert.equal(result.payment.amount_cents, planB.price_cents);
+
+  const updatedMember = store.get('SELECT * FROM members WHERE id = ?', [member.id]);
+  assert.equal(updatedMember.plan_id, planB.id);
+
+  const enrollment = store.get('SELECT * FROM plan_enrollments WHERE member_id = ?', [member.id]);
+  assert.equal(enrollment.plan_id, planB.id);
+
+  const settledCharge = store.get('SELECT * FROM membership_charges WHERE id = ?', [chargeId]);
+  assert.equal(settledCharge.payment_id, result.payment.id);
+  assert.equal(settledCharge.amount, planB.price_cents);
+});
+
