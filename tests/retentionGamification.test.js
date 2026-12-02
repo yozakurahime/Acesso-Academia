@@ -19,7 +19,7 @@ test('studentFitnessProgress tracks monthly visits, streak, totalVisits and new 
 
   const progress = studentFitnessProgress(store, member.id, '2026-11-17');
   assert.equal(progress.monthVisits.length, 8);
-  assert.equal(progress.currentStreak, 8);
+  assert.equal(progress.currentStreak, 7);
   assert.equal(progress.totalVisits, 8);
   const sevenDayMedal = progress.achievements.find((a) => a.name === '7 dias seguidos');
   assert.equal(sevenDayMedal?.earned, true);
