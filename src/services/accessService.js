@@ -240,25 +240,41 @@ export class AccessService {
     const maxCap = Number(settings.max_capacity || 0) || 0;
 
     if (freeSide === 'exit') {
-      const rows = this.store.all(
-        `SELECT DISTINCT l.member_id, m.name
+      const logs = this.store.all(
+        `SELECT l.member_id, m.name, l.event_label, l.occurred_at
          FROM access_logs l
          JOIN members m ON m.id = l.member_id
          WHERE l.event_code = 7 AND l.member_id IS NOT NULL
            AND substr(l.occurred_at, 1, 10) = ?
            AND l.occurred_at >= datetime('now', 'localtime', '-90 minutes')
-         ORDER BY m.name ASC`,
+         ORDER BY l.occurred_at ASC, l.id ASC`,
         [today],
       );
+      const byMember = new Map();
+      for (const row of logs) {
+        let entry = byMember.get(row.member_id);
+        if (!entry) {
+          entry = { id: row.member_id, name: row.name, enteredAt: row.occurred_at, lastLabel: '' };
+          byMember.set(row.member_id, entry);
+        }
+        entry.lastLabel = String(row.event_label || '');
+        if (!/^Sa[ií]da\b/i.test(entry.lastLabel)) {
+          entry.enteredAt = row.occurred_at;
+        }
+      }
+      const members = Array.from(byMember.values())
+        .filter((entry) => !/^Sa[ií]da registrada\b/i.test(entry.lastLabel || ''))
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
+        .map((entry) => ({ id: entry.id, name: entry.name, enteredAt: entry.enteredAt }));
       return {
-        count: rows.length,
+        count: members.length,
         maxCapacity: maxCap > 0 ? maxCap : null,
-        members: rows.map((r) => ({ id: r.member_id, name: r.name })),
+        members,
       };
     }
 
     const logs = this.store.all(
-      `SELECT l.member_id, m.name, l.event_label
+      `SELECT l.member_id, m.name, l.event_label, l.occurred_at
        FROM access_logs l
        JOIN members m ON m.id = l.member_id
        WHERE l.event_code = 7 AND l.member_id IS NOT NULL
@@ -270,20 +286,45 @@ export class AccessService {
     for (const row of logs) {
       let entry = byMember.get(row.member_id);
       if (!entry) {
-        entry = { id: row.member_id, name: row.name, passes: 0, lastLabel: '' };
+        entry = { id: row.member_id, name: row.name, passes: 0, lastLabel: '', enteredAt: row.occurred_at };
         byMember.set(row.member_id, entry);
       }
       entry.passes += 1;
       entry.lastLabel = String(row.event_label || '');
+      if (!/^Sa[ií]da\b/i.test(entry.lastLabel) && (entry.passes % 2) === 1) {
+        entry.enteredAt = row.occurred_at;
+      }
     }
     const members = Array.from(byMember.values())
       .filter((entry) => !/^Sa[ií]da\b/i.test(entry.lastLabel || '') && (entry.passes % 2) === 1)
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
-      .map((entry) => ({ id: entry.id, name: entry.name }));
+      .map((entry) => ({ id: entry.id, name: entry.name, enteredAt: entry.enteredAt }));
     return {
       count: members.length,
       maxCapacity: maxCap > 0 ? maxCap : null,
       members,
+    };
+  }
+
+  markMemberExited(memberId) {
+    const member = this.getMember(memberId);
+    if (!member) {
+      throw Object.assign(new Error('Aluno não encontrado.'), { statusCode: 404 });
+    }
+    this.store.run(
+      `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
+       VALUES (?, ?, ?, 7, 'Saída registrada (Recepção)', datetime('now', 'localtime'))`,
+      [member.controlid_user_id || null, member.id, member.name],
+    );
+    const latest = this.store.get(
+      'SELECT member_id, member_name, event_code, event_label, occurred_at FROM access_logs WHERE member_id = ? ORDER BY id DESC LIMIT 1',
+      [member.id],
+    );
+    this.emitAccessLog({ latest });
+    return {
+      ok: true,
+      memberId: member.id,
+      occupancy: this.getCurrentOccupancy(),
     };
   }
 

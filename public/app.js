@@ -1329,6 +1329,9 @@ function updateSidebarLiveOccupancy(occupancy, lastLog = null) {
       ? `${occupancy.count} / ${occupancy.maxCapacity}`
       : `${occupancy.count} aluno(s)`;
   }
+  if (occupancy && typeof renderOccupancyPanel === 'function') {
+    renderOccupancyPanel(occupancy);
+  }
   const subEl = document.getElementById('sidebarLiveSubtitle');
   if (subEl && lastLog) {
     const shortName = String(lastLog.member_name || 'Recepção').trim().split(/\s+/).slice(0, 2).join(' ');
@@ -5674,10 +5677,98 @@ function renderLogsTable() {
   document.getElementById('btnLoadMoreLogs')?.classList.toggle('hidden', visible.length >= filtered.length);
 }
 
+function formatStayDuration(enteredAt) {
+  if (!enteredAt) return '—';
+  const normalized = String(enteredAt).trim().replace(' ', 'T');
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  const diffMin = Math.max(0, Math.floor((Date.now() - parsed.getTime()) / 60000));
+  if (diffMin < 1) return '< 1 min';
+  const h = Math.floor(diffMin / 60);
+  const m = diffMin % 60;
+  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}min` : `${m} min`;
+}
+
+function renderOccupancyPanel(occ) {
+  const titleEl = document.getElementById('occPanelTitle');
+  const bodyEl = document.getElementById('occupancyLiveBody');
+  if (!bodyEl) return;
+  const members = Array.isArray(occ?.members) ? occ.members : [];
+  if (titleEl) {
+    titleEl.textContent = occ?.maxCapacity > 0
+      ? `Na academia agora (${occ.count} / ${occ.maxCapacity})`
+      : `Na academia agora (${members.length})`;
+  }
+  if (!members.length) {
+    bodyEl.innerHTML = '<tr><td colspan="4" class="muted">Nenhum aluno na academia no momento.</td></tr>';
+    return;
+  }
+  bodyEl.innerHTML = members
+    .map((m) => {
+      const timeMatch = String(m.enteredAt || '').match(/(\d{2}:\d{2})/);
+      const entryTime = timeMatch ? timeMatch[1] : '—';
+      const stay = formatStayDuration(m.enteredAt);
+      return (
+        `<tr>` +
+        `<td><button type="button" class="member-jump-link" data-open-member="${Number(m.id)}"><strong>${escapeHtml(m.name)}</strong></button></td>` +
+        `<td>${escapeHtml(entryTime)}</td>` +
+        `<td><strong>${escapeHtml(stay)}</strong></td>` +
+        `<td><button type="button" class="btn btn-secondary btn-sm" data-mark-exit="${Number(m.id)}">Já foi embora</button></td>` +
+        `</tr>`
+      );
+    })
+    .join('');
+}
+
+async function loadOccupancyPanel() {
+  try {
+    const occ = await api('/api/occupancy');
+    updateSidebarLiveOccupancy(occ);
+    renderOccupancyPanel(occ);
+    return occ;
+  } catch {
+    return null;
+  }
+}
+
+document.getElementById('btnRefreshOccupancy')?.addEventListener('click', () => {
+  loadOccupancyPanel();
+});
+
+document.getElementById('occupancyLiveBody')?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-mark-exit]');
+  if (!btn) return;
+  const memberId = Number(btn.dataset.markExit);
+  if (!memberId) return;
+  await withLoading(btn, async () => {
+    try {
+      const res = await api(`/api/occupancy/${memberId}/exit`, { method: 'POST' });
+      showToast('Saída registrada.');
+      if (res?.occupancy) {
+        updateSidebarLiveOccupancy(res.occupancy);
+        renderOccupancyPanel(res.occupancy);
+      } else {
+        await loadOccupancyPanel();
+      }
+      await loadLogs();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
+
 async function loadLogs() {
-  state.logs = await api('/api/logs');
+  const [logs, occ] = await Promise.all([
+    api('/api/logs'),
+    api('/api/occupancy').catch(() => null),
+  ]);
+  state.logs = logs;
   state.logsLimit = 50;
   renderLogsTable();
+  if (occ) {
+    updateSidebarLiveOccupancy(occ);
+    renderOccupancyPanel(occ);
+  }
 }
 
 let logSearchTimer = null;

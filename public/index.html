@@ -1287,6 +1287,18 @@
           <div class="panel-header"><h2>Terminal de entrada</h2><a class="btn btn-secondary display-link" href="/catraca.html" target="_blank" rel="noopener">Abrir tela da catraca</a></div>
           <div id="demoAccess" class="inline-actions hidden"></div>
         </div>
+        <div class="panel" id="occupancyLivePanel">
+          <div class="panel-header">
+            <h2 id="occPanelTitle">Na academia agora (0)</h2>
+            <button id="btnRefreshOccupancy" type="button" class="btn btn-secondary btn-sm">Atualizar</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Aluno</th><th>Entrada</th><th>Permanência</th><th>Ação</th></tr></thead>
+              <tbody id="occupancyLiveBody"><tr><td colspan="4" class="muted">Nenhum aluno na academia no momento.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
         <div class="panel">
           <div class="table-wrap">
             <table>

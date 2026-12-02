@@ -1422,6 +1422,18 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json(accessService.getCurrentOccupancy());
   }));
 
+  router.post('/occupancy/:memberId/exit', requireReception, handle(async (req, res) => {
+    const result = accessService.markMemberExited(req.params.memberId);
+    auditService?.log({
+      actorUser: req.authUser,
+      actorRole: req.authRole,
+      action: 'access.manual_exit',
+      entity: 'member',
+      entityId: String(req.params.memberId),
+    });
+    res.json(result);
+  }));
+
   router.post('/devices/readers/sync-all', requireAdmin, handle(async (_req, res) => {
     res.json(await accessService.syncAllReaders());
   }));
