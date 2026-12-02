@@ -899,7 +899,7 @@ function renderWorkouts() {
     const activeTimer = studentState.restTimers[ex.id];
     const restLabel = activeTimer ? `Descanso: ${remainingRestSeconds(activeTimer)}s` : `Descansar ${restSec}s`;
     const catalogEx = window.EXERCISE_LIBRARY?.findExercise(ex.exercise_key);
-    const videoUrl = ex.has_video ? `/api/student/me/exercises/${Number(ex.id)}/video?v=mk1` : '';
+    const videoUrl = ex.has_video ? `/api/student/me/exercises/${Number(ex.id)}/video?v=mk2` : '';
     const animHtml = window.EXERCISE_LIBRARY?.renderExerciseAnimation(ex.exercise_key, {
       size: isNext ? 'lg' : 'md',
       videoUrl,
@@ -1122,7 +1122,7 @@ function openExerciseModal(exId) {
   document.getElementById('stExModalTips').textContent = found.notes || found.catalog_tips || cat?.tips || '';
   const controls = document.getElementById('stExAnimationControls');
   controls.classList.add('hidden');
-  const videoUrl = found.has_video ? `/api/student/me/exercises/${Number(exId)}/video?v=mk1` : '';
+  const videoUrl = found.has_video ? `/api/student/me/exercises/${Number(exId)}/video?v=mk2` : '';
   document.getElementById('stExModalAnim').innerHTML = window.EXERCISE_LIBRARY.renderExerciseAnimation(
     found.exercise_key,
     { size: 'lg', videoUrl, controls: Boolean(videoUrl) },
