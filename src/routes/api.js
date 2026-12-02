@@ -329,18 +329,25 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       return next();
     }
     if (!req.headers?.cookie) return next();
+    const originHeader = String(req.get('origin') || '').trim();
+    let originUrl = null;
+    if (originHeader) {
+      try {
+        originUrl = new URL(originHeader);
+      } catch {
+        return res.status(403).json({ error: 'Origem da requisição inválida.' });
+      }
+      const isBrowserExtensionOrigin = originUrl.protocol === 'chrome-extension:' || originUrl.protocol === 'moz-extension:';
+      if (isBrowserExtensionOrigin && (p === '/partners/wellhub/extension-sync' || p === '/auth/login')) {
+        return next();
+      }
+    }
     const fetchSite = String(req.get('sec-fetch-site') || '').trim().toLowerCase();
     if (fetchSite === 'cross-site') {
       return res.status(403).json({ error: 'Requisição cross-site bloqueada.' });
     }
-    const originHeader = String(req.get('origin') || '').trim();
-    if (originHeader) {
-      let originHost = '';
-      try {
-        originHost = new URL(originHeader).hostname.toLowerCase();
-      } catch {
-        return res.status(403).json({ error: 'Origem da requisição inválida.' });
-      }
+    if (originUrl) {
+      const originHost = originUrl.hostname.toLowerCase();
       const reqHost = String(req.hostname || req.get('host') || '').split(':')[0].trim().toLowerCase();
       const allowedHosts = new Set([
         reqHost,

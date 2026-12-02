@@ -431,6 +431,7 @@ test('Endurecimento P0/P1: redacao de errorLogs, webhook Meta fail-closed, local
     getMember: (id) => store.get('SELECT * FROM members WHERE id = ?', [Number(id)]),
     releaseTurnstile: async () => { releases += 1; return { ok: true }; },
     registerFace: async (id) => store.get('SELECT * FROM members WHERE id = ?', [Number(id)]),
+    syncWellhubExtensionCheckins: async () => ({ ok: true, synced: 0 }),
   };
 
   const app = express();
@@ -527,6 +528,33 @@ test('Endurecimento P0/P1: redacao de errorLogs, webhook Meta fail-closed, local
     body: JSON.stringify({ name: 'Hacker' }),
   });
   assert.equal(csrfRes2.status, 403);
+
+  // Extensao Chrome instalada pode chamar /partners/wellhub/extension-sync e /auth/login, mas nao outras rotas admin
+  const extSyncOk = await fetch(`${base}/partners/wellhub/extension-sync`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      cookie: adminCookie,
+      Origin: 'chrome-extension://abcdefghijklmnop',
+      'Sec-Fetch-Site': 'cross-site',
+    },
+    body: JSON.stringify({ provider: 'wellhub', items: [] }),
+  });
+  assert.equal(extSyncOk.status, 200);
+
+  const extPlansBlocked = await fetch(`${base}/plans`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie: adminCookie, Origin: 'chrome-extension://abcdefghijklmnop' },
+    body: JSON.stringify({ name: 'ExtBlocked' }),
+  });
+  assert.equal(extPlansBlocked.status, 403);
+
+  const webSyncBlocked = await fetch(`${base}/partners/wellhub/extension-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie: adminCookie, Origin: 'https://evil.example' },
+    body: JSON.stringify({ provider: 'wellhub', items: [] }),
+  });
+  assert.equal(webSyncBlocked.status, 403);
 
   await fetch(`${base}/auth/logout`, { method: 'POST', headers: { cookie: adminCookie } });
   const afterLogoutRes = await fetch(`${base}/settings`, { headers: { cookie: adminCookie } });
