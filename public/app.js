@@ -5033,7 +5033,7 @@ async function loadCurrentCash() {
     document.getElementById('cashExpectedVal').textContent = fmtMoney(session.expected_cents);
     const reserveEl = document.getElementById('cashReserveVal');
     if (reserveEl) {
-      reserveEl.textContent = fmtMoney(session.daily_reserve_cents ?? Math.round(Number(session.total_net_in_cents ?? session.total_in_cents ?? 0) * 0.05));
+      reserveEl.textContent = fmtMoney(session.daily_reserve_cents ?? Math.round(Number(session.total_in_cents ?? 0) * 0.05));
     }
     const methodsEl = document.getElementById('cashMethodsSummary');
     if (methodsEl) {
@@ -5318,7 +5318,7 @@ function buildCashSummaryText(detail) {
   const methodsLines = (detail.totals_by_method || [])
     .map((m) => `• ${methodName(m.method)}: *${fmtMoney(m.amount_cents)}*`)
     .join('\n');
-  const reserveCents = detail.daily_reserve_cents ?? Math.round(Number(detail.total_net_in_cents ?? detail.total_in_cents ?? 0) * 0.05);
+  const reserveCents = detail.daily_reserve_cents ?? Math.round(Number(detail.total_in_cents ?? 0) * 0.05);
   const diff = Number(detail.closing_cents ?? 0) - Number(detail.expected_cents ?? 0);
   const diffText = diff === 0 ? 'Exato' : diff > 0 ? `Sobra de ${fmtMoney(diff)}` : `Falta de ${fmtMoney(Math.abs(diff))}`;
   return [
