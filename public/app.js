@@ -3565,31 +3565,36 @@ function renderProfileEnrollmentTable(data) {
   const today = billingDateFormat.format(new Date());
   const planObj = state.plans.find((p) => Number(p.id) === Number(enrollment?.plan_id || m.plan_id));
   const isPartner = m.partner_provider === 'wellhub' || m.partner_provider === 'totalpass';
-  const hasEnrollment = Boolean(enrollment?.plan_name || m.plan_name);
+  const endsOn = enrollment?.ends_on || m.valid_until || '';
+  const hasEnrollment = Boolean(enrollment?.plan_name || m.plan_name || endsOn);
 
   let rowHtml = '';
   if (hasEnrollment) {
-    const endsOn = enrollment?.ends_on || m.valid_until || '';
     const startsOn = enrollment?.starts_on || '';
     const isExpired = Boolean(endsOn && endsOn < today);
     const isCancelled = m.status === 'blocked' && isExpired;
+    const isPendingOrOverdue = isExpired && !isCancelled;
     const showRow =
       filter === 'all' ||
-      (filter === 'active' && !isExpired) ||
+      (filter === 'active' && (!isExpired || data.inGrace || isPendingOrOverdue)) ||
       (filter === 'finished' && isExpired) ||
       (filter === 'cancelled' && isCancelled);
 
     if (showRow) {
-      const planTitle = enrollment?.plan_name || m.plan_name || planObj?.name || 'Plano vinculado';
-      const modSub = parsePlanGroup({ name: planTitle, duration_days: planObj?.duration_days || 30 }).modNames.join(', ') || 'Academia';
-      const period = planObj ? periodLabelFromPlan(planObj) : 'Mensal';
+      const planTitle = enrollment?.plan_name || m.plan_name || planObj?.name || (m.modality_name ? `${m.modality_name} (Plano não definido)` : 'Matrícula (Plano não definido)');
+      const modSub = parsePlanGroup({ name: planTitle, duration_days: planObj?.duration_days || 30 }).modNames.join(', ') || m.modality_name || 'Academia';
+      const period = planObj ? periodLabelFromPlan(planObj) : (endsOn ? 'Mensal' : '—');
       const priceText = planObj ? fmtMoney(planObj.price_cents) : '—';
       const dueDay = endsOn ? Number(endsOn.slice(8, 10)) : null;
       const startText = startsOn ? fmtDate(startsOn) : (endsOn ? fmtDate(endsOn) : '—');
-      const dueSub = dueDay ? `Vence dia ${dueDay}${endsOn ? ` · até ${fmtDate(endsOn)}` : ''}` : 'Sem vencimento';
-      const statusMark = isExpired
-        ? '<span class="prof-enr-status is-expired" title="Vencida">✕</span>'
-        : '<span class="prof-enr-status is-ok" title="Ativa">✓</span>';
+      const dueSub = dueDay
+        ? `${isExpired ? 'Venceu em' : 'Vence dia'} ${isExpired ? fmtDate(endsOn) : `${dueDay} · até ${fmtDate(endsOn)}`}`
+        : 'Sem vencimento';
+      const statusMark = isCancelled
+        ? '<span class="prof-enr-status is-expired" title="Vencida / Bloqueada">✕</span>'
+        : isExpired
+          ? '<span class="prof-enr-status is-expired" style="background:rgba(245,158,11,0.16);color:#f59e0b;" title="Em atraso">!</span>'
+          : '<span class="prof-enr-status is-ok" title="Ativa">✓</span>';
       rowHtml = `
         <tr>
           <td>

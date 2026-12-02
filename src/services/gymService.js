@@ -93,7 +93,8 @@ export class GymService {
       LEFT JOIN plans p ON p.id = e.plan_id WHERE e.member_id = ?`, [id]);
     const { today, cutoff } = this.store.get("SELECT date('now', 'localtime') AS today, date('now', 'localtime', ?) AS cutoff",
       [`-${Math.max(0, Math.floor(Number(this.store.getSettings().tolerance_days) || 0))} days`]);
-    const inGrace = Boolean(planEnrollment?.plan_name && planEnrollment.ends_on >= cutoff && planEnrollment.ends_on < today);
+    const graceTargetEnd = planEnrollment?.ends_on || member.valid_until || null;
+    const inGrace = Boolean(graceTargetEnd && graceTargetEnd >= cutoff && graceTargetEnd < today);
     const { portal_password_hash, portal_invite_hash, portal_invite_expires_at, ...profileMember } = member;
     const weeklyGoal = this.store.get('SELECT weekly_goal FROM student_fitness_preferences WHERE member_id = ?', [id])?.weekly_goal ?? 3;
     const openCharges = this.store.all(
