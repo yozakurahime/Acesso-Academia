@@ -46,12 +46,18 @@ export class EdgeCloudHub {
        FROM plans ORDER BY id ASC`,
     );
     const members = this.store.all(
-      `SELECT id, name, manual_access, access_role,
+      `SELECT id, name, document, manual_access, access_role,
               plan_id, status, valid_until, controlid_user_id, face_registered,
               partner_provider, wellhub_id, frozen_until, frozen_started_at,
               is_visitor, visitor_expires_at, updated_at
        FROM members ORDER BY id ASC`,
-    );
+    ).map((m) => {
+      if (m.partner_provider !== 'totalpass') {
+        const { document: _omit, ...rest } = m;
+        return rest;
+      }
+      return m;
+    });
     const partnerCheckins = this.store.all(
       `SELECT provider, member_id, identifier, checkin_date, source, status, external_id, created_at
        FROM partner_checkins

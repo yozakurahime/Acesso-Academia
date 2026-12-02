@@ -117,3 +117,31 @@ test('EdgeCloudHub enfileira comando release e EdgeSyncClient executa e confirma
 
   unsubscribe();
 });
+
+test('getSnapshot preserva document (CPF) para alunos TotalPass no Edge', async () => {
+  const cloudStore = await DatabaseStore.create(null);
+  const edgeStore = await DatabaseStore.create(null);
+
+  cloudStore.run(
+    `INSERT INTO members (id, name, document, access_role, status, partner_provider)
+     VALUES (10, 'Aluno TotalPass', '123.456.789-01', 'student', 'active', 'totalpass')`,
+  );
+
+  const hub = new EdgeCloudHub(cloudStore);
+  const snapshot = hub.getSnapshot();
+  assert.equal(snapshot.members.length, 1);
+  assert.equal(snapshot.members[0].document, '123.456.789-01');
+
+  const client = new EdgeSyncClient({
+    store: edgeStore,
+    cloudUrl: 'https://cloud.example',
+    token: 'tok',
+    fetchFn: async () => ({ ok: true, json: async () => ({}) }),
+  });
+  client.applySnapshot(snapshot);
+
+  const edgeMember = edgeStore.get('SELECT * FROM members WHERE id = 10');
+  assert.equal(edgeMember.document, '123.456.789-01');
+  assert.equal(edgeMember.partner_provider, 'totalpass');
+});
+
