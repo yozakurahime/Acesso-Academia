@@ -442,13 +442,42 @@ test('Endurecimento P0/P1: redacao de errorLogs, webhook Meta fail-closed, local
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}/api`;
 
-  // Webhook WhatsApp Meta sem app_secret configurado retorna 503 (fail-closed)
-  const metaWebhookRes = await fetch(`${base}/whatsapp/webhook`, {
+  // Webhook WhatsApp Meta sem app_secret nem phone_number_id retorna 503 (fail-closed)
+  assert.equal((await fetch(`${base}/whatsapp/webhook`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ object: 'whatsapp_business_account' }),
-  });
-  assert.equal(metaWebhookRes.status, 503);
+  })).status, 503);
+
+  // Com phone_number_id (sem app_secret): rejeita ID divergente (403) e aceita ID correspondente (200)
+  store.updateSettings({ whatsapp_meta_phone_number_id: '1484739774717809' });
+  assert.equal((await fetch(`${base}/whatsapp/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      object: 'whatsapp_business_account',
+      entry: [{ changes: [{ value: { metadata: { phone_number_id: '999999' } } }] }],
+    }),
+  })).status, 403);
+  assert.equal((await fetch(`${base}/whatsapp/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      object: 'whatsapp_business_account',
+      entry: [{ changes: [{ value: { metadata: { phone_number_id: '1484739774717809' } } }] }],
+    }),
+  })).status, 200);
+
+  // Com app_secret configurado: assinatura ausente/invalida retorna 401
+  store.updateSettings({ whatsapp_meta_app_secret: 'meta-secret-123' });
+  assert.equal((await fetch(`${base}/whatsapp/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      object: 'whatsapp_business_account',
+      entry: [{ changes: [{ value: { metadata: { phone_number_id: '1484739774717809' } } }] }],
+    }),
+  })).status, 401);
 
   // /edge/local-release rejeita origem do portal do aluno e falta de X-Requested-With
   const prevEdgeRole = process.env.EDGE_ROLE;

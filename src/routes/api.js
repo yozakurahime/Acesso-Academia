@@ -400,22 +400,46 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     return res.sendStatus(403);
   });
 
+  let warnedMissingMetaSecret = false;
   router.post('/whatsapp/webhook', limitWebhook, async (req, res) => {
     try {
       const settings = store.getSettings();
       const appSecret = String(settings?.whatsapp_meta_app_secret || '').trim();
-      if (!appSecret) {
-        return res.status(503).json({ error: 'Segredo do webhook WhatsApp Meta não configurado.' });
-      }
-      const sigHeader = String(req.get('x-hub-signature-256') || '').trim();
-      const expectedHex = createHmac('sha256', appSecret)
-        .update(req.rawBody || Buffer.from(JSON.stringify(req.body || {})))
-        .digest('hex');
-      const providedHex = sigHeader.replace(/^sha256=/i, '').toLowerCase();
-      const a = Buffer.from(providedHex);
-      const b = Buffer.from(expectedHex);
-      if (a.length !== b.length || !timingSafeEqual(a, b)) {
-        return res.sendStatus(401);
+      const configuredPhoneId = String(settings?.whatsapp_meta_phone_number_id || '').trim();
+      if (appSecret) {
+        const sigHeader = String(req.get('x-hub-signature-256') || '').trim();
+        const expectedHex = createHmac('sha256', appSecret)
+          .update(req.rawBody || Buffer.from(JSON.stringify(req.body || {})))
+          .digest('hex');
+        const providedHex = sigHeader.replace(/^sha256=/i, '').toLowerCase();
+        const a = Buffer.from(providedHex);
+        const b = Buffer.from(expectedHex);
+        if (a.length !== b.length || !timingSafeEqual(a, b)) {
+          return res.sendStatus(401);
+        }
+      } else if (configuredPhoneId) {
+        const entries = Array.isArray(req.body?.entry) ? req.body.entry : [];
+        const phoneIds = [];
+        for (const entry of entries) {
+          for (const change of (Array.isArray(entry?.changes) ? entry.changes : [])) {
+            const pid = change?.value?.metadata?.phone_number_id;
+            if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
+              phoneIds.push(String(pid).trim());
+            }
+          }
+        }
+        const validPhoneIds = req.body?.object === 'whatsapp_business_account'
+          && phoneIds.length > 0
+          && phoneIds.every((pid) => pid === configuredPhoneId);
+        if (!validPhoneIds) {
+          return res.status(403).json({ error: 'Payload Meta WhatsApp não corresponde ao Phone Number ID configurado.' });
+        }
+        if (!warnedMissingMetaSecret) {
+          warnedMissingMetaSecret = true;
+          console.warn('[META WEBHOOK WARN] whatsapp_meta_app_secret não configurado; validando por phone_number_id. Configure o App Secret para HMAC completo.');
+        }
+      } else {
+        return res.status(503).json({ error: 'Webhook WhatsApp Meta não configurado.' });
       }
       if (whatsappService?.handleMetaWebhook) {
         await whatsappService.handleMetaWebhook(req.body);
