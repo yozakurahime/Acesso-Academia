@@ -1008,8 +1008,8 @@ export class WhatsappService {
     const gymName = settings.gym_name || 'Academia Oxigênio';
     const portalUrl = process.env.STUDENT_PORTAL_URL || 'https://academiaoxigenio.com/aluno';
     const invitePart = inviteCode
-      ? ` Seu código de convite para o primeiro acesso é: *${inviteCode}*.`
-      : ' Use seu CPF/WhatsApp e o código de convite da recepção no primeiro acesso.';
+      ? ` Seu código de convite (primeiro acesso) é: *${inviteCode}* (válido por 24h). Entre com seu CPF ou WhatsApp e depois crie sua senha na aba *Perfil*.`
+      : ' Entre com seu CPF ou WhatsApp e peça seu código de acesso respondendo *"portal"* aqui no WhatsApp (ou na recepção).';
     const message =
       `Olá ${firstName}! Seja muito bem-vindo(a) à *${gymName}*! 💪\n` +
       `Acesse seu Portal do Aluno (treinos, progresso, turmas e pagamentos) pelo celular em: ${portalUrl}.${invitePart}`;
