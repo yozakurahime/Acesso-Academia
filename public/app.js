@@ -6125,6 +6125,7 @@ function findSimilarMembersByName(rawName, limit = 6) {
     if (!target) continue;
     let score = -1;
     if (target === q) score = 100;
+    else if (target.replace(/\s+/g, '') === q.replace(/\s+/g, '')) score = 95;
     else if (target.startsWith(q)) score = 90;
     else if (tokens.every((t) => target.includes(t))) score = 75;
     else if (target.includes(q)) score = 60;

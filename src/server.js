@@ -138,7 +138,7 @@ async function start() {
     '/matricula', '/matricula/', '/matricula.html', '/matricula.js',
     '/pagar.html',
     '/landing', '/landing/', '/landing.html',
-    '/styles.css', '/exercises.js', '/exercise-catalog.js', '/oxigenio.jpg',
+    '/styles.css', '/exercises.js', '/exercise-catalog.js', '/js/name-autocorrect.js', '/oxigenio.jpg',
     '/manifest.json', '/sw.js', '/favicon.ico',
   ]);
   app.use((req, res, next) => {
