@@ -296,7 +296,10 @@ function startTurnstileEventsStream() {
     try {
       const data = JSON.parse(msg.data);
       const latest = data?.latest;
-      if (latest?.member_name) {
+      if (data?.midnightReset) {
+        const liveSub = document.getElementById('sidebarLiveSubtitle');
+        if (liveSub) liveSub.textContent = 'Aguardando acessos de hoje';
+      } else if (latest?.member_name) {
         const liveSub = document.getElementById('sidebarLiveSubtitle');
         if (liveSub) {
           const shortName = String(latest.member_name).trim().split(/\s+/).slice(0, 2).join(' ');
@@ -1320,6 +1323,12 @@ function updateSidebarLiveOccupancy(occupancy, lastLog = null) {
       ? `Na academia: ${occupancy.count} / ${occupancy.maxCapacity}`
       : `Na academia: ${occupancy.count} aluno(s)`;
   }
+  const occEl = document.getElementById('statOccupancy');
+  if (occEl && occupancy) {
+    occEl.textContent = occupancy.maxCapacity > 0
+      ? `${occupancy.count} / ${occupancy.maxCapacity}`
+      : `${occupancy.count} aluno(s)`;
+  }
   const subEl = document.getElementById('sidebarLiveSubtitle');
   if (subEl && lastLog) {
     const shortName = String(lastLog.member_name || 'Recepção').trim().split(/\s+/).slice(0, 2).join(' ');
@@ -1328,6 +1337,30 @@ function updateSidebarLiveOccupancy(occupancy, lastLog = null) {
     subEl.textContent = timePart ? `Último: ${shortName}${planPart} · ${timePart}` : `Último: ${shortName}${planPart}`;
   }
 }
+
+let midnightOccupancyTimer = null;
+function scheduleMidnightOccupancyReset() {
+  if (window.oxigenioDemo) return;
+  if (midnightOccupancyTimer) clearTimeout(midnightOccupancyTimer);
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2, 0);
+  const delayMs = Math.max(1000, nextMidnight.getTime() - now.getTime());
+  midnightOccupancyTimer = setTimeout(() => {
+    api('/api/occupancy')
+      .then((occ) => {
+        updateSidebarLiveOccupancy(occ);
+        if (Number(occ?.count || 0) === 0) {
+          const subEl = document.getElementById('sidebarLiveSubtitle');
+          if (subEl) subEl.textContent = 'Aguardando acessos de hoje';
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        scheduleMidnightOccupancyReset();
+      });
+  }, delayMs);
+}
+scheduleMidnightOccupancyReset();
 
 document.getElementById('sidebarLiveWidget')?.addEventListener('click', () => {
   switchTab('logs');

@@ -230,6 +230,7 @@ export class AccessService {
   }
 
   getCurrentOccupancy() {
+    const today = fitnessToday();
     const settings = this.store.getSettings() || {};
     const devices = new DeviceService(this.store, this.controlId, this.toletus);
     const turnstile = typeof devices.getPrimaryTurnstile === 'function' ? devices.getPrimaryTurnstile() : null;
@@ -244,8 +245,10 @@ export class AccessService {
          FROM access_logs l
          JOIN members m ON m.id = l.member_id
          WHERE l.event_code = 7 AND l.member_id IS NOT NULL
+           AND substr(l.occurred_at, 1, 10) = ?
            AND l.occurred_at >= datetime('now', 'localtime', '-90 minutes')
          ORDER BY m.name ASC`,
+        [today],
       );
       return {
         count: rows.length,
@@ -254,21 +257,33 @@ export class AccessService {
       };
     }
 
-    const today = fitnessToday();
-    const rows = this.store.all(
-      `SELECT l.member_id, m.name, COUNT(*) AS passes
+    const logs = this.store.all(
+      `SELECT l.member_id, m.name, l.event_label
        FROM access_logs l
        JOIN members m ON m.id = l.member_id
-       WHERE l.event_code = 7 AND l.member_id IS NOT NULL AND l.occurred_at >= ? AND l.occurred_at <= ?
-       GROUP BY l.member_id
-       HAVING (COUNT(*) % 2) = 1
-       ORDER BY m.name ASC`,
-      [`${today} 00:00:00`, `${today} 23:59:59`],
+       WHERE l.event_code = 7 AND l.member_id IS NOT NULL
+         AND substr(l.occurred_at, 1, 10) = ?
+       ORDER BY l.occurred_at ASC, l.id ASC`,
+      [today],
     );
+    const byMember = new Map();
+    for (const row of logs) {
+      let entry = byMember.get(row.member_id);
+      if (!entry) {
+        entry = { id: row.member_id, name: row.name, passes: 0, lastLabel: '' };
+        byMember.set(row.member_id, entry);
+      }
+      entry.passes += 1;
+      entry.lastLabel = String(row.event_label || '');
+    }
+    const members = Array.from(byMember.values())
+      .filter((entry) => !/^Sa[ií]da\b/i.test(entry.lastLabel || '') && (entry.passes % 2) === 1)
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
+      .map((entry) => ({ id: entry.id, name: entry.name }));
     return {
-      count: rows.length,
+      count: members.length,
       maxCapacity: maxCap > 0 ? maxCap : null,
-      members: rows.map((r) => ({ id: r.member_id, name: r.name })),
+      members,
     };
   }
 

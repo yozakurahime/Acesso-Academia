@@ -111,6 +111,35 @@ test('antipassback nao bloqueia saida (direction=exit) e lotacao com free_side=e
   assert.deepEqual(occ.members.map((m) => m.id), [m1.id]);
 });
 
+test('getCurrentOccupancy zera a partir de 00:00 (ignora acessos de ontem mesmo em free_side=exit) e ignora saída isolada', async () => {
+  const { store, service } = await createTestEnv();
+  const mensal = service.listPlans().find((p) => p.name === 'Mensal');
+  const m1 = await service.createMember({ name: 'Ontem Noite', document: nextCpf(), plan_id: mensal.id });
+  const m2 = await service.createMember({ name: 'Saiu Hoje', document: nextCpf(), plan_id: mensal.id });
+
+  const yesterday = store.get("SELECT date('now', 'localtime', '-1 day') AS d").d;
+  const today = store.get("SELECT date('now', 'localtime') AS d").d;
+
+  // Acesso de ontem (ex: 23:55) nao pode contar hoje
+  store.run(
+    `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
+     VALUES (?, ?, ?, 7, 'Entrada autorizada (FaceID)', ?)`,
+    [m1.controlid_user_id, m1.id, m1.name, `${yesterday} 23:55:00`],
+  );
+  // Mesmo formato ISO e em modo free_side=exit nao pode vazar entre dias
+  store.updateSettings({ turnstile_free_side: 'exit' });
+  assert.equal(service.getCurrentOccupancy().count, 0);
+
+  // Modo padrao: saida isolada de hoje tambem nao conta como dentro da academia
+  store.updateSettings({ turnstile_free_side: 'none' });
+  store.run(
+    `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
+     VALUES (?, ?, ?, 7, 'Saída autorizada (FaceID)', ?)`,
+    [m2.controlid_user_id, m2.id, m2.name, `${today} 08:15:00`],
+  );
+  assert.equal(service.getCurrentOccupancy().count, 0);
+});
+
 test('plan allowed_start_time/allowed_end_time and weekly_limit are enforced in getAccessDenial', async () => {
   const { store, service } = await createTestEnv();
 

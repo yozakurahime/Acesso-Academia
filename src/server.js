@@ -244,6 +244,9 @@ async function start() {
       console.error(`[${label}] Erro ao verificar vencimentos:`, err.message);
     }
   };
+  cron.schedule('0 0 * * *', () => {
+    accessService.emitAccessLog({ midnightReset: true });
+  }, { timezone: 'America/Sao_Paulo' });
   cron.schedule('5 0 * * *', () => runExpirationCheck('CRON'));
   runExpirationCheck('STARTUP');
 
