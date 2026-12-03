@@ -5033,10 +5033,6 @@ async function loadCurrentCash() {
     }
     document.getElementById('cashOutVal').textContent = fmtMoney(session.total_out_cents);
     document.getElementById('cashExpectedVal').textContent = fmtMoney(session.expected_cents);
-    const reserveEl = document.getElementById('cashReserveVal');
-    if (reserveEl) {
-      reserveEl.textContent = fmtMoney(session.daily_reserve_cents ?? Math.round(Number(session.total_in_cents ?? 0) * 0.05));
-    }
     const methodsEl = document.getElementById('cashMethodsSummary');
     if (methodsEl) {
       const methods = session.totals_by_method || [];
@@ -5320,7 +5316,6 @@ function buildCashSummaryText(detail) {
   const methodsLines = (detail.totals_by_method || [])
     .map((m) => `• ${methodName(m.method)}: *${fmtMoney(m.amount_cents)}*`)
     .join('\n');
-  const reserveCents = detail.daily_reserve_cents ?? Math.round(Number(detail.total_in_cents ?? 0) * 0.05);
   const diff = Number(detail.closing_cents ?? 0) - Number(detail.expected_cents ?? 0);
   const diffText = diff === 0 ? 'Exato' : diff > 0 ? `Sobra de ${fmtMoney(diff)}` : `Falta de ${fmtMoney(Math.abs(diff))}`;
   return [
@@ -5333,7 +5328,6 @@ function buildCashSummaryText(detail) {
     `Saídas / Sangrias: ${fmtMoney(detail.total_out_cents)}`,
     `Dinheiro esperado: ${fmtMoney(detail.expected_cents)}`,
     detail.closing_cents != null ? `Conferido na gaveta: *${fmtMoney(detail.closing_cents)}* (${diffText})` : null,
-    `Reserva sugerida (5%): *${fmtMoney(reserveCents)}*`,
     methodsLines ? `\n*Por forma de pagamento:*\n${methodsLines}` : null,
     detail.notes ? `\nObs.: ${detail.notes}` : null,
   ].filter(Boolean).join('\n');
@@ -5874,12 +5868,6 @@ async function loadSettings() {
     document.getElementById('sPrinterName').value = s.receipt_printer_name || 'MP-4200 TH';
     document.getElementById('sReceiptDirectPrint').checked = s.receipt_direct_print !== '0';
     document.getElementById('sAutoPrintBrowser').checked = isAutoPrintReceiptEnabled();
-  }
-  if (document.getElementById('sReserveEnabled')) {
-    document.getElementById('sReserveEnabled').checked = s.reserve_daily_enabled === '1';
-    document.getElementById('sReservePhone').value = formatPhoneMask(s.reserve_daily_phone || '');
-    document.getElementById('sReservePct').value = s.reserve_daily_pct || '5';
-    document.getElementById('sReservePixKey').value = s.reserve_daily_pix_key || '';
   }
 
   if (document.getElementById('sWellhubEnabled')) {
@@ -8666,57 +8654,6 @@ document.getElementById('printerSettingsForm')?.addEventListener('submit', async
       });
       showToast('Configurações da impressora salvas!');
       await loadSettings();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
-});
-
-document.getElementById('reserveSettingsForm')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  await withLoading(e.currentTarget, async () => {
-    try {
-      const enabled = document.getElementById('sReserveEnabled')?.checked ? '1' : '0';
-      const phone = String(document.getElementById('sReservePhone')?.value || '').replace(/\D+/g, '');
-      const pct = String(document.getElementById('sReservePct')?.value || '5').trim() || '5';
-      const pixKey = String(document.getElementById('sReservePixKey')?.value || '').trim();
-      await api('/api/settings', {
-        method: 'PUT',
-        body: JSON.stringify({
-          reserve_daily_enabled: enabled,
-          reserve_daily_phone: phone,
-          reserve_daily_pct: pct,
-          reserve_daily_pix_key: pixKey,
-        }),
-      });
-      showToast('Configurações do Cofrinho salvas!');
-      await loadSettings();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
-});
-
-document.getElementById('btnTestReserveReminder')?.addEventListener('click', async (e) => {
-  await withLoading(e.currentTarget, async () => {
-    try {
-      const phone = String(document.getElementById('sReservePhone')?.value || '').replace(/\D+/g, '');
-      const pct = String(document.getElementById('sReservePct')?.value || '5').trim() || '5';
-      const pixKey = String(document.getElementById('sReservePixKey')?.value || '').trim();
-      if (!phone) {
-        showToast('Informe o WhatsApp de destino antes de enviar.', true);
-        return;
-      }
-      await api('/api/settings', {
-        method: 'PUT',
-        body: JSON.stringify({
-          reserve_daily_phone: phone,
-          reserve_daily_pct: pct,
-          reserve_daily_pix_key: pixKey,
-        }),
-      });
-      const res = await api('/api/finance/reserve-reminder/test', { method: 'POST' });
-      showToast(`Resumo enviado! Total hoje: ${fmtMoney(res.grossCents)} • Guardar (${res.percent}%): ${fmtMoney(res.reserveCents)}`);
     } catch (err) {
       showToast(err.message, true);
     }

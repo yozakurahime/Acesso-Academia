@@ -497,7 +497,6 @@
             </div>
             <div class="cash-summary-strip">
               <div id="cashMethodsSummary" class="cash-methods-grid"></div>
-              <span class="cash-reserve-note">Reserva 5% do dia (bruto): <strong id="cashReserveVal">R$ 0,00</strong></span>
             </div>
             <div id="cashMovementDrawer" class="cash-drawer-panel hidden">
               <form id="cashMovementForm" class="form-stack">
@@ -1605,35 +1604,6 @@
                 </div>
                 <div class="settings-form-actions">
                   <button type="submit" class="btn btn-primary">Salvar Impressora</button>
-                </div>
-              </form>
-            </section>
-
-            <section class="panel settings-card" id="settings-reserve" data-settings-cat="general" data-settings-keywords="cofrinho reserva diaria 5% whatsapp pix fechamento">
-              <div class="settings-card-head">
-                <div>
-                  <h3>Cofrinho / Reserva Diária (5%)</h3>
-                  <p class="muted">Envia uma mensagem humanizada no WhatsApp todo dia às 21:30 com o total recebido (mensalidades + lojinha) e o valor para guardar.</p>
-                </div>
-              </div>
-              <form id="reserveSettingsForm" class="form-stack">
-                <div class="settings-check-grid">
-                  <label class="checkbox-label"><input type="checkbox" id="sReserveEnabled" /> Ativar lembrete diário às 21:30 no WhatsApp (só envia se houver recebimento)</label>
-                </div>
-                <div class="form-grid">
-                  <label>WhatsApp de destino (DDD + número)
-                    <input type="text" id="sReservePhone" placeholder="Ex.: 11999998888" />
-                  </label>
-                  <label>Percentual para reservar (%)
-                    <input type="number" id="sReservePct" min="1" max="100" step="0.5" value="5" />
-                  </label>
-                  <label style="grid-column: 1 / -1;">Chave Pix do cofrinho / conta (opcional — vai na mensagem para copiar)
-                    <input type="text" id="sReservePixKey" placeholder="Ex.: CPF, e-mail, celular ou chave aleatória" />
-                  </label>
-                </div>
-                <div class="settings-form-actions inline-actions">
-                  <button type="submit" class="btn btn-primary">Salvar Cofrinho</button>
-                  <button type="button" id="btnTestReserveReminder" class="btn btn-secondary">Enviar resumo de hoje agora</button>
                 </div>
               </form>
             </section>

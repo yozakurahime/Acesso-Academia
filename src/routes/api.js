@@ -119,10 +119,6 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'turnstile_notices',
   'ranking_holidays',
   'antipassback_minutes',
-  'reserve_daily_enabled',
-  'reserve_daily_phone',
-  'reserve_daily_pct',
-  'reserve_daily_pix_key',
   'max_capacity',
   'auto_collection_enabled',
   'backup_gdrive_enabled',
@@ -1907,10 +1903,6 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
 
   router.post('/finance/auto-collection', requireAdmin, handle(async (_req, res) => {
     res.json(await financeService.runAutoCollection(whatsappService));
-  }));
-
-  router.post('/finance/reserve-reminder/test', requireAdmin, handle(async (_req, res) => {
-    res.json(await financeService.sendDailyReserveReminder(whatsappService, { force: true }));
   }));
 
   // Pagamentos
