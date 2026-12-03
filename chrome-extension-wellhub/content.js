@@ -6,8 +6,9 @@
   };
 
   const isTotalpass = location.hostname.includes('totalpass.com');
+  const isClassicWellhub = !isTotalpass && /^\/validation(\/|$)/i.test(location.pathname);
   const provider = isTotalpass ? 'totalpass' : 'wellhub';
-  const providerLabel = isTotalpass ? 'TotalPass' : 'Wellhub';
+  const providerLabel = isTotalpass ? 'TotalPass' : (isClassicWellhub ? 'Wellhub Clássico' : 'Wellhub');
 
   let cfg = { ...DEFAULTS };
   let sentNamesToday = new Set();
@@ -74,18 +75,30 @@
     return null;
   }
 
+  const PENDING_SECTION_TITLES = [
+    'Check-ins para confirmar',
+    'Check-ins para validar',
+    'Check-ins pendentes',
+    'Aguardando validação',
+    'Pending check-ins',
+    'Check-ins to validate',
+  ];
+  const CONFIRMED_SECTION_TITLES = [
+    'Check-ins confirmados',
+    'Check-ins validados',
+    'Validados hoje',
+    'Histórico de check-ins',
+    'Histórico',
+    'Confirmed check-ins',
+    'Validated check-ins',
+  ];
+
   function findPendingCard() {
-    return findSectionCardByTitle(
-      ['Check-ins para confirmar', 'Check-ins para validar'],
-      ['Check-ins confirmados', 'Check-ins validados'],
-    );
+    return findSectionCardByTitle(PENDING_SECTION_TITLES, CONFIRMED_SECTION_TITLES);
   }
 
   function findConfirmedCard() {
-    return findSectionCardByTitle(
-      ['Check-ins confirmados', 'Check-ins validados'],
-      ['Check-ins para confirmar', 'Check-ins para validar'],
-    );
+    return findSectionCardByTitle(CONFIRMED_SECTION_TITLES, PENDING_SECTION_TITLES);
   }
 
   function findTotalpassTabs() {
@@ -141,12 +154,13 @@
     if (now - lastRefreshAt < intervalMs) return;
     lastRefreshAt = now;
 
+    let clickedAny = false;
     [findPendingCard(), findConfirmedCard()].forEach((card) => {
       if (!card) return;
       const clickables = [...card.querySelectorAll('button, [role="button"], svg')];
       const refreshTarget = clickables.find((el) => {
         const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-        if (txt === 'atualizar' || txt === 'refresh') return true;
+        if (txt === 'atualizar' || txt === 'refresh' || txt === 'recarregar') return true;
         const label = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.toLowerCase();
         if (label.includes('atualiz') || label.includes('refresh') || label.includes('reload')) return true;
         if (txt) return false;
@@ -156,10 +170,113 @@
       if (refreshTarget) {
         const btn = refreshTarget.closest('button, [role="button"]') || refreshTarget;
         if (!btn.disabled) {
+          clickedAny = true;
           btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
         }
       }
     });
+
+    if (!clickedAny && isClassicWellhub) {
+      const pageRefresh = [...document.querySelectorAll('button, a, [role="button"]')].find((el) => {
+        if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+        if (el.closest('#oxigenio-wellhub-badge, nav, [role="tablist"]')) return false;
+        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (/^(atualizar|refresh|recarregar)$/.test(txt)) return true;
+        const label = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.toLowerCase();
+        return label.includes('atualiz') || label.includes('refresh') || label.includes('reload');
+      });
+      if (pageRefresh) {
+        clickedAny = true;
+        pageRefresh.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      } else if (performance.now() > Math.max(8000, intervalMs * 2) && now - lastConfirmClickAt > 2500) {
+        location.reload();
+      }
+    }
+  }
+
+  const WELLHUB_TIME_REGEX = /^(?:\d{1,2}\s+de\s+[a-zç.]+(?:\s+de\s+\d{4})?\s*,?\s*\d{1,2}[h:]\d{2}(?::\d{2})?|\d{2}\/\d{2}(?:\/\d{2,4})?(?:\s+(?:[àa]s\s+)?)?\d{1,2}:\d{2}(?::\d{2})?|\d{1,2}:\d{2}(?::\d{2})?|hoje\s*,?\s*\d{1,2}[h:]\d{2}|validado\s+[àa]s\s+\d{1,2}[h:]\d{2}|h[áa]\s+\d+\s+(?:min|minuto|minutos|seg|segundos?)|agora(?:\s+mesmo)?)$/i;
+  const WELLHUB_HEADER_IGNORE = /^(check-ins confirmados|check-ins validados|check-ins para confirmar|check-ins para validar|validados hoje|ver check-ins de hoje|hist[oó]rico de check-ins|hist[oó]rico|atualizar|refresh|recarregar|confirmar|validar|aceitar|validado|confirmado|aprovado|pendente|aguardando|nenhum check-in.*|atualize para novos check-ins|\d+)$/i;
+
+  function isTodayBrText(txt) {
+    const low = String(txt || '').toLowerCase().trim();
+    if (!low) return true;
+    const nowDate = new Date();
+    const todayBr = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(nowDate);
+    const todayShort = `${todayBr.slice(0, 6)}${todayBr.slice(8)}`;
+    const todayDdMm = todayBr.slice(0, 5);
+    if (low.includes(todayBr) || low.includes(todayShort) || low.includes('hoje') || /\bagora\b|h[áa]\s+\d+\s+(?:min|seg)/i.test(low)) {
+      return true;
+    }
+    if (/\d{2}\/\d{2}\/\d{2,4}/.test(low)) return false;
+    if (/\d{2}\/\d{2}/.test(low)) {
+      return new RegExp(`(?:^|\\D)${todayDdMm.replace('/', '\\/')}(?:\\D|$)`).test(low);
+    }
+    const extDate = low.match(/\b(\d{1,2})\s+de\s+([a-zç]+)/i);
+    if (extDate) {
+      const todayDay = String(Number(todayBr.slice(0, 2)));
+      const monthName = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', month: 'short' })
+        .format(nowDate)
+        .replace('.', '')
+        .toLowerCase();
+      return String(Number(extDate[1])) === todayDay && extDate[2].toLowerCase().startsWith(monthName.slice(0, 3));
+    }
+    return true;
+  }
+
+  function extractWellhubIdFromNode(cardNode) {
+    if (!cardNode) return '';
+    const attrId = cardNode.getAttribute?.('data-user-id')
+      || cardNode.getAttribute?.('data-wellhub-id')
+      || cardNode.getAttribute?.('data-gympass-id')
+      || cardNode.querySelector?.('[data-user-id], [data-wellhub-id], [data-gympass-id]')?.getAttribute?.('data-user-id');
+    if (attrId) return String(attrId).trim();
+    const userLink = cardNode.querySelector?.('a[href*="/users/"], a[href*="/member/"], a[href*="/check-ins/"]');
+    const hrefMatch = userLink?.getAttribute('href')?.match(/\/(?:users|member|check-ins)\/([A-Za-z0-9_-]+)/);
+    if (hrefMatch) return hrefMatch[1];
+    const idMatch = (cardNode.innerText || '').match(/\b(?:gympass|wellhub)?\s*id[:\s#]+([A-Za-z0-9_-]{5,32})\b/i);
+    return idMatch ? idMatch[1] : '';
+  }
+
+  function extractWellhubItemFromNode(node) {
+    if (!node) return null;
+    const rawLines = (node.innerText || '')
+      .split('\n')
+      .map((l) => l.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    const cleaned = [];
+    for (const line of rawLines) {
+      if (WELLHUB_HEADER_IGNORE.test(line) || WELLHUB_TIME_REGEX.test(line)) continue;
+      if (/^(confirmar|aceitar|validar|recusar|cancelar|aguardando|pendente|expirado)(\s+check-?in)?$/i.test(line)) continue;
+      const noId = line.replace(/\b(?:gympass|wellhub)?\s*id[:\s#]+[A-Za-z0-9_-]{4,32}\b/gi, '').trim();
+      if (!noId || noId.length < 3 || /^\d+$/.test(noId)) continue;
+      cleaned.push(noId);
+    }
+    const name = cleaned.find((l) => !/\d/.test(l)) || '';
+    if (!name) return null;
+    const modality = cleaned.find((l) => l !== name && !/\d{2}:\d{2}|\d{2}\/\d{2}/.test(l)) || '';
+    const timeText = rawLines.find((l) => WELLHUB_TIME_REGEX.test(l)) || '';
+    const wellhubId = extractWellhubIdFromNode(node);
+    return {
+      name,
+      modality,
+      ...(wellhubId ? { wellhub_id: wellhubId } : {}),
+      time_text: timeText,
+    };
+  }
+
+  function isConfirmActionButton(btn, allowDialogOnly = false) {
+    if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
+    if (btn.getAttribute('role') === 'tab' || btn.closest('[role="tablist"], nav, header, #oxigenio-wellhub-badge')) {
+      return false;
+    }
+    if (btn.tagName === 'A') {
+      const href = String(btn.getAttribute('href') || '').trim();
+      if (href && href !== '#' && !href.startsWith('javascript:')) return false;
+    }
+    const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    return allowDialogOnly
+      ? /^(confirmar|aceitar|validar|sim|ok|confirm|accept)(\s+check-?in)?$/i.test(txt)
+      : /^(confirmar|aceitar|validar|confirm|accept)(\s+check-?in)?$/i.test(txt);
   }
 
   function tryAutoConfirmPending() {
@@ -167,11 +284,9 @@
     const now = Date.now();
     if (now - lastConfirmClickAt < 1200) return true;
 
-    const dialogBtns = [...document.querySelectorAll('[role="dialog"] button')].filter((btn) => {
-      if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
-      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      return /^(confirmar|aceitar|validar|sim|ok|confirm|accept)$/.test(txt);
-    });
+    const dialogBtns = [...document.querySelectorAll('[role="dialog"] button, .modal button')].filter(
+      (btn) => isConfirmActionButton(btn, true),
+    );
 
     const tpValidateBtns = [...document.querySelectorAll('button[data-testid="buttonValidate"]')].filter(
       (btn) => !btn.disabled && btn.getAttribute('aria-disabled') !== 'true',
@@ -181,19 +296,9 @@
       ? dialogBtns
       : tpValidateBtns.length
         ? tpValidateBtns
-        : [...document.querySelectorAll('button')].filter((btn) => {
-            if (
-              btn.disabled ||
-              btn.getAttribute('aria-disabled') === 'true' ||
-              btn.getAttribute('role') === 'tab' ||
-              btn.closest('[role="tablist"]') ||
-              btn.closest('#oxigenio-wellhub-badge')
-            ) {
-              return false;
-            }
-            const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-            return /^(confirmar|aceitar|validar|confirm|accept)$/.test(txt);
-          });
+        : [...document.querySelectorAll('button, a[role="button"], [role="button"]')].filter(
+            (btn) => isConfirmActionButton(btn, false),
+          );
 
     if (confirmBtns.length > 0) {
       const btn = confirmBtns[0];
@@ -217,6 +322,10 @@
           const modality = (card?.querySelector('[data-testid="modalityItem"]')?.textContent || '').trim();
           syncItemsToSystem([{ name, cpf, modality, time_text: timeText }]);
         }
+      } else if (!isTotalpass && !btn.closest('[role="dialog"], .modal')) {
+        const card = btn.closest('tr, li, [role="row"], article, [data-testid], div');
+        const item = extractWellhubItemFromNode(card);
+        if (item?.name) syncItemsToSystem([item]);
       }
       scheduleScan(650);
       return true;
@@ -225,15 +334,6 @@
   }
 
   function extractTotalpassCheckins() {
-    const nowDate = new Date();
-    const todayBr = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(nowDate);
-    const todayShort = `${todayBr.slice(0, 6)}${todayBr.slice(8)}`;
-    const isTodayText = (txt) => {
-      const low = String(txt || '').toLowerCase();
-      if (!low) return true;
-      if (low.includes(todayBr) || low.includes(todayShort) || low.includes('hoje')) return true;
-      return !/\d{2}\/\d{2}\/\d{2,4}/.test(low);
-    };
     const items = [];
     const seen = new Set();
 
@@ -241,7 +341,7 @@
     const tableRows = [...document.querySelectorAll('tbody[data-testid="tableBody"] tr.MuiTableRow-root, table tbody tr')];
     for (const row of tableRows) {
       const dateText = (row.querySelector('[data-testid="dateTimeBodyCell"]')?.innerText || row.innerText || '').trim();
-      if (!isTodayText(dateText)) continue;
+      if (!isTodayBrText(dateText)) continue;
 
       const statusText = (row.querySelector('[data-testid="statusChip"] .MuiChip-label')?.textContent || row.innerText || '').trim().toLowerCase();
       if (statusText && statusText.includes('expirado')) continue;
@@ -271,7 +371,7 @@
       const candidateName = (nameEl.textContent || '').trim();
       if (!candidateName) continue;
       const cardText = (card?.innerText || '').trim();
-      if (!isTodayText(cardText)) continue;
+      if (!isTodayBrText(cardText)) continue;
       // Se ainda tem o botao Validar habilitado e autoConfirm esta ativo, deixa validar primeiro
       if (cfg.autoConfirm && card?.querySelector('button[data-testid="buttonValidate"]:not(:disabled)')) {
         continue;
@@ -298,59 +398,102 @@
     if (isTotalpass) return extractTotalpassCheckins();
 
     const confirmedCard = findConfirmedCard();
-    if (!confirmedCard) return [];
-
-    const lines = (confirmedCard.innerText || '')
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    const timeRegex = /^(?:\d{1,2}\s+de\s+[a-zç.]+\s*,?\s*\d{1,2}:\d{2}|\d{1,2}:\d{2}|validado\s+[aà]s\s+\d{1,2}[h:]\d{2})$/i;
-    const headerIgnore = /^(check-ins confirmados|check-ins validados|ver check-ins de hoje|atualizar|nenhum check-in.*|atualize para novos check-ins|\d+)$/i;
     const items = [];
     const seen = new Set();
 
-    for (let i = 0; i < lines.length; i += 1) {
-      if (!timeRegex.test(lines[i])) continue;
-      const prev1 = lines[i - 1] || '';
-      const prev2 = lines[i - 2] || '';
-      const candidateName = prev2 && !headerIgnore.test(prev2) && !timeRegex.test(prev2) ? prev2 : prev1;
-      const modality = candidateName === prev2 ? prev1 : '';
-      if (!candidateName || candidateName.length < 3 || headerIgnore.test(candidateName) || /\d/.test(candidateName)) {
-        continue;
-      }
-      const key = candidateName.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
+    if (confirmedCard) {
+      const lines = (confirmedCard.innerText || '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
 
-      // Tenta capturar ID do usuario Wellhub/Gympass no DOM (link, atributo data-* ou texto "ID: ...")
-      let wellhubId = '';
-      const nameNode = [...confirmedCard.querySelectorAll('*')].find(
-        (el) => el.childElementCount === 0 && (el.textContent || '').trim() === candidateName,
-      );
-      const cardNode = nameNode?.closest('li, tr, [role="row"], article, div[data-testid], div') || confirmedCard;
-      const attrId = cardNode?.getAttribute?.('data-user-id')
-        || cardNode?.getAttribute?.('data-wellhub-id')
-        || cardNode?.getAttribute?.('data-gympass-id')
-        || cardNode?.querySelector?.('[data-user-id], [data-wellhub-id], [data-gympass-id]')?.getAttribute?.('data-user-id');
-      if (attrId) {
-        wellhubId = String(attrId).trim();
-      } else {
-        const userLink = cardNode?.querySelector?.('a[href*="/users/"], a[href*="/member/"], a[href*="/check-ins/"]');
-        const hrefMatch = userLink?.getAttribute('href')?.match(/\/(?:users|member|check-ins)\/([A-Za-z0-9_-]+)/);
-        if (hrefMatch) wellhubId = hrefMatch[1];
-        else {
-          const idMatch = (cardNode?.innerText || '').match(/\b(?:gympass|wellhub)?\s*id[:\s#]+([A-Za-z0-9_-]{5,32})\b/i);
-          if (idMatch) wellhubId = idMatch[1];
+      for (let i = 0; i < lines.length; i += 1) {
+        if (!WELLHUB_TIME_REGEX.test(lines[i]) || !isTodayBrText(lines[i])) continue;
+        const prev1 = lines[i - 1] || '';
+        const prev2 = lines[i - 2] || '';
+        const candidateName = prev2 && !WELLHUB_HEADER_IGNORE.test(prev2) && !WELLHUB_TIME_REGEX.test(prev2) ? prev2 : prev1;
+        const modality = candidateName === prev2 ? prev1 : '';
+        if (!candidateName || candidateName.length < 3 || WELLHUB_HEADER_IGNORE.test(candidateName) || /\d/.test(candidateName)) {
+          continue;
         }
-      }
+        const key = candidateName.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
 
-      items.push({
-        name: candidateName,
-        modality,
-        ...(wellhubId ? { wellhub_id: wellhubId } : {}),
-        time_text: lines[i],
-      });
+        const nameNode = [...confirmedCard.querySelectorAll('*')].find(
+          (el) => el.childElementCount === 0 && (el.textContent || '').trim() === candidateName,
+        );
+        const cardNode = nameNode?.closest('li, tr, [role="row"], article, div[data-testid], div') || confirmedCard;
+        const wellhubId = extractWellhubIdFromNode(cardNode);
+
+        items.push({
+          name: candidateName,
+          modality,
+          ...(wellhubId ? { wellhub_id: wellhubId } : {}),
+          time_text: lines[i],
+        });
+      }
+    }
+
+    if (isClassicWellhub || items.length === 0) {
+      const tableRows = [...document.querySelectorAll('table tbody tr')];
+      for (const row of tableRows) {
+        const rowText = (row.innerText || '').replace(/\s+/g, ' ').trim();
+        if (!rowText || !isTodayBrText(rowText)) continue;
+        if (/\b(?:pendente|aguardando|expirad[oa]|cancelad[oa]|recusad[oa]|negad[oa]|rejeitad[oa])\b/i.test(rowText)) {
+          continue;
+        }
+        const hasPendingBtn = [...row.querySelectorAll('button, a[role="button"], [role="button"]')].some(
+          (btn) => isConfirmActionButton(btn, false),
+        );
+        if (hasPendingBtn) continue;
+
+        const inConfirmedSection = Boolean(confirmedCard && confirmedCard.contains(row));
+        const hasConfirmedStatus = /\b(?:validad[oa]|confirmad[oa]|aprovad[oa]|aceit[oa])\b/i.test(rowText);
+        const cells = [...row.querySelectorAll('td')];
+        const cellTexts = cells.map((td) => (td.innerText || '').trim()).filter(Boolean);
+        const hasTodayTimeMatch = cellTexts.some((txt) => WELLHUB_TIME_REGEX.test(txt) && isTodayBrText(txt))
+          || /\b\d{1,2}:\d{2}\b/.test(rowText);
+        if (!inConfirmedSection && !hasConfirmedStatus && !hasTodayTimeMatch) continue;
+
+        let name = '';
+        let modality = '';
+        for (const cellText of cellTexts) {
+          const firstLine = cellText.split('\n')[0]
+            .replace(/\b(?:gympass|wellhub)?\s*id[:\s#]+[A-Za-z0-9_-]{4,32}\b/gi, '')
+            .trim();
+          if (!firstLine || firstLine.length < 3 || WELLHUB_HEADER_IGNORE.test(firstLine) || WELLHUB_TIME_REGEX.test(firstLine)) {
+            continue;
+          }
+          if (/\d{2}\/\d{2}|\d{1,2}:\d{2}|^\d+$/.test(firstLine)) continue;
+          if (/\b(?:validad[oa]|confirmad[oa]|aprovad[oa]|aceit[oa]|pendente|expirad[oa])\b/i.test(firstLine)) continue;
+          if (!name && !/\d/.test(firstLine)) {
+            name = firstLine;
+          } else if (!modality) {
+            modality = firstLine;
+          }
+        }
+        if (!name) {
+          const fallbackItem = extractWellhubItemFromNode(row);
+          if (fallbackItem?.name) {
+            name = fallbackItem.name;
+            modality = fallbackItem.modality;
+          }
+        }
+        if (!name) continue;
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const wellhubId = extractWellhubIdFromNode(row);
+        const timeMatch = cellTexts.find((txt) => WELLHUB_TIME_REGEX.test(txt)) || rowText.match(/\b\d{1,2}:\d{2}\b/)?.[0] || '';
+        items.push({
+          name,
+          modality,
+          ...(wellhubId ? { wellhub_id: wellhubId } : {}),
+          time_text: timeMatch,
+        });
+      }
     }
 
     return items;
