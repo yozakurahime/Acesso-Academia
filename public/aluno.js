@@ -1414,8 +1414,8 @@ document.getElementById('stFirstIdentifier')?.addEventListener('blur', async (e)
 
 document.getElementById('studentFirstAccessForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const pass = document.getElementById('stFirstPass').value;
-  const confirm = document.getElementById('stFirstPassConfirm').value;
+  const pass = document.getElementById('stFirstPass')?.value || '';
+  const confirm = document.getElementById('stFirstPassConfirm')?.value || '';
   if (pass !== confirm) {
     showToast('As senhas não conferem.', true);
     return;
@@ -1426,8 +1426,8 @@ document.getElementById('studentFirstAccessForm')?.addEventListener('submit', as
       await api('/api/student/auth/first-access', {
         method: 'POST',
         body: JSON.stringify({
-          identifier: document.getElementById('stFirstIdentifier').value,
-          verification: document.getElementById('stFirstVerify').value,
+          identifier: document.getElementById('stFirstIdentifier')?.value || '',
+          verification: document.getElementById('stFirstVerify')?.value || '',
           password: pass,
         }),
       });
