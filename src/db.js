@@ -533,6 +533,7 @@ export class DatabaseStore {
       CREATE TABLE IF NOT EXISTS workouts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         member_id INTEGER NOT NULL REFERENCES members(id),
+        template_id INTEGER REFERENCES workout_templates(id) ON DELETE SET NULL,
         title TEXT NOT NULL,
         goal TEXT,
         instructor_id INTEGER REFERENCES instructors(id),
@@ -966,6 +967,9 @@ export class DatabaseStore {
     });
     this.ensureColumns('readers', {
       max_distance_cm: 'INTEGER NOT NULL DEFAULT 100',
+    });
+    this.ensureColumns('workouts', {
+      template_id: 'INTEGER',
     });
     this.db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_access_logs_edge_event_id ON access_logs(edge_event_id)');
     this.db.run(`

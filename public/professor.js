@@ -455,6 +455,8 @@
   });
   document.getElementById('pwTemplateSelect')?.addEventListener('change', (e) => {
     const tpl = (state.data?.workoutTemplates || []).find((t) => String(t.id) === e.target.value);
+    const formEl = document.getElementById('profWorkoutForm');
+    if (formEl) formEl.dataset.templateId = tpl?.id ? String(tpl.id) : '';
     if (!tpl) return;
     document.getElementById('pwTitle').value = tpl.title || '';
     document.getElementById('pwGoal').value = tpl.goal || '';
@@ -494,10 +496,12 @@
     await withBusyButton(btn, async () => {
       try {
         const id = document.getElementById('pwId').value.trim();
+        const templateId = Number(document.getElementById('profWorkoutForm')?.dataset.templateId || 0) || null;
         const payload = {
           title: document.getElementById('pwTitle').value.trim(),
           goal: document.getElementById('pwGoal').value.trim() || null,
           notes: document.getElementById('pwNotes').value.trim() || null,
+          template_id: templateId,
           exercises: collectExerciseRows('pwExercisesList'),
         };
         if (id) {
@@ -588,8 +592,9 @@
           exercises: collectExerciseRows('ptExercisesList'),
         };
         if (id) {
-          await api(`/api/professor/workout-templates/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
-          showToast('Modelo atualizado!');
+          const updated = await api(`/api/professor/workout-templates/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          const synced = Number(updated?.syncedWorkoutsCount || 0);
+          showToast(synced > 0 ? `Modelo atualizado e aplicado em ${synced} treino(s) de alunos!` : 'Modelo atualizado!');
         } else {
           await api('/api/professor/workout-templates', { method: 'POST', body: JSON.stringify(payload) });
           showToast('Modelo criado!');

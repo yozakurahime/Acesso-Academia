@@ -1012,13 +1012,35 @@ export class GymService {
       };
     });
     const values = [name, text(goal) || null, text(notes) || null, JSON.stringify(rows)];
+    let syncedWorkoutsCount = 0;
     if (id == null) {
       id = this.store.run('INSERT INTO workout_templates (title, goal, notes, exercises) VALUES (?, ?, ?, ?)', values).lastInsertRowid;
     } else {
-      const result = this.store.run('UPDATE workout_templates SET title = ?, goal = ?, notes = ?, exercises = ? WHERE id = ?', [...values, Number(id)]);
-      if (!result.changes) throw new Error('Modelo não encontrado.');
+      const templateId = Number(id);
+      this.store.transaction(() => {
+        const previous = this.store.get('SELECT id, title FROM workout_templates WHERE id = ?', [templateId]);
+        if (!previous) throw new Error('Modelo não encontrado.');
+        this.store.run('UPDATE workout_templates SET title = ?, goal = ?, notes = ?, exercises = ? WHERE id = ?', [...values, templateId]);
+
+        const matchingWorkouts = this.store.all(
+          `SELECT id FROM workouts
+           WHERE active = 1
+             AND (template_id = ? OR (template_id IS NULL AND LOWER(TRIM(title)) = LOWER(TRIM(?))))`,
+          [templateId, previous.title || name],
+        );
+        for (const wk of matchingWorkouts) {
+          this.store.run(
+            `UPDATE workouts
+             SET title = ?, goal = ?, notes = ?, template_id = ?, updated_at = datetime('now', 'localtime')
+             WHERE id = ?`,
+            [name, values[1], values[2], templateId, wk.id],
+          );
+          this._replaceWorkoutExercises(wk.id, rows);
+        }
+        syncedWorkoutsCount = matchingWorkouts.length;
+      });
     }
-    return { id: Number(id), title: name, goal: values[1], notes: values[2], exercises: rows };
+    return { id: Number(id), title: name, goal: values[1], notes: values[2], exercises: rows, syncedWorkoutsCount };
   }
 
   deleteWorkoutTemplate(id) {
@@ -1067,7 +1089,7 @@ export class GymService {
     });
   }
 
-  createWorkout({ member_id, title, goal = null, instructor_id = null, notes = null, exercises = [] }) {
+  createWorkout({ member_id, title, goal = null, instructor_id = null, notes = null, template_id = null, exercises = [] }) {
     const member = this.store.get('SELECT id FROM members WHERE id = ?', [Number(member_id)]);
     if (!member) throw new Error('Aluno nao encontrado.');
     const cleanTitle = String(title || '').trim();
@@ -1075,10 +1097,11 @@ export class GymService {
 
     const workoutId = this.store.transaction(() => {
       const res = this.store.run(
-        `INSERT INTO workouts (member_id, title, goal, instructor_id, notes)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO workouts (member_id, template_id, title, goal, instructor_id, notes)
+         VALUES (?, ?, ?, ?, ?, ?)`,
         [
           Number(member_id),
+          template_id ? Number(template_id) : null,
           cleanTitle,
           goal ? String(goal).trim() : null,
           instructor_id ? Number(instructor_id) : null,
@@ -1136,6 +1159,7 @@ export class GymService {
       if (existingTitles.has(String(tpl.title || '').trim().toLowerCase())) continue;
       created.push(this.createWorkout({
         member_id: id,
+        template_id: tpl.id ? Number(tpl.id) : null,
         title: tpl.title,
         goal: tpl.goal,
         instructor_id: instructorId,

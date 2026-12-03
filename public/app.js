@@ -10224,6 +10224,7 @@ async function loadMemberWorkouts(memberId) {
 document.getElementById('btnNewWorkout').addEventListener('click', async () => {
   try { await loadExerciseCatalog(); } catch (err) { showToast(err.message, true); return; }
   document.getElementById('wkEditId').value = '';
+  document.getElementById('workoutForm').dataset.templateId = '';
   document.getElementById('workoutForm').reset();
   document.getElementById('wkExercisesRows').innerHTML = '';
   addWorkoutExerciseRow();
@@ -10234,6 +10235,7 @@ document.getElementById('btnNewWorkout').addEventListener('click', async () => {
 document.getElementById('btnUseWorkoutTemplate').addEventListener('click', () => {
   const template = getWorkoutTemplate(document.getElementById('wkTemplateSelect').value);
   if (!template) return;
+  document.getElementById('workoutForm').dataset.templateId = template.id ? String(template.id) : '';
   document.getElementById('wkTitle').value = template.title;
   document.getElementById('wkGoal').value = template.goal || '';
   document.getElementById('wkNotes').value = template.notes || '';
@@ -10386,7 +10388,7 @@ document.getElementById('workoutTemplateForm').addEventListener('submit', async 
   const id = document.getElementById('templateId').value;
   await withLoading(form, async () => {
     try {
-      await api(id ? `/api/workout-templates/${id}` : '/api/workout-templates', {
+      const saved = await api(id ? `/api/workout-templates/${id}` : '/api/workout-templates', {
         method: id ? 'PUT' : 'POST',
         body: JSON.stringify({
           title: document.getElementById('templateTitle').value,
@@ -10397,7 +10399,9 @@ document.getElementById('workoutTemplateForm').addEventListener('submit', async 
       });
       form.classList.add('hidden');
       await loadWorkoutTemplates();
-      showToast('Modelo de treino salvo.');
+      if (state.selectedProfileId) loadMemberWorkouts(state.selectedProfileId).catch(() => {});
+      const synced = Number(saved?.syncedWorkoutsCount || 0);
+      showToast(synced > 0 ? `Modelo salvo e atualizado em ${synced} treino(s) de alunos.` : 'Modelo de treino salvo.');
     } catch (err) { showToast(err.message, true); }
   });
 });
@@ -10407,11 +10411,13 @@ document.getElementById('workoutForm').addEventListener('submit', async (e) => {
   if (!state.selectedProfileId) return;
   const exercises = readWorkoutExercises('wkExercisesRows');
 
+  const templateId = Number(document.getElementById('workoutForm').dataset.templateId || 0) || null;
   const payload = {
     title: document.getElementById('wkTitle').value.trim(),
     goal: document.getElementById('wkGoal').value.trim() || null,
     instructor_id: document.getElementById('wkInstructor').value || null,
     notes: document.getElementById('wkNotes').value.trim() || null,
+    template_id: templateId,
     exercises,
   };
 

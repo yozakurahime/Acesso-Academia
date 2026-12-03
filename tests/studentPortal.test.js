@@ -717,3 +717,62 @@ test('ranking continuo conta Seg-Sex, sabado da +1 bonus sem cancelar quem falta
   assert.equal(memberStreak(store, m6, '2026-11-23'), 2);
 });
 
+test('editar modelo de treino predefinido atualiza treinos ativos dos alunos que o utilizam', async () => {
+  const store = await DatabaseStore.create(null);
+  const gymService = new GymService(store);
+
+  const memberId = store.run(
+    "INSERT INTO members (name, document, access_role, status) VALUES ('Aluno Modelo', '77777777777', 'student', 'active')",
+  ).lastInsertRowid;
+
+  const tpl = gymService.saveWorkoutTemplate({
+    title: 'Treino A - Peito',
+    goal: 'Hipertrofia',
+    notes: 'Nota antiga',
+    exercises: [
+      { exercise_key: 'supino_reto', exercise_name: 'Supino Reto', muscle_group: 'Peito', sets: 3, reps: '10', rest_seconds: 60 },
+    ],
+  });
+
+  // Treino vinculado via template_id + treino legado sem template_id mas com mesmo título
+  const wkLinked = gymService.createWorkout({
+    member_id: memberId,
+    template_id: tpl.id,
+    title: tpl.title,
+    goal: tpl.goal,
+    notes: tpl.notes,
+    exercises: tpl.exercises,
+  });
+  const wkLegacy = gymService.createWorkout({
+    member_id: memberId,
+    title: 'Treino A - Peito',
+    goal: 'Hipertrofia',
+    exercises: tpl.exercises,
+  });
+
+  const updated = gymService.saveWorkoutTemplate({
+    title: 'Treino A - Peito Atualizado',
+    goal: 'Forca',
+    notes: 'Nota nova',
+    exercises: [
+      { exercise_key: 'supino_reto', exercise_name: 'Supino Reto', muscle_group: 'Peito', sets: 4, reps: '8', rest_seconds: 90 },
+      { exercise_key: 'crucifixo', exercise_name: 'Crucifixo', muscle_group: 'Peito', sets: 3, reps: '12', rest_seconds: 60 },
+    ],
+  }, tpl.id);
+
+  assert.equal(updated.syncedWorkoutsCount, 2);
+
+  const afterLinked = gymService.getWorkoutById(wkLinked.id);
+  const afterLegacy = gymService.getWorkoutById(wkLegacy.id);
+  for (const w of [afterLinked, afterLegacy]) {
+    assert.equal(w.title, 'Treino A - Peito Atualizado');
+    assert.equal(w.goal, 'Forca');
+    assert.equal(w.notes, 'Nota nova');
+    assert.equal(w.template_id, tpl.id);
+    assert.equal(w.exercises.length, 2);
+    assert.equal(w.exercises[0].sets, 4);
+    assert.equal(w.exercises[1].exercise_key, 'crucifixo');
+  }
+});
+
+
