@@ -106,9 +106,9 @@ function switchStudentTab(tab) {
     b.tabIndex = active ? 0 : -1;
   });
   document.getElementById('stTabHome')?.classList.toggle('hidden', targetTab !== 'home');
-  document.getElementById('stTabWorkouts').classList.toggle('hidden', targetTab !== 'workouts');
-  document.getElementById('stTabPayments').classList.toggle('hidden', targetTab !== 'payments');
-  document.getElementById('stTabProfile').classList.toggle('hidden', targetTab !== 'profile');
+  document.getElementById('stTabWorkouts')?.classList.toggle('hidden', targetTab !== 'workouts');
+  document.getElementById('stTabPayments')?.classList.toggle('hidden', targetTab !== 'payments');
+  document.getElementById('stTabProfile')?.classList.toggle('hidden', targetTab !== 'profile');
   if (targetTab === 'workouts') {
     observeLazyExerciseVideos(document.getElementById('stWorkoutsGrid'));
   }
@@ -538,7 +538,7 @@ function renderPortal() {
   document.getElementById('stPasswordHint').textContent = hasPass
     ? 'Você já possui uma senha configurada. Informe a senha atual para alterá-la.'
     : 'Você ainda não definiu uma senha personalizada. Crie sua senha abaixo para os próximos acessos.';
-  document.getElementById('stCurrentPassWrap').classList.toggle('hidden', !hasPass);
+  document.getElementById('stCurrentPassWrap')?.classList.toggle('hidden', !hasPass);
 
   const firstAccessBanner = document.getElementById('stFirstAccessBanner');
   if (firstAccessBanner) {
@@ -823,7 +823,7 @@ function renderFitness() {
   document.getElementById('stFitnessRanking').innerHTML = ranking.map(({ alias: name, visits: count }) =>
     `<li><strong>${esc(name)}</strong> · ${count} ${count === 1 ? 'visita' : 'visitas'}</li>`
   ).join('');
-  document.getElementById('stFitnessRankingEmpty').classList.toggle('hidden', ranking.length > 0);
+  document.getElementById('stFitnessRankingEmpty')?.classList.toggle('hidden', ranking.length > 0);
   document.getElementById('stFitnessAlias').value = alias;
   document.getElementById('stFitnessChallengeLabel').textContent = `${challenge.completed} de ${challenge.target} treinos concluídos`;
   const challengeBar = document.getElementById('stFitnessChallenge');
@@ -1362,7 +1362,10 @@ document.getElementById('studentLoginForm').addEventListener('submit', async (e)
 function toggleStudentFirstAccess(open) {
   const loginForm = document.getElementById('studentLoginForm');
   const firstForm = document.getElementById('studentFirstAccessForm');
-  if (!loginForm || !firstForm) return;
+  if (!loginForm || !firstForm) {
+    if (open) location.reload();
+    return;
+  }
   loginForm.classList.toggle('hidden', open);
   firstForm.classList.toggle('hidden', !open);
   if (open) {
