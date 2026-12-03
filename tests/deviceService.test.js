@@ -266,7 +266,9 @@ test('AccessService: caches verified device identity on turnstile pass and propa
   assert.equal(getDeviceUserCalls, 1);
 
   // If cache expires and reader has transient network error, previously verified member still passes
-  access._verifiedDeviceUsers.get(member.id).expiresAt = Date.now() - 1000;
+  for (const entry of access._verifiedDeviceUsers.values()) {
+    entry.expiresAt = Date.now() - 1000;
+  }
   controlId.getDeviceUser = async () => {
     getDeviceUserCalls += 1;
     throw new Error('ETIMEDOUT');
@@ -274,4 +276,94 @@ test('AccessService: caches verified device identity on turnstile pass and propa
   const pass3 = await access.handleFaceIdentified(member.id);
   assert.equal(pass3.allowed, true);
   assert.equal(getDeviceUserCalls, 2);
+});
+
+test('AccessService: handles simultaneous entry and exit on independent readers and turnstiles', async () => {
+  const store = await DatabaseStore.create(null);
+  store.updateSettings({ controlid_mock_mode: 'false', toletus_enabled: 'true', max_capacity: '100' });
+  const controlId = new ControlIdClient(() => store.getSettings());
+  const toletus = new ToletusClient(() => store.getSettings());
+
+  const releaseCalls = [];
+  toletus.releaseDirection = async (direction, message, override) => {
+    await new Promise((r) => setTimeout(r, 15));
+    releaseCalls.push({ direction, message, ip: override?.ip });
+    return { released: true, direction, message, ip: override?.ip };
+  };
+
+  const devices = new DeviceService(store, controlId, toletus);
+  const access = new AccessService(store, controlId, toletus);
+
+  const primaryTurnstile = devices.getPrimaryTurnstile();
+  devices.updateTurnstile(primaryTurnstile.id, { ip: '192.168.100.242', default_direction: 'entry' });
+  const exitTurnstile = devices.createTurnstile({
+    name: 'Catraca Saida',
+    driver: 'toletus',
+    ip: '192.168.100.31',
+    port: 7878,
+    default_direction: 'exit',
+    free_side: 'none',
+  });
+
+  const entryReader = devices.listReaders()[0];
+  devices.updateReader(entryReader.id, { ip: '192.168.0.129', port: 81, direction: 'entry', turnstile_id: primaryTurnstile.id });
+  const exitReader = devices.createReader({
+    name: 'Leitor 2',
+    ip: '192.168.0.130',
+    port: 80,
+    direction: 'exit',
+    turnstile_id: exitTurnstile.id,
+  });
+
+  const mensal = access.listPlans().find((p) => p.name === 'Mensal');
+  const entering = await access.createMember({
+    name: 'Aluno Entrada',
+    document: '52998224725',
+    phone: '11999999991',
+    plan_id: mensal.id,
+  });
+  const exiting = await access.createMember({
+    name: 'Aluno Saida',
+    document: '11144477735',
+    phone: '11999999992',
+    plan_id: mensal.id,
+  });
+  await access.recordPayment({ member_id: entering.id, plan_id: mensal.id, method: 'pix' });
+  await access.recordPayment({ member_id: exiting.id, plan_id: mensal.id, method: 'pix' });
+  store.run('UPDATE members SET controlid_user_id = ? WHERE id = ?', [1001, entering.id]);
+  store.run('UPDATE members SET controlid_user_id = ? WHERE id = ?', [1002, exiting.id]);
+
+  const queriedReaders = [];
+  controlId.forDevice(entryReader).getDeviceUser = async (id) => {
+    queriedReaders.push({ reader: 'entry', id });
+    await new Promise((r) => setTimeout(r, 15));
+    return id === 1001 ? { id: 1001, name: 'Aluno Entrada', registration: '52998224725' } : null;
+  };
+  controlId.forDevice(exitReader).getDeviceUser = async (id) => {
+    queriedReaders.push({ reader: 'exit', id });
+    await new Promise((r) => setTimeout(r, 15));
+    return id === 1002 ? { id: 1002, name: 'Aluno Saida', registration: '11144477735' } : null;
+  };
+
+  const [entryRes, exitRes] = await Promise.all([
+    access.handleFaceIdentified(1001, { readerIp: '::ffff:192.168.0.129' }),
+    access.handleFaceIdentified(1002, { readerIp: '::ffff:192.168.0.130' }),
+  ]);
+
+  assert.equal(entryRes.allowed, true);
+  assert.equal(exitRes.allowed, true);
+  assert.deepEqual(
+    queriedReaders.sort((a, b) => a.id - b.id),
+    [
+      { reader: 'entry', id: 1001 },
+      { reader: 'exit', id: 1002 },
+    ],
+  );
+  assert.deepEqual(
+    releaseCalls.sort((a, b) => a.direction.localeCompare(b.direction)),
+    [
+      { direction: 'entry', message: 'Aluno', ip: '192.168.100.242' },
+      { direction: 'exit', message: 'Aluno', ip: '192.168.100.31' },
+    ],
+  );
 });

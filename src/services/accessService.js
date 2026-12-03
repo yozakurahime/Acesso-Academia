@@ -71,7 +71,14 @@ export class AccessService {
 
   _invalidateDeviceUserCache(deviceId = null) {
     if (deviceId != null) {
-      this._verifiedDeviceUsers.delete(Number(deviceId));
+      const numericId = Number(deviceId);
+      this._verifiedDeviceUsers.delete(numericId);
+      const suffix = `:${numericId}`;
+      for (const key of this._verifiedDeviceUsers.keys()) {
+        if (typeof key === 'string' && key.endsWith(suffix)) {
+          this._verifiedDeviceUsers.delete(key);
+        }
+      }
       return;
     }
     this._verifiedDeviceUsers.clear();
@@ -2767,9 +2774,20 @@ export class AccessService {
     }
 
     const settings = this.store.getSettings();
-    if (!this.controlId.getConfig?.().mockMode && this.controlId.getDeviceUser) {
+    const devices = new DeviceService(this.store, this.controlId, this.toletus);
+    const reader = devices.findReaderByRequest({ readerId: context.readerId, readerIp: context.readerIp });
+    const turnstile = reader?.turnstile_id ? devices.getTurnstile(reader.turnstile_id) : devices.getPrimaryTurnstile();
+    const direction = reader?.direction || turnstile?.default_direction || settings.turnstile_direction || 'entry';
+    const scopedClient = reader && typeof this.controlId?.forDevice === 'function'
+      ? this.controlId.forDevice(reader)
+      : null;
+    const readerClient = scopedClient?.getDeviceUser ? scopedClient : this.controlId;
+    const isMockMode = Boolean(readerClient?.getConfig?.().mockMode ?? this.controlId?.getConfig?.().mockMode);
+
+    if (!isMockMode && readerClient?.getDeviceUser) {
       const now = Date.now();
-      const cached = this._verifiedDeviceUsers.get(userId);
+      const verifyKey = `${reader?.id || 'default'}:${userId}`;
+      const cached = this._verifiedDeviceUsers.get(verifyKey);
       const cacheMatchesMember = Boolean(
         cached &&
         cached.memberId === member.id &&
@@ -2779,17 +2797,17 @@ export class AccessService {
       let verified = Boolean(cacheMatchesMember && cached.expiresAt > now);
       if (!verified) {
         try {
-          const user = await this.controlId.getDeviceUser(userId);
+          const user = await readerClient.getDeviceUser(userId);
           verified = Boolean(user && matchesDeviceIdentity(member, user));
           if (verified) {
-            this._verifiedDeviceUsers.set(userId, {
+            this._verifiedDeviceUsers.set(verifyKey, {
               memberId: member.id,
               name: member.name,
               document: member.document,
               expiresAt: now + 5 * 60 * 1000,
             });
           } else {
-            this._verifiedDeviceUsers.delete(userId);
+            this._verifiedDeviceUsers.delete(verifyKey);
           }
         } catch {
           // Se o vínculo já havia sido validado para este exato membro/CPF e o leitor apenas oscilou na rede, preserva a confirmação
@@ -2801,7 +2819,7 @@ export class AccessService {
       const current = this.store.all('SELECT id, name, document FROM members WHERE controlid_user_id = ? LIMIT 2', [userId]);
       if (!verified || current.length !== 1 || current[0].id !== member.id ||
           current[0].name !== member.name || current[0].document !== member.document) {
-        this._verifiedDeviceUsers.delete(userId);
+        this._verifiedDeviceUsers.delete(verifyKey);
         this.store.run(`INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
           VALUES (?, ?, ?, 6, 'Acesso negado (vínculo facial não confirmado)', datetime('now', 'localtime'))`, [userId, member.id, member.name]);
         this.publishTurnstileDisplay('denied', { reason: 'Vínculo facial não confirmado' });
@@ -2822,11 +2840,6 @@ export class AccessService {
       this.publishTurnstileDisplay('denied', { reason, member: currentMember });
       return { allowed: false, event: 6, message: reason, member };
     }
-
-    const devices = new DeviceService(this.store, this.controlId, this.toletus);
-    const reader = devices.findReaderByRequest({ readerId: context.readerId, readerIp: context.readerIp });
-    const turnstile = reader?.turnstile_id ? devices.getTurnstile(reader.turnstile_id) : devices.getPrimaryTurnstile();
-    const direction = reader?.direction || turnstile?.default_direction || settings.turnstile_direction || 'entry';
 
     const antipassbackMinutes = Math.max(0, Math.floor(Number(settings.antipassback_minutes || 0)));
     if (antipassbackMinutes > 0 && direction !== 'exit' && currentMember.access_role === 'student') {

@@ -39,6 +39,9 @@ export class ControlIdClient {
     const cached = this._deviceClients.get(key);
     if (cached) {
       cached._deviceOverride = override;
+      if (this.getDeviceUser !== ControlIdClient.prototype.getDeviceUser) {
+        cached.getDeviceUser = (...args) => this.getDeviceUser(...args);
+      }
       return cached;
     }
 
@@ -77,6 +80,10 @@ export class ControlIdClient {
           groupId: ov.group_id !== undefined ? Number(ov.group_id) : base.groupId,
         };
       };
+    }
+
+    if (this.getDeviceUser !== ControlIdClient.prototype.getDeviceUser) {
+      client.getDeviceUser = (...args) => this.getDeviceUser(...args);
     }
 
     this._deviceClients.set(key, client);
