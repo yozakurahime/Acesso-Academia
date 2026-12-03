@@ -630,7 +630,7 @@ test('StudentPortalService emite convite de 6 caracteres e invalida apos 5 tenta
     assert.throws(() => portal.authenticateStudent('62988887766', 'WRONG1'), /Identificador ou credencial inválidos/);
   }
   assert.throws(() => portal.authenticateStudent('62988887766', 'WRONG1'), /Código bloqueado por excesso de tentativas/);
-  assert.throws(() => portal.authenticateStudent('62988887766', code), /Identificador ou credencial inválidos/);
+  assert.throws(() => portal.authenticateStudent('62988887766', code), /ainda não criou sua senha/);
 });
 
 test('ranking continuo conta Seg-Sex, sabado da +1 bonus sem cancelar quem faltar e domingo e neutro', async () => {
@@ -774,5 +774,55 @@ test('editar modelo de treino predefinido atualiza treinos ativos dos alunos que
     assert.equal(w.exercises[1].exercise_key, 'crucifixo');
   }
 });
+
+test('portal do aluno permite escolher senha no 1o acesso (exigindo CPF + telefone) e recepcao pode resetar senha', async () => {
+  const store = await DatabaseStore.create(null);
+  const gymService = new GymService(store);
+  const portal = new StudentPortalService(store, gymService);
+
+  const semTelId = store.run(
+    "INSERT INTO members (name, document, phone, access_role, status) VALUES ('Sem Telefone', '11122233399', NULL, 'student', 'active')",
+  ).lastInsertRowid;
+  const checkSemTel = portal.checkStudentFirstAccess('11122233399');
+  assert.equal(checkSemTel.found, true);
+  assert.equal(checkSemTel.needsReceptionUpdate, true);
+  assert.throws(
+    () => portal.completeStudentFirstAccess({ identifier: '11122233399', verification: '3399', password: 'novaSenha123' }),
+    /sem CPF ou telefone completo/,
+  );
+
+  const alunoId = store.run(
+    "INSERT INTO members (name, document, phone, access_role, status) VALUES ('Aluno Novo', '99988877766', '62991234567', 'student', 'active')",
+  ).lastInsertRowid;
+  const checkOk = portal.checkStudentFirstAccess('99988877766');
+  assert.equal(checkOk.needsReceptionUpdate, false);
+  assert.equal(checkOk.verifyField, 'phone');
+
+  // 4 digitos errados nao liberam
+  assert.throws(
+    () => portal.completeStudentFirstAccess({ identifier: '99988877766', verification: '0000', password: 'novaSenha123' }),
+    /não conferem/,
+  );
+
+  // 4 ultimos digitos do telefone liberam e criam a senha
+  const created = portal.completeStudentFirstAccess({ identifier: '99988877766', verification: '4567', password: 'novaSenha123' });
+  assert.equal(created.id, alunoId);
+  assert.equal(created.has_portal_password, true);
+
+  const logged = portal.authenticateStudent('62991234567', 'novaSenha123');
+  assert.equal(logged.id, alunoId);
+
+  // Recepcao reseta senha e aluno volta a poder escolher outra senha no 1o acesso
+  const resetRes = portal.resetStudentPassword(alunoId);
+  assert.equal(resetRes.reset, true);
+  assert.throws(
+    () => portal.authenticateStudent('99988877766', 'novaSenha123'),
+    /ainda não criou sua senha/,
+  );
+  const recreated = portal.completeStudentFirstAccess({ identifier: '62991234567', verification: '7766', password: 'outraSenha456' });
+  assert.equal(recreated.has_portal_password, true);
+  assert.equal(portal.authenticateStudent('99988877766', 'outraSenha456').id, alunoId);
+});
+
 
 

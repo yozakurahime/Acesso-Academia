@@ -61,21 +61,48 @@
           <input type="text" id="stLoginIdentifier" inputmode="tel" autocomplete="username" enterkeyhint="next" required />
         </label>
         <div class="password-field">
-          <label for="stLoginSecret">Senha ou código de convite</label>
+          <label for="stLoginSecret">Senha</label>
           <div class="password-input-wrap">
             <input type="password" id="stLoginSecret" autocomplete="current-password" enterkeyhint="go" required />
             <button type="button" class="btn btn-secondary btn-sm password-toggle-btn" data-toggle-password="stLoginSecret" aria-label="Mostrar ou ocultar senha">Mostrar</button>
           </div>
         </div>
         <button type="submit" class="btn btn-primary">Entrar no Portal</button>
+        <button type="button" id="btnOpenFirstAccess" class="btn btn-secondary">1º acesso? Criar minha senha</button>
+      </form>
+
+      <form id="studentFirstAccessForm" class="form-stack hidden">
+        <label>CPF ou WhatsApp cadastrado
+          <input type="text" id="stFirstIdentifier" inputmode="tel" autocomplete="username" placeholder="Digite seu CPF ou WhatsApp" required />
+        </label>
+        <p id="stFirstStatus" class="muted hidden" style="margin:0;font-size:13px;"></p>
+        <label>Confirme os 4 últimos dígitos do <span id="stFirstVerifyTarget">telefone ou CPF</span>
+          <input type="text" id="stFirstVerify" inputmode="numeric" maxlength="14" placeholder="Ex.: 8899" required />
+        </label>
+        <div class="password-field">
+          <label for="stFirstPass">Escolha sua senha (mín. 6 caracteres)</label>
+          <div class="password-input-wrap">
+            <input type="password" id="stFirstPass" minlength="6" autocomplete="new-password" required />
+            <button type="button" class="btn btn-secondary btn-sm password-toggle-btn" data-toggle-password="stFirstPass" aria-label="Mostrar ou ocultar senha">Mostrar</button>
+          </div>
+        </div>
+        <div class="password-field">
+          <label for="stFirstPassConfirm">Confirmar nova senha</label>
+          <div class="password-input-wrap">
+            <input type="password" id="stFirstPassConfirm" minlength="6" autocomplete="new-password" required />
+            <button type="button" class="btn btn-secondary btn-sm password-toggle-btn" data-toggle-password="stFirstPassConfirm" aria-label="Mostrar ou ocultar senha">Mostrar</button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Criar senha e entrar</button>
+        <button type="button" id="btnFirstAccessBack" class="btn btn-secondary">Já tenho senha · Voltar</button>
       </form>
 
       <details id="stFirstAccessGuide" class="first-access-guide">
-        <summary>1º acesso ou sem senha? Veja como entrar</summary>
+        <summary>1º acesso ou esqueceu a senha? Veja como entrar</summary>
         <ol class="first-access-steps">
-          <li><strong>Identificação:</strong> informe seu <strong>CPF</strong> ou <strong>WhatsApp</strong> cadastrado na academia.</li>
-          <li><strong>Código de acesso:</strong> no primeiro acesso, digite o <strong>código de convite (6 caracteres)</strong> enviado automaticamente no seu <strong>WhatsApp</strong> ao concluir o cadastro — ou peça um novo enviando <em>"portal"</em> no WhatsApp da academia (confirmando 4 dígitos do CPF).</li>
-          <li><strong>Próximos acessos:</strong> após entrar, abra a aba <strong>Perfil</strong> para criar sua senha pessoal e personalizar sua foto do portal e da catraca.</li>
+          <li><strong>1º acesso:</strong> clique em <strong>1º acesso? Criar minha senha</strong>, informe seu <strong>CPF ou WhatsApp</strong>, confirme os 4 últimos dígitos do outro dado e escolha sua senha.</li>
+          <li><strong>Cadastro sem CPF ou telefone:</strong> se faltar algum dado no seu cadastro, passe na <strong>recepção</strong> para atualizar e liberar seu primeiro acesso.</li>
+          <li><strong>Esqueceu a senha?</strong> peça na recepção para clicar em <strong>Resetar senha</strong> no seu perfil e crie uma nova senha pelo 1º acesso.</li>
         </ol>
       </details>
 

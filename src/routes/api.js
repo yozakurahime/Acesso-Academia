@@ -2960,6 +2960,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.set('Cache-Control', 'no-store').json(portalService.issueInvite(req.params.id));
   }));
 
+  router.post('/members/:id/portal-reset-password', requireReception, handle(async (req, res) => {
+    const result = portalService.resetStudentPassword(req.params.id);
+    if (authService) authService.revokeStudentTokens(Number(req.params.id));
+    res.set('Cache-Control', 'no-store').json(result);
+  }));
+
   router.post('/members/:id/face-link', requireReception, handle(async (req, res) => {
     if (!authService) throw new Error('AuthService não configurado.');
     const member = accessService.getMember(req.params.id);
@@ -3032,6 +3038,25 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       if (!authService) throw new Error('Serviço de autenticação não inicializado.');
       const { identifier, secret } = req.body || {};
       const member = portalService.authenticateStudent(identifier, secret);
+      authService.setStudentSessionCookie(req, res, member.id);
+      res.json({ ok: true, member });
+    }),
+  );
+
+  router.post(
+    '/student/auth/first-access/check',
+    limitLogin,
+    handle(async (req, res) => {
+      res.set('Cache-Control', 'no-store').json(portalService.checkStudentFirstAccess(req.body?.identifier));
+    }),
+  );
+
+  router.post(
+    '/student/auth/first-access',
+    limitLogin,
+    handle(async (req, res) => {
+      if (!authService) throw new Error('Serviço de autenticação não inicializado.');
+      const member = portalService.completeStudentFirstAccess(req.body || {});
       authService.setStudentSessionCookie(req, res, member.id);
       res.json({ ok: true, member });
     }),

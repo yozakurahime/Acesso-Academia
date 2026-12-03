@@ -3523,8 +3523,10 @@ window.openProfile = async (id) => {
     document.getElementById('profFitnessGoal').value = data.weeklyGoal ?? 3;
     document.getElementById('profFitnessGoalForm').querySelector('button').disabled = false;
     document.getElementById('profCreditSection').classList.toggle('hidden', m.access_role !== 'student');
-    document.getElementById('studentInviteCode').textContent = '';
-    document.getElementById('btnStudentInvite').classList.toggle('hidden', m.has_portal_password);
+    document.getElementById('studentInviteCode').textContent = m.access_role === 'student'
+      ? (m.has_portal_password ? 'Portal: senha ativa' : 'Portal: aguardando 1º acesso (aluno escolhe a senha)')
+      : '';
+    document.getElementById('btnStudentResetPassword')?.classList.toggle('hidden', m.access_role !== 'student');
     document.getElementById('workoutForm').classList.add('hidden');
     state.profileLoadedTabs = new Set(['finance', 'personal', 'enrollments']);
     showModal('profileModal', 'btnCloseProfile');
@@ -9844,13 +9846,18 @@ document.getElementById('btnSwitchOperator')?.addEventListener('click', async ()
   showLoginOverlay({ mode: 'switch' });
 });
 
-document.getElementById('btnStudentInvite').addEventListener('click', (event) => {
+document.getElementById('btnStudentResetPassword')?.addEventListener('click', (event) => {
   const id = state.selectedProfileId;
+  if (!id) return;
+  if (!confirm('Resetar a senha do portal deste aluno? No próximo acesso ele poderá escolher uma nova senha.')) return;
   return withLoading(event.currentTarget, async () => {
     const output = document.getElementById('studentInviteCode');
     try {
-      const { code } = await api(`/api/members/${id}/portal-invite`, { method: 'POST' });
-      if (state.selectedProfileId === id) output.textContent = `Código: ${code} · uso único, válido por 24 horas`;
+      await api(`/api/members/${id}/portal-reset-password`, { method: 'POST' });
+      if (state.selectedProfileId === id) {
+        output.textContent = 'Senha resetada · aluno já pode criar nova senha no 1º acesso';
+      }
+      showToast('Senha do portal resetada!');
     } catch (err) {
       showToast(err.message, true);
     }

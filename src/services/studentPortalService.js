@@ -151,6 +151,9 @@ export class StudentPortalService {
       member.portal_invite_expires_at <= Date.now()
     ) {
       verifyPassword(provided, DUMMY_SCRYPT_HASH);
+      if (allowedRoles.length === 1 && allowedRoles[0] === 'student' && !member.portal_invite_hash) {
+        throw httpError('Você ainda não criou sua senha. Clique em "1º acesso? Criar minha senha" abaixo.', 401);
+      }
       throw httpError('Identificador ou credencial inválidos.', 401);
     }
 
@@ -182,6 +185,128 @@ export class StudentPortalService {
 
   authenticateProfessor(identifier, secret) {
     return this.authenticatePortalMember(identifier, secret, TEAM_PORTAL_ROLES);
+  }
+
+  _firstAccessProfileCheck(member) {
+    const docDigits = String(member?.document || '').replace(/\D/g, '');
+    const phoneDigits = String(member?.phone || '').replace(/\D/g, '');
+    const hasDocument = docDigits.length === 11;
+    const hasPhone = phoneDigits.length >= 10;
+    return { docDigits, phoneDigits, hasDocument, hasPhone };
+  }
+
+  checkStudentFirstAccess(identifier) {
+    const member = this.findStudentByIdentifier(identifier);
+    if (!member) {
+      return {
+        found: false,
+        hasPassword: false,
+        needsReceptionUpdate: false,
+        message: 'Cadastro não encontrado. Procure a recepção para se cadastrar ou atualizar seus dados.',
+      };
+    }
+    if (member.portal_password_hash) {
+      return {
+        found: true,
+        hasPassword: true,
+        needsReceptionUpdate: false,
+        message: 'Você já possui senha cadastrada. Entre com sua senha ou peça à recepção para resetar.',
+      };
+    }
+    const { hasDocument, hasPhone } = this._firstAccessProfileCheck(member);
+    if (!hasDocument || !hasPhone) {
+      return {
+        found: true,
+        hasPassword: false,
+        needsReceptionUpdate: true,
+        message: 'Seu cadastro está sem CPF ou telefone completo. Passe na recepção para atualizar seus dados e liberar o primeiro acesso.',
+      };
+    }
+    const clean = String(identifier || '').replace(/\D/g, '');
+    const matchedByCpf = clean.length === 11 && clean === String(member.document || '').replace(/\D/g, '');
+    return {
+      found: true,
+      hasPassword: false,
+      needsReceptionUpdate: false,
+      firstName: String(member.name || 'Aluno').trim().split(/\s+/)[0],
+      verifyField: matchedByCpf ? 'phone' : 'document',
+    };
+  }
+
+  completeStudentFirstAccess({ identifier, verification, password } = {}) {
+    const member = this.findStudentByIdentifier(identifier);
+    if (!member) {
+      throw httpError('Cadastro não encontrado. Procure a recepção para se cadastrar ou atualizar seus dados.', 404);
+    }
+    if (member.portal_password_hash) {
+      throw httpError('Você já possui senha cadastrada. Entre com sua senha ou peça à recepção para resetar.', 409);
+    }
+    const { docDigits, phoneDigits, hasDocument, hasPhone } = this._firstAccessProfileCheck(member);
+    if (!hasDocument || !hasPhone) {
+      throw httpError('Seu cadastro está sem CPF ou telefone completo. Passe na recepção para atualizar seus dados e liberar o primeiro acesso.', 400);
+    }
+    if (Number(member.portal_invite_attempts || 0) >= 5) {
+      throw httpError('Acesso bloqueado por excesso de tentativas. Peça à recepção para resetar seu acesso.', 401);
+    }
+
+    const verifyDigits = String(verification || '').replace(/\D/g, '');
+    if (verifyDigits.length < 4) {
+      throw httpError('Informe os 4 últimos dígitos do telefone ou CPF para confirmar sua identidade.', 400);
+    }
+    const cleanId = String(identifier || '').replace(/\D/g, '');
+    const matchedByCpf = cleanId.length === 11 && cleanId === docDigits;
+    const expectedTarget = matchedByCpf ? phoneDigits : docDigits;
+    const isMatch = verifyDigits === expectedTarget || (verifyDigits.length === 4 && verifyDigits === expectedTarget.slice(-4));
+    if (!isMatch) {
+      const attempts = Number(member.portal_invite_attempts || 0) + 1;
+      this.store.run('UPDATE members SET portal_invite_attempts = ? WHERE id = ?', [attempts, Number(member.id)]);
+      if (attempts >= 5) {
+        throw httpError('Acesso bloqueado por excesso de tentativas. Peça à recepção para resetar seu acesso.', 401);
+      }
+      throw httpError(
+        matchedByCpf
+          ? 'Os 4 últimos dígitos do telefone não conferem com o cadastro.'
+          : 'Os 4 últimos dígitos do CPF não conferem com o cadastro.',
+        401,
+      );
+    }
+
+    const pass = String(password || '');
+    if (pass.length < 6) {
+      throw httpError('A senha deve ter pelo menos 6 caracteres.', 400);
+    }
+    if (pass.length > 128) {
+      throw httpError('A senha excede o limite de caracteres permitido.', 400);
+    }
+
+    this.store.run(
+      `UPDATE members
+       SET portal_password_hash = ?,
+           portal_invite_hash = NULL,
+           portal_invite_expires_at = NULL,
+           portal_invite_attempts = 0,
+           updated_at = datetime('now', 'localtime')
+       WHERE id = ?`,
+      [hashPassword(pass), Number(member.id)],
+    );
+    return this._sanitizeMember(this.store.get('SELECT * FROM members WHERE id = ?', [Number(member.id)]));
+  }
+
+  resetStudentPassword(memberId) {
+    const result = this.store.run(
+      `UPDATE members
+       SET portal_password_hash = NULL,
+           portal_invite_hash = NULL,
+           portal_invite_expires_at = NULL,
+           portal_invite_attempts = 0,
+           updated_at = datetime('now', 'localtime')
+       WHERE id = ? AND access_role = 'student'`,
+      [Number(memberId)],
+    );
+    if (!result.changes) {
+      throw httpError('Aluno não encontrado.', 404);
+    }
+    return { reset: true };
   }
 
   getProfessorProfile(memberId, { includePhoto = true } = {}) {

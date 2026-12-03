@@ -1359,6 +1359,87 @@ document.getElementById('studentLoginForm').addEventListener('submit', async (e)
   }, 'Entrando...');
 });
 
+function toggleStudentFirstAccess(open) {
+  const loginForm = document.getElementById('studentLoginForm');
+  const firstForm = document.getElementById('studentFirstAccessForm');
+  if (!loginForm || !firstForm) return;
+  loginForm.classList.toggle('hidden', open);
+  firstForm.classList.toggle('hidden', !open);
+  if (open) {
+    const typed = document.getElementById('stLoginIdentifier')?.value?.trim() || '';
+    const firstId = document.getElementById('stFirstIdentifier');
+    if (firstId && typed && !firstId.value) firstId.value = typed;
+    document.getElementById('stFirstStatus')?.classList.add('hidden');
+  }
+}
+
+document.getElementById('btnOpenFirstAccess')?.addEventListener('click', () => {
+  toggleStudentFirstAccess(true);
+});
+
+document.getElementById('btnFirstAccessBack')?.addEventListener('click', () => {
+  toggleStudentFirstAccess(false);
+});
+
+document.getElementById('stFirstIdentifier')?.addEventListener('blur', async (e) => {
+  const val = String(e.target.value || '').trim();
+  const statusEl = document.getElementById('stFirstStatus');
+  const targetEl = document.getElementById('stFirstVerifyTarget');
+  if (!val || val.replace(/\D/g, '').length < 8) {
+    statusEl?.classList.add('hidden');
+    return;
+  }
+  try {
+    const info = await api('/api/student/auth/first-access/check', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: val }),
+    });
+    if (!statusEl) return;
+    if (!info.found || info.hasPassword || info.needsReceptionUpdate) {
+      statusEl.textContent = info.message || '';
+      statusEl.style.color = '#f59e0b';
+      statusEl.classList.remove('hidden');
+      return;
+    }
+    if (targetEl) {
+      targetEl.textContent = info.verifyField === 'phone' ? 'telefone cadastrado' : 'CPF cadastrado';
+    }
+    statusEl.textContent = `Olá, ${info.firstName || 'Aluno'}! Confirme os 4 últimos dígitos e crie sua senha.`;
+    statusEl.style.color = '#10b981';
+    statusEl.classList.remove('hidden');
+  } catch {
+    statusEl?.classList.add('hidden');
+  }
+});
+
+document.getElementById('studentFirstAccessForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pass = document.getElementById('stFirstPass').value;
+  const confirm = document.getElementById('stFirstPassConfirm').value;
+  if (pass !== confirm) {
+    showToast('As senhas não conferem.', true);
+    return;
+  }
+  const submitBtn = e.currentTarget.querySelector('button[type="submit"]');
+  await withBusyButton(submitBtn, async () => {
+    try {
+      await api('/api/student/auth/first-access', {
+        method: 'POST',
+        body: JSON.stringify({
+          identifier: document.getElementById('stFirstIdentifier').value,
+          verification: document.getElementById('stFirstVerify').value,
+          password: pass,
+        }),
+      });
+      e.target.reset();
+      toggleStudentFirstAccess(false);
+      await loadStudentPortal();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }, 'Criando senha...');
+});
+
 async function clearStudentOfflineCache() {
   try {
     if ('caches' in window) {
