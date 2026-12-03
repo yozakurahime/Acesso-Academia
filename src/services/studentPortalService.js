@@ -287,7 +287,7 @@ export class StudentPortalService {
            portal_invite_attempts = 0,
            updated_at = datetime('now', 'localtime')
        WHERE id = ?`,
-      [hashPassword(pass), Number(member.id)],
+      [hashPassword(pass, { minLength: 6 }), Number(member.id)],
     );
     return this._sanitizeMember(this.store.get('SELECT * FROM members WHERE id = ?', [Number(member.id)]));
   }
@@ -507,7 +507,8 @@ export class StudentPortalService {
       throw httpError('A senha atual está incorreta.', 401);
     }
 
-    const hash = hashPassword(new_password);
+    const minLength = allowedRoles.length === 1 && allowedRoles[0] === 'student' ? 6 : 8;
+    const hash = hashPassword(new_password, { minLength });
     this.store.run(
       "UPDATE members SET portal_password_hash = ?, portal_invite_hash = NULL, portal_invite_expires_at = NULL, portal_invite_attempts = 0, portal_token_version = COALESCE(portal_token_version, 1) + 1, updated_at = datetime('now', 'localtime') WHERE id = ?",
       [hash, Number(memberId)],

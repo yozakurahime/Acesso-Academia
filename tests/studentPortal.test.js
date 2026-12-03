@@ -820,9 +820,9 @@ test('portal do aluno permite escolher senha no 1o acesso (exigindo CPF + telefo
     () => portal.authenticateStudent('99988877766', 'novaSenha123'),
     /ainda não criou sua senha/,
   );
-  const recreated = portal.completeStudentFirstAccess({ identifier: '62991234567', verification: '7766', password: 'outraSenha456' });
+  const recreated = portal.completeStudentFirstAccess({ identifier: '62991234567', verification: '7766', password: '123456' });
   assert.equal(recreated.has_portal_password, true);
-  assert.equal(portal.authenticateStudent('99988877766', 'outraSenha456').id, alunoId);
+  assert.equal(portal.authenticateStudent('99988877766', '123456').id, alunoId);
 });
 
 

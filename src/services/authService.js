@@ -55,10 +55,11 @@ function parseCookies(cookieHeader) {
   return out;
 }
 
-export function hashPassword(password) {
+export function hashPassword(password, { minLength = 8 } = {}) {
   const raw = String(password || '');
-  if (raw.length < 8 || raw.length > 128) {
-    throw Object.assign(new Error('A senha deve ter entre 8 e 128 caracteres.'), { statusCode: 400 });
+  const min = Math.max(6, Number(minLength) || 8);
+  if (raw.length < min || raw.length > 128) {
+    throw Object.assign(new Error(`A senha deve ter entre ${min} e 128 caracteres.`), { statusCode: 400 });
   }
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(raw, salt, 64).toString('hex');
