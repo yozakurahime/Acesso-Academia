@@ -6,12 +6,13 @@
   };
 
   const isTotalpass = location.hostname.includes('totalpass.com');
-  const isClassicWellhub = !isTotalpass && /^\/validation(\/|$)/i.test(location.pathname);
+  const isClassicWellhub = () => !isTotalpass && /^\/validation(\/|$)/i.test(location.pathname);
   const provider = isTotalpass ? 'totalpass' : 'wellhub';
-  const providerLabel = isTotalpass ? 'TotalPass' : (isClassicWellhub ? 'Wellhub Clássico' : 'Wellhub');
+  const providerLabel = isTotalpass ? 'TotalPass' : (isClassicWellhub() ? 'Wellhub Clássico' : 'Wellhub');
 
   let cfg = { ...DEFAULTS };
   let sentNamesToday = new Set();
+  let sentDateKey = '';
   let lastRefreshAt = 0;
   let lastConfirmClickAt = 0;
   let tpPhase = 'validate';
@@ -138,7 +139,9 @@
       }
 
       if (tpPhase === 'history') {
-        if (now - tpPhaseAt >= 2600 && now - lastConfirmClickAt > 1800) {
+        const hasHistoryRows = document.querySelectorAll('tbody[data-testid="tableBody"] tr, table tbody tr').length > 0;
+        const waitMs = hasHistoryRows ? 2600 : 4500;
+        if (now - tpPhaseAt >= waitMs && now - lastConfirmClickAt > 1800) {
           if (tabs?.validateTab && tabs.activeTab !== tabs.validateTab) {
             tabs.validateTab.click();
           }
@@ -176,7 +179,7 @@
       }
     });
 
-    if (!clickedAny && isClassicWellhub) {
+    if (!clickedAny && isClassicWellhub()) {
       const pageRefresh = [...document.querySelectorAll('button, a, [role="button"]')].find((el) => {
         if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
         if (el.closest('#oxigenio-wellhub-badge, nav, [role="tablist"]')) return false;
@@ -225,11 +228,15 @@
 
   function extractWellhubIdFromNode(cardNode) {
     if (!cardNode) return '';
-    const attrId = cardNode.getAttribute?.('data-user-id')
+    const directAttr = cardNode.getAttribute?.('data-user-id')
       || cardNode.getAttribute?.('data-wellhub-id')
-      || cardNode.getAttribute?.('data-gympass-id')
-      || cardNode.querySelector?.('[data-user-id], [data-wellhub-id], [data-gympass-id]')?.getAttribute?.('data-user-id');
-    if (attrId) return String(attrId).trim();
+      || cardNode.getAttribute?.('data-gympass-id');
+    if (directAttr) return String(directAttr).trim();
+    const childWithId = cardNode.querySelector?.('[data-user-id], [data-wellhub-id], [data-gympass-id]');
+    const childAttr = childWithId?.getAttribute?.('data-user-id')
+      || childWithId?.getAttribute?.('data-wellhub-id')
+      || childWithId?.getAttribute?.('data-gympass-id');
+    if (childAttr) return String(childAttr).trim();
     const userLink = cardNode.querySelector?.('a[href*="/users/"], a[href*="/member/"], a[href*="/check-ins/"]');
     const hrefMatch = userLink?.getAttribute('href')?.match(/\/(?:users|member|check-ins)\/([A-Za-z0-9_-]+)/);
     if (hrefMatch) return hrefMatch[1];
@@ -323,7 +330,7 @@
           syncItemsToSystem([{ name, cpf, modality, time_text: timeText }]);
         }
       } else if (!isTotalpass && !btn.closest('[role="dialog"], .modal')) {
-        const card = btn.closest('tr, li, [role="row"], article, [data-testid], div');
+        const card = btn.closest('tr, [role="row"], li, article, [data-testid]') || btn.closest('div');
         const item = extractWellhubItemFromNode(card);
         if (item?.name) syncItemsToSystem([item]);
       }
@@ -423,7 +430,7 @@
         const nameNode = [...confirmedCard.querySelectorAll('*')].find(
           (el) => el.childElementCount === 0 && (el.textContent || '').trim() === candidateName,
         );
-        const cardNode = nameNode?.closest('li, tr, [role="row"], article, div[data-testid], div') || confirmedCard;
+        const cardNode = nameNode?.closest('tr, [role="row"], li, article, [data-testid]') || nameNode?.closest('div') || confirmedCard;
         const wellhubId = extractWellhubIdFromNode(cardNode);
 
         items.push({
@@ -435,7 +442,7 @@
       }
     }
 
-    if (isClassicWellhub || items.length === 0) {
+    if (isClassicWellhub() || items.length === 0) {
       const tableRows = [...document.querySelectorAll('table tbody tr')];
       for (const row of tableRows) {
         const rowText = (row.innerText || '').replace(/\s+/g, ' ').trim();
@@ -508,6 +515,11 @@
   }
 
   function syncItemsToSystem(items) {
+    const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    if (sentDateKey !== todayKey) {
+      sentDateKey = todayKey;
+      sentNamesToday.clear();
+    }
     const pendingToSend = (items || []).filter((item) => {
       const k = (item.cpf || item.name || '').toLowerCase();
       return k && !sentNamesToday.has(k);

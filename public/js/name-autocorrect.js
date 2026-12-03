@@ -324,7 +324,11 @@
       pillEl.setAttribute('role', 'status');
       pillEl.setAttribute('aria-live', 'polite');
       const host = findFeedbackHost(input);
-      host.insertAdjacentElement('afterend', pillEl);
+      if (host.tagName === 'LABEL' || host.classList?.contains('field')) {
+        host.appendChild(pillEl);
+      } else {
+        host.insertAdjacentElement('afterend', pillEl);
+      }
       return pillEl;
     };
 
@@ -349,6 +353,8 @@
       undoBtn.type = 'button';
       undoBtn.className = 'name-autocorrect-undo';
       undoBtn.textContent = 'Desfazer';
+      undoBtn.addEventListener('pointerdown', (ev) => ev.preventDefault());
+      undoBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
       undoBtn.addEventListener('click', () => {
         if (!lastSnapshot) return;
         for (const k of lastSnapshot.keys) ignoredWords.add(k);

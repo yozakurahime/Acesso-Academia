@@ -734,14 +734,14 @@ test('editar modelo de treino predefinido atualiza treinos ativos dos alunos que
     ],
   });
 
-  // Treino vinculado via template_id + treino legado sem template_id mas com mesmo título
+  // Treino vinculado via template_id + treino legado sem template_id mas com mesmo título (com carga personalizada)
   const wkLinked = gymService.createWorkout({
     member_id: memberId,
     template_id: tpl.id,
     title: tpl.title,
     goal: tpl.goal,
     notes: tpl.notes,
-    exercises: tpl.exercises,
+    exercises: [{ ...tpl.exercises[0], load_kg: '40kg' }],
   });
   const wkLegacy = gymService.createWorkout({
     member_id: memberId,
@@ -773,6 +773,7 @@ test('editar modelo de treino predefinido atualiza treinos ativos dos alunos que
     assert.equal(w.exercises[0].sets, 4);
     assert.equal(w.exercises[1].exercise_key, 'crucifixo');
   }
+  assert.equal(afterLinked.exercises[0].load_kg, '40kg');
 });
 
 test('portal do aluno permite escolher senha no 1o acesso (exigindo CPF + telefone) e recepcao pode resetar senha', async () => {

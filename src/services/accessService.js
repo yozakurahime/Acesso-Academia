@@ -286,17 +286,19 @@ export class AccessService {
     for (const row of logs) {
       let entry = byMember.get(row.member_id);
       if (!entry) {
-        entry = { id: row.member_id, name: row.name, passes: 0, lastLabel: '', enteredAt: row.occurred_at };
+        entry = { id: row.member_id, name: row.name, inside: false, enteredAt: row.occurred_at };
         byMember.set(row.member_id, entry);
       }
-      entry.passes += 1;
-      entry.lastLabel = String(row.event_label || '');
-      if (!/^Sa[ií]da\b/i.test(entry.lastLabel) && (entry.passes % 2) === 1) {
-        entry.enteredAt = row.occurred_at;
+      const label = String(row.event_label || '');
+      if (/^Sa[ií]da\b/i.test(label)) {
+        entry.inside = false;
+      } else {
+        entry.inside = !entry.inside;
+        if (entry.inside) entry.enteredAt = row.occurred_at;
       }
     }
     const members = Array.from(byMember.values())
-      .filter((entry) => !/^Sa[ií]da\b/i.test(entry.lastLabel || '') && (entry.passes % 2) === 1)
+      .filter((entry) => entry.inside)
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
       .map((entry) => ({ id: entry.id, name: entry.name, enteredAt: entry.enteredAt }));
     return {
@@ -536,6 +538,7 @@ export class AccessService {
 
       const matchedModalityId = resolveModalityId(rawItem?.modality);
       let createdNow = false;
+      let backfilledCpf = false;
       if (member && targetProvider === 'totalpass' && cpfRaw.length === 11 && !String(member.document || '').trim()) {
         try {
           const gym = new GymService(this.store);
@@ -545,6 +548,7 @@ export class AccessService {
             [formattedCpf, member.id],
           );
           member.document = formattedCpf;
+          backfilledCpf = true;
         } catch {
           // Ignora se CPF inválido ou já vinculado a outro aluno
         }
@@ -649,7 +653,7 @@ export class AccessService {
         });
       }
 
-      if (!alreadyChecked || pendingReq) {
+      if (!alreadyChecked || pendingReq || backfilledCpf) {
         const fullMember = this.getMember(member.id);
         if (fullMember) {
           this.scheduleMemberSync(fullMember);
@@ -2407,8 +2411,12 @@ export class AccessService {
       `DELETE FROM plan_enrollments
        WHERE ends_on IS NOT NULL
          AND ends_on < ?
-         AND member_id IN (SELECT id FROM members WHERE access_role = 'student' AND partner_provider IS NULL)`,
-      [staleBefore],
+         AND member_id IN (
+           SELECT id FROM members
+           WHERE access_role = 'student' AND partner_provider IS NULL
+             AND (frozen_until IS NULL OR frozen_until < ?)
+         )`,
+      [staleBefore, today],
     );
     this.store.run(
       `UPDATE members
@@ -2416,9 +2424,10 @@ export class AccessService {
            updated_at = datetime('now', 'localtime')
        WHERE access_role = 'student'
          AND partner_provider IS NULL
+         AND (frozen_until IS NULL OR frozen_until < ?)
          AND valid_until IS NOT NULL
          AND valid_until < ?`,
-      [staleBefore],
+      [today, staleBefore],
     );
 
     const candidates = this.store.all(
@@ -2429,6 +2438,7 @@ export class AccessService {
        WHERE m.access_role = 'student'
          AND m.partner_provider IS NULL
          AND m.status IN ('active', 'blocked')
+         AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND p.duration_days > 1
          AND p.price_cents > 0
          AND COALESCE(e.ends_on, m.valid_until) BETWEEN ? AND ?
@@ -2436,7 +2446,7 @@ export class AccessService {
            SELECT 1 FROM membership_charges c
            WHERE c.member_id = m.id AND (c.due = COALESCE(e.ends_on, m.valid_until) OR c.payment_id IS NULL)
          )`,
-      [expireBefore, generateUntil],
+      [today, expireBefore, generateUntil],
     );
 
     let generated = 0;
@@ -2468,18 +2478,20 @@ export class AccessService {
        FROM members m LEFT JOIN plan_enrollments e ON e.member_id = m.id
        LEFT JOIN plans p ON p.id = e.plan_id
        WHERE m.access_role = 'student' AND m.status = 'active'
+         AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND (m.partner_provider IS NULL OR m.partner_provider NOT IN ('wellhub', 'totalpass'))
          AND (p.id IS NULL OR e.ends_on IS NULL OR e.ends_on < ?)`,
-      [cutoff],
+      [today, cutoff],
     );
     const shouldBeActive = this.store.all(
       `SELECT m.id, m.name, m.document, m.controlid_user_id, m.access_role, m.partner_provider, m.wellhub_id, m.status
        FROM members m JOIN plan_enrollments e ON e.member_id = m.id
        JOIN plans p ON p.id = e.plan_id
        WHERE m.access_role = 'student' AND m.status <> 'active'
+         AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND COALESCE(m.manual_access, 0) = 0
          AND e.ends_on >= ?`,
-      [cutoff],
+      [today, cutoff],
     );
     if (!overdue.length && !shouldBeActive.length) return [];
 
@@ -2570,6 +2582,7 @@ export class AccessService {
        LEFT JOIN plan_enrollments e ON e.member_id = m.id
        WHERE m.access_role = 'student'
          AND COALESCE(m.manual_access, 0) = 0
+         AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND (m.partner_provider IS NULL OR m.partner_provider NOT IN ('wellhub', 'totalpass'))
          AND COALESCE(e.ends_on, m.valid_until) IS NOT NULL
          AND COALESCE(e.ends_on, m.valid_until) < ?
@@ -2579,7 +2592,7 @@ export class AccessService {
              AND al.event_code IN (7, 11, 12)
              AND al.occurred_at >= ?
          )`,
-      [cutoffIso, recentAccessCutoff],
+      [todayIso, cutoffIso, recentAccessCutoff],
     );
 
     if (!candidates.length) return [];
@@ -2819,7 +2832,10 @@ export class AccessService {
     if (antipassbackMinutes > 0 && direction !== 'exit' && currentMember.access_role === 'student') {
       const recentPass = this.store.get(
         `SELECT id FROM access_logs
-         WHERE member_id = ? AND event_code = 7 AND occurred_at >= datetime('now', 'localtime', ?)
+         WHERE member_id = ? AND event_code = 7
+           AND COALESCE(event_label, '') NOT LIKE 'Saída%'
+           AND COALESCE(event_label, '') NOT LIKE 'Saida%'
+           AND occurred_at >= datetime('now', 'localtime', ?)
          ORDER BY id DESC LIMIT 1`,
         [member.id, `-${antipassbackMinutes} minutes`],
       );

@@ -77,7 +77,7 @@ function renderVideoEditor(message) {
   if (message !== undefined) VideoStatus.textContent = message;
   if (exerciseEditor.stream) return;
 
-  const source = draft ? exerciseEditor.previewUrl : current?.has_video ? exerciseApiPath(current.key) + '/video' : '';
+  const source = draft ? exerciseEditor.previewUrl : current?.has_video ? exerciseApiPath(current.key) + '/video?v=mk2' : '';
   VideoPreview.controls = Boolean(source);
   VideoPreview.classList.toggle('hidden', !source);
   if (source === (VideoPreview.getAttribute('src') || '')) return;

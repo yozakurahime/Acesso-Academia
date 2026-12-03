@@ -1546,7 +1546,11 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       }
       const results = [];
       for (const r of activeReaders) {
-        results.push(await deviceService.applyReaderConfig(r.id));
+        try {
+          results.push(await deviceService.applyReaderConfig(r.id));
+        } catch (err) {
+          results.push({ ok: false, id: r.id, name: r.name, error: err?.message || 'Falha ao aplicar' });
+        }
       }
       res.json({ ok: true, distanceCm: cm, queuedForEdge: false, count: activeReaders.length, results });
     }),
@@ -1591,7 +1595,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         || rawIp.startsWith('192.168.')
         || /^172\.(1[6-9]|2\d|3[01])\./.test(rawIp));
       const knownReader = !hasProxyHeaders && !isPrivateOrLocal && Boolean(
-        store.get('SELECT id FROM readers WHERE ip = ? AND enabled = 1', [rawIp]),
+        store.get('SELECT id FROM readers WHERE ip = ? AND active = 1', [rawIp]),
       );
       if (!isPrivateOrLocal && !knownReader) {
         return res.status(403).json({ error: 'Origem não autorizada para callback Control iD.' });

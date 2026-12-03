@@ -208,7 +208,7 @@ export class EdgeCloudHub {
       payload,
       createdAt: new Date().toISOString(),
     };
-    if (type === 'release') {
+    if (['release', 'apply_reader_distance', 'sync_all_readers', 'mark_exited'].includes(type)) {
       this._pendingCommands.push(cmd);
       if (this._pendingCommands.length > 50) {
         this._pendingCommands.shift();

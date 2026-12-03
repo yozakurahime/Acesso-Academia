@@ -350,6 +350,7 @@ export class FinanceService {
        LEFT JOIN plans p ON p.id = m.plan_id
        WHERE m.status IN ('active', 'overdue', 'blocked')
          AND COALESCE(m.is_visitor, 0) = 0
+         AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND (m.partner_provider IS NULL OR m.partner_provider NOT IN ('wellhub', 'totalpass'))
          AND m.phone IS NOT NULL
          AND TRIM(m.phone) != ''
@@ -357,7 +358,7 @@ export class FinanceService {
          AND m.valid_until >= ?
          AND m.valid_until <= ?
        ORDER BY m.valid_until ASC, m.id ASC`,
-      [minOverdueIso, maxDueSoonIso],
+      [todayIso, minOverdueIso, maxDueSoonIso],
     );
 
     let queued = 0;

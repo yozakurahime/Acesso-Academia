@@ -1340,3 +1340,63 @@ test('recebimento na recepcao permite trocar plano mesmo com cobranca em aberto'
   assert.equal(settledCharge.amount, planB.price_cents);
 });
 
+test('aluno trancado por tempo indeterminado preserva matricula e turma e nao recebe cobranca automatica', async () => {
+  const { service, store } = await createTestEnv();
+  const plan = service.createPlan({ name: 'Mensal', duration_days: 30, price_cents: 10000 });
+  const member = await service.createMember({
+    name: 'Aluno Trancado',
+    document: nextCpf(),
+    birth_date: '1990-01-01',
+    phone: '62999991111',
+    plan_id: plan.id,
+  });
+  await service.recordPayment({ member_id: member.id, plan_id: plan.id, method: 'pix' });
+  await service.freezeMember(member.id, { indefinite: true });
+
+  // Simula 120 dias no futuro: syncMembershipCharges e removeOverdueClassEnrollments nao podem apagar validade
+  const farFuture = '2099-06-01';
+  service.syncMembershipCharges(farFuture);
+  const enr = store.get('SELECT * FROM plan_enrollments WHERE member_id = ?', [member.id]);
+  assert.ok(enr?.ends_on, 'plan_enrollments.ends_on deve ser preservado enquanto trancado');
+  const mAfter = store.get('SELECT valid_until, frozen_until FROM members WHERE id = ?', [member.id]);
+  assert.ok(mAfter.valid_until, 'members.valid_until deve ser preservado enquanto trancado');
+  assert.equal(mAfter.frozen_until, '9999-12-31');
+
+  const removed = service.removeOverdueClassEnrollments(10, new Date('2099-06-01T12:00:00'));
+  assert.equal(removed.length, 0);
+});
+
+test('markMemberExited duplo nao inverte paridade e nao aciona antipassback na reentrada', async () => {
+  const { service, store } = await createTestEnv();
+  store.updateSettings({ antipassback_minutes: '10', turnstile_free_side: 'none' });
+  const plan = service.createPlan({ name: 'Mensal', duration_days: 30, price_cents: 10000 });
+  const member = await service.createMember({
+    name: 'Aluno Ocupacao',
+    document: nextCpf(),
+    birth_date: '1990-01-01',
+    phone: '62999992222',
+    plan_id: plan.id,
+  });
+  await service.recordPayment({ member_id: member.id, plan_id: plan.id, method: 'pix' });
+
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  store.run(
+    "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado (FaceID)', ?)",
+    [member.id, member.name, `${today} 08:00:00`],
+  );
+  assert.equal(service.getCurrentOccupancy().count, 1);
+
+  // Clicar 2x em "Ja foi embora" mantem fora (0) sem inverter paridade
+  service.markMemberExited(member.id);
+  service.markMemberExited(member.id);
+  assert.equal(service.getCurrentOccupancy().count, 0);
+
+  // Proxima entrada real volta a contar como dentro (1) e nao e bloqueada pelo antipassback
+  store.run(
+    "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado (FaceID)', datetime('now', 'localtime', '+1 minute'))",
+    [member.id, member.name],
+  );
+  assert.equal(service.getCurrentOccupancy().count, 1);
+});
+
+

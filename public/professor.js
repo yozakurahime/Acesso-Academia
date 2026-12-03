@@ -259,6 +259,7 @@
   function openWorkoutForm(workout = null) {
     const form = document.getElementById('profWorkoutForm');
     form.classList.remove('hidden');
+    form.dataset.templateId = workout?.template_id ? String(workout.template_id) : '';
     document.getElementById('profWorkoutFormTitle').textContent = workout ? `Editar: ${workout.title}` : 'Montar Novo Treino';
     document.getElementById('pwId').value = workout ? String(workout.id) : '';
     document.getElementById('pwTemplateSelect').value = '';

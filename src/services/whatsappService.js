@@ -1087,10 +1087,11 @@ export class WhatsappService {
        LEFT JOIN plans p ON p.id = m.plan_id
        WHERE COALESCE(m.access_role, 'student') = 'student'
          AND m.status = 'active'
+         AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND m.phone IS NOT NULL AND trim(m.phone) <> ''
          AND m.valid_until BETWEEN ? AND ?
        ORDER BY m.valid_until ASC, m.id ASC`,
-      [todayIso, maxDueIso],
+      [todayIso, todayIso, maxDueIso],
     );
 
     let queued = 0;
@@ -1155,10 +1156,11 @@ export class WhatsappService {
        LEFT JOIN plans p ON p.id = m.plan_id
        WHERE COALESCE(m.access_role, 'student') = 'student'
          AND m.status IN ('active', 'blocked')
+         AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND m.phone IS NOT NULL AND trim(m.phone) <> ''
          AND m.valid_until = ?
        ORDER BY m.id ASC`,
-      [yesterdayIso],
+      [localDateIso(0, now), yesterdayIso],
     );
 
     let queued = 0;
@@ -1353,6 +1355,7 @@ export class WhatsappService {
        LEFT JOIN access_logs al ON al.member_id = m.id AND al.event_code = 7
        WHERE COALESCE(m.access_role, 'student') = 'student'
          AND m.status = 'active'
+         AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND (m.valid_until IS NULL OR m.valid_until >= ?)
          AND m.phone IS NOT NULL AND trim(m.phone) <> ''
          AND NOT EXISTS (
@@ -1365,7 +1368,7 @@ export class WhatsappService {
        GROUP BY m.id
        HAVING last_visit IS NOT NULL AND last_visit <= ?
        ORDER BY last_visit ASC, m.id ASC`,
-      [todayIso, cooldownIso, cutoffIso],
+      [todayIso, todayIso, cooldownIso, cutoffIso],
     );
 
     let queued = 0;

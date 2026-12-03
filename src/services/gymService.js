@@ -1007,13 +1007,22 @@ export class GymService {
           [templateId, previous.title || name],
         );
         for (const wk of matchingWorkouts) {
+          const existingLoads = new Map(
+            this.store.all('SELECT exercise_key, load_kg FROM workout_exercises WHERE workout_id = ?', [wk.id])
+              .filter((r) => r.exercise_key && r.load_kg)
+              .map((r) => [r.exercise_key, r.load_kg]),
+          );
+          const mergedRows = rows.map((r) => ({
+            ...r,
+            load_kg: r.load_kg || existingLoads.get(r.exercise_key) || null,
+          }));
           this.store.run(
             `UPDATE workouts
              SET title = ?, goal = ?, notes = ?, template_id = ?, updated_at = datetime('now', 'localtime')
              WHERE id = ?`,
             [name, values[1], values[2], templateId, wk.id],
           );
-          this._replaceWorkoutExercises(wk.id, rows);
+          this._replaceWorkoutExercises(wk.id, mergedRows);
         }
         syncedWorkoutsCount = matchingWorkouts.length;
       });

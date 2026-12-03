@@ -404,7 +404,7 @@
     const gifTag = `<img class="ex-anim-gif" src="${gifUrl}" alt="" loading="lazy" onerror="this.closest('.ex-anim-wrap')?.remove()" />`;
     const srcAttr = lazy ? `data-src="${videoUrl}" preload="none"` : `src="${videoUrl}" preload="auto"`;
     const mediaTag = videoUrl
-      ? `<video class="ex-anim-video" ${srcAttr} autoplay loop muted playsinline webkit-playsinline ${controls ? 'controls' : ''} onerror="this.outerHTML='${gifTag.replace(/'/g, "\\'")}'"></video>`
+      ? `<video class="ex-anim-video" ${srcAttr} autoplay loop muted playsinline webkit-playsinline ${controls ? 'controls' : ''} onerror="this.outerHTML='${gifTag.replace(/"/g, '&quot;').replace(/'/g, "\\'")}'"></video>`
       : gifTag;
     return `<div class="ex-anim-wrap size-${size}">${mediaTag}</div>`;
   }

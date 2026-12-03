@@ -3576,13 +3576,13 @@ function renderProfileEnrollmentTable(data) {
   if (hasEnrollment) {
     const startsOn = enrollment?.starts_on || '';
     const isExpired = Boolean(endsOn && endsOn < today);
-    const isCancelled = m.status === 'blocked' && isExpired;
-    const isPendingOrOverdue = isExpired && !isCancelled;
+    const isCancelled = false;
+    const isPendingOrOverdue = isExpired;
     const showRow =
       filter === 'all' ||
       (filter === 'active' && (!isExpired || data.inGrace || isPendingOrOverdue)) ||
       (filter === 'finished' && isExpired) ||
-      (filter === 'cancelled' && isCancelled);
+      (filter === 'cancelled' && m.status === 'blocked' && isExpired);
 
     if (showRow) {
       const planTitle = enrollment?.plan_name || m.plan_name || planObj?.name || (m.modality_name ? `${m.modality_name} (Plano não definido)` : 'Matrícula (Plano não definido)');
