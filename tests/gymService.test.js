@@ -33,19 +33,19 @@ async function createEnv(filePath = null) {
   return { store, accessService, gymService };
 }
 
-test('modelos são editáveis e os treinos atribuídos mantêm a cópia original', async () => {
+test('modelos são editáveis, atualizam treinos atribuídos e sobrevivem à exclusão do modelo', async () => {
   const { accessService, gymService } = await createEnv();
   const member = await accessService.createMember({ name: 'Aluno modelo', document: nextCpf() });
   const payload = { title: 'Força', exercises: [
     { exercise_key: 'ponte_gluteos', exercise_name: 'Ponte de Glúteos', sets: 2, reps: '12', rest_seconds: 60 },
   ] };
   const template = gymService.saveWorkoutTemplate(payload);
-  gymService.createWorkout({ ...template, member_id: member.id });
+  gymService.createWorkout({ ...template, template_id: template.id, member_id: member.id });
   gymService.saveWorkoutTemplate({ ...payload, exercises: [{ ...payload.exercises[0], sets: 4 }] }, template.id);
   assert.equal(gymService.listWorkoutTemplates()[0].exercises[0].sets, 4);
   gymService.deleteWorkoutTemplate(template.id);
   assert.equal(gymService.listWorkoutTemplates().length, 0);
-  assert.equal(gymService.listWorkoutsByMember(member.id)[0].exercises[0].sets, 2);
+  assert.equal(gymService.listWorkoutsByMember(member.id)[0].exercises[0].sets, 4);
   assert.throws(() => gymService.saveWorkoutTemplate({ title: 'Sem exercícios', exercises: [] }), /Adicione/);
 });
 
