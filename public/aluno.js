@@ -124,18 +124,27 @@ function resetStudentUi() {
   studentState.selectedWorkoutId = null;
   studentState.activePixChargeId = null;
   studentState.completingWorkout = false;
-  document.getElementById('stPayEmail').value = '';
-  document.getElementById('stPixBox').classList.add('hidden');
+  const payEmail = document.getElementById('stPayEmail');
+  if (payEmail) payEmail.value = '';
+  document.getElementById('stPixBox')?.classList.add('hidden');
   const checkout = document.getElementById('stCheckoutBox');
-  checkout.classList.add('hidden');
-  delete checkout.dataset.chargeId;
-  document.getElementById('stCheckoutLink').removeAttribute('href');
-  document.getElementById('stPixCode').value = '';
-  document.getElementById('stPixQr').src = '';
-  document.getElementById('stPixQr').classList.add('hidden');
-  document.getElementById('stSubBox').classList.add('hidden');
-  document.getElementById('stSubLink').href = '#';
-  document.getElementById('stFitnessAlias').value = '';
+  if (checkout) {
+    checkout.classList.add('hidden');
+    delete checkout.dataset.chargeId;
+  }
+  document.getElementById('stCheckoutLink')?.removeAttribute('href');
+  const pixCode = document.getElementById('stPixCode');
+  if (pixCode) pixCode.value = '';
+  const pixQr = document.getElementById('stPixQr');
+  if (pixQr) {
+    pixQr.src = '';
+    pixQr.classList.add('hidden');
+  }
+  document.getElementById('stSubBox')?.classList.add('hidden');
+  const subLink = document.getElementById('stSubLink');
+  if (subLink) subLink.href = '#';
+  const aliasInput = document.getElementById('stFitnessAlias');
+  if (aliasInput) aliasInput.value = '';
   switchProgressSubtab('summary');
   switchStudentTab('home');
 }
