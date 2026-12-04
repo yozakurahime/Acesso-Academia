@@ -1894,21 +1894,25 @@ export class AccessService {
       err.statusCode = 409;
       throw err;
     }
-    if (reconcileOpenCharge && charge && Number(amount_cents) !== charge.amount) {
+    const planChangedOnReconcile = Boolean(
+      reconcileOpenCharge && plan_id && Number(plan_id) !== Number(member.plan_id),
+    );
+    if (reconcileOpenCharge && charge && !planChangedOnReconcile && Number(amount_cents) !== charge.amount) {
       throw Object.assign(new Error('Valor confirmado difere da mensalidade. Confira a cobrança.'), { statusCode: 409 });
     }
-    const chosenPlanId = (charge && (reconcileOpenCharge || exactCharge))
-      ? member.plan_id
-      : (plan_id ? Number(plan_id) : member.plan_id);
-    if (reconcileOpenCharge && charge && plan_id && Number(plan_id) !== member.plan_id) {
-      throw Object.assign(new Error('O plano mudou desde a emissão da cobrança.'), { statusCode: 409 });
-    }
+    const chosenPlanId = planChangedOnReconcile
+      ? Number(plan_id)
+      : (charge && (reconcileOpenCharge || exactCharge))
+        ? member.plan_id
+        : (plan_id ? Number(plan_id) : member.plan_id);
     const plan = chosenPlanId ? this.store.get('SELECT * FROM plans WHERE id = ?', [chosenPlanId]) : null;
     if (!plan) throw new Error('Selecione um plano para registrar a mensalidade.');
     const hasExplicitAmount = amount_cents !== undefined && amount_cents !== null;
-    const finalAmount = exactCharge || reconcileOpenCharge
-      ? (charge?.amount ?? (hasExplicitAmount ? Number(amount_cents) : plan?.price_cents))
-      : (hasExplicitAmount ? Number(amount_cents) : (charge?.amount ?? plan?.price_cents));
+    const finalAmount = planChangedOnReconcile
+      ? (hasExplicitAmount ? Number(amount_cents) : plan?.price_cents)
+      : (exactCharge || reconcileOpenCharge
+          ? (charge?.amount ?? (hasExplicitAmount ? Number(amount_cents) : plan?.price_cents))
+          : (hasExplicitAmount ? Number(amount_cents) : (charge?.amount ?? plan?.price_cents)));
 
     if (!Number.isSafeInteger(finalAmount) || finalAmount <= 0) {
       throw new Error('Valor do pagamento invalido.');

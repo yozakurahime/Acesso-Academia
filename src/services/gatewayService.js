@@ -218,15 +218,20 @@ export class GatewayService {
     return err;
   }
 
-  resolveBillableMember(member, planId, amount) {
+  resolveBillableMember(member, planId, amount, { allowPlanChange = false } = {}) {
     if (!member || member.access_role !== 'student') throw this._badRequest('Selecione um aluno para cobrar.');
+    const requestedPlanId = planId ? Number(planId) : null;
     const charge = this.store.get('SELECT id, amount FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1', [member.id]);
-    const plan = this.store.get('SELECT * FROM plans WHERE id = ?', [charge ? member.plan_id : Number(planId || member.plan_id)]);
+    const planChanged = Boolean(allowPlanChange && requestedPlanId && member.plan_id && requestedPlanId !== Number(member.plan_id));
+    const effectivePlanId = (charge && !allowPlanChange)
+      ? Number(member.plan_id)
+      : (requestedPlanId || Number(member.plan_id));
+    const plan = this.store.get('SELECT * FROM plans WHERE id = ?', [effectivePlanId]);
     if (!plan) throw this._badRequest('Selecione um plano para cobrar.');
     const customCents = amount !== null && amount !== undefined && String(amount).trim() !== '' ? Number(amount) : NaN;
     const cents = Number.isSafeInteger(customCents) && customCents > 0
       ? customCents
-      : (charge?.amount ?? Number(plan.price_cents));
+      : (planChanged ? Number(plan.price_cents) : (charge?.amount ?? Number(plan.price_cents)));
     if (!Number.isSafeInteger(cents) || cents <= 0) throw this._badRequest('Valor da cobrança inválido.');
     return { plan, cents, charge };
   }
@@ -1426,7 +1431,7 @@ export class GatewayService {
       for (const raw of items) {
         const m = this.store.get('SELECT * FROM members WHERE id = ?', [Number(raw?.member_id)]);
         if (!m) throw this._badRequest(`Aluno #${raw?.member_id || '?'} não encontrado.`);
-        const resolved = this.resolveBillableMember(m, raw?.plan_id ?? null, raw?.amount_cents ?? null);
+        const resolved = this.resolveBillableMember(m, raw?.plan_id ?? null, raw?.amount_cents ?? null, { allowPlanChange: true });
         resolvedBatch.push({
           member_id: m.id,
           member_name: m.name,
@@ -1447,7 +1452,7 @@ export class GatewayService {
     } else {
       primaryMember = this.store.get('SELECT * FROM members WHERE id = ?', [Number(member_id)]);
       if (!primaryMember) throw this._badRequest('Aluno não encontrado.');
-      const resolved = this.resolveBillableMember(primaryMember, plan_id, amount_cents);
+      const resolved = this.resolveBillableMember(primaryMember, plan_id, amount_cents, { allowPlanChange: true });
       primaryPlan = resolved.plan;
       finalAmount = resolved.cents;
       primaryCharge = resolved.charge;

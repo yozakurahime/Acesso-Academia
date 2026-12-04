@@ -911,3 +911,87 @@ test('createMercadoPagoPix faz fallback automatico de payer.email quando Mercado
   assert.equal(res.externalId, '998877');
   assert.equal(res.qrCode, '000201PIX_FALLBACK_EMAIL');
 });
+
+test('Carrinho Point Smart: trocar plano na tela de pagamento com cobranca aberta atualiza plano e quita sem erro 409', async () => {
+  const store = await DatabaseStore.create(null);
+  store.updateSettings({
+    controlid_mock_mode: 'true',
+    mp_access_token: 'APP_USR_TEST',
+    mp_point_terminal_id: 'NEWLAND_N950__TEST',
+  });
+  const access = new AccessService(store, new ControlIdClient(() => store.getSettings()));
+  const oldPlan = access.createPlan({ name: 'Completo Mensal', duration_days: 30, price_cents: 12000 });
+  const newPlan = access.createPlan({ name: 'Basico Mensal', duration_days: 30, price_cents: 10000 });
+
+  const m1 = await access.createMember({
+    name: 'Nivaldo Teste',
+    document: '52998224725',
+    phone: '62999991111',
+    plan_id: oldPlan.id,
+  });
+  const m2 = await access.createMember({
+    name: 'Ana Teste',
+    document: '15350946056',
+    phone: '62999992222',
+    plan_id: newPlan.id,
+  });
+
+  // Simula cobranca mensal em aberto gerada no plano antigo (R$ 120,00)
+  const charge = store.get(
+    'SELECT id, amount FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1',
+    [m1.id]
+  ) || access.createMembershipCharge(m1.id, {
+    due: new Date().toISOString().slice(0, 10),
+    amount: oldPlan.price_cents,
+  });
+  const chargeId = Number(charge.id);
+
+  const gw = new GatewayService(store, access, {
+    fetchFn: async (url, init = {}) => {
+      if (url === 'https://api.mercadopago.com/v1/orders' && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        assert.equal(body.transactions.payments[0].amount, '200.00');
+        return { ok: true, status: 201, json: async () => ({ id: 'ORD_PLAN_CHANGE_1', status: 'created' }) };
+      }
+      if (url === 'https://api.mercadopago.com/v1/orders/ORD_PLAN_CHANGE_1') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'ORD_PLAN_CHANGE_1',
+            status: 'processed',
+            transactions: {
+              payments: [{ status: 'processed', amount: '200.00', payment_method: { type: 'credit_card' } }],
+            },
+          }),
+        };
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    },
+  });
+
+  const order = await gw.createPointOrder({
+    items: [
+      { member_id: m1.id, plan_id: newPlan.id, amount_cents: newPlan.price_cents },
+      { member_id: m2.id, plan_id: newPlan.id, amount_cents: newPlan.price_cents },
+    ],
+    payment_method: 'credit',
+  });
+  assert.equal(order.amount_cents, 20000);
+  const storedItems = JSON.parse(order.batch_items_json);
+  assert.equal(storedItems[0].plan_id, newPlan.id);
+  assert.equal(storedItems[0].amount_cents, newPlan.price_cents);
+  assert.equal(storedItems[0].charge_id, chargeId);
+
+  const check = await gw.checkPointOrder(order.id);
+  assert.equal(check.paid, true);
+  assert.equal(check.paymentResults.length, 2);
+
+  const updatedM1 = access.getMember(m1.id);
+  assert.equal(updatedM1.plan_id, newPlan.id);
+  assert.equal(updatedM1.status, 'active');
+
+  const settledCharge = store.get('SELECT * FROM membership_charges WHERE id = ?', [chargeId]);
+  assert.ok(settledCharge.payment_id);
+  assert.equal(settledCharge.amount, newPlan.price_cents);
+});
