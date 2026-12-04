@@ -1,6 +1,7 @@
 const DEFAULT_CONFIG = {
   enabled: true,
   autoConfirm: true,
+  autoOpenPartnerTabs: true,
   refreshSeconds: 4,
   apiUrl: 'https://sistema.academiaoxigenio.com',
   username: '',
@@ -153,8 +154,44 @@ chrome.tabs?.onCreated?.addListener(() => checkRequiredTabs().catch(() => {}));
 chrome.tabs?.onRemoved?.addListener(() => checkRequiredTabs().catch(() => {}));
 chrome.tabs?.onUpdated?.addListener((_tabId, info) => {
   if (info.url || info.status === 'complete') checkRequiredTabs().catch(() => {});
+
+async function ensurePartnerTabsOnStartup() {
+  const cfg = await getConfig();
+  if (!cfg.enabled || cfg.autoOpenPartnerTabs === false) return;
+  const status = await checkRequiredTabs();
+  if (!status.wellhubOpen) {
+    await chrome.tabs.create({ url: WELLHUB_URL, active: false }).catch(() => {});
+  }
+  if (!status.totalpassOpen) {
+    await chrome.tabs.create({ url: TOTALPASS_URL, active: false }).catch(() => {});
+  }
+}
+
+chrome.runtime?.onStartup?.addListener(() => {
+  setTimeout(() => {
+    ensurePartnerTabsOnStartup().catch(() => {});
+  }, 6000);
+});
 });
 checkRequiredTabs().catch(() => {});
+
+async function ensurePartnerTabsOnStartup() {
+  const cfg = await getConfig();
+  if (!cfg.enabled || cfg.autoOpenPartnerTabs === false) return;
+  const status = await checkRequiredTabs();
+  if (!status.wellhubOpen) {
+    await chrome.tabs.create({ url: WELLHUB_URL, active: false }).catch(() => {});
+  }
+  if (!status.totalpassOpen) {
+    await chrome.tabs.create({ url: TOTALPASS_URL, active: false }).catch(() => {});
+  }
+}
+
+chrome.runtime?.onStartup?.addListener(() => {
+  setTimeout(() => {
+    ensurePartnerTabsOnStartup().catch(() => {});
+  }, 6000);
+});
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'CHECK_PARTNER_TABS') {

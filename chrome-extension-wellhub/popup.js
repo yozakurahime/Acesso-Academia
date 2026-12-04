@@ -5,6 +5,10 @@ const DEFAULTS = {
   apiUrl: 'https://sistema.academiaoxigenio.com',
   username: '',
   password: '',
+  autoOpenPartnerTabs: true,
+  wellhubAutoLogin: true,
+  wellhubEmail: '',
+  wellhubPassword: '',
   totalpassAutoLogin: true,
   totalpassEmail: '',
   totalpassPassword: '',
@@ -22,6 +26,10 @@ async function load() {
   document.getElementById('username').value = data.username || '';
   document.getElementById('password').value = data.password || '';
   document.getElementById('refreshSeconds').value = data.refreshSeconds || 8;
+  document.getElementById('autoOpenPartnerTabs').checked = data.autoOpenPartnerTabs !== false;
+  document.getElementById('wellhubAutoLogin').checked = data.wellhubAutoLogin !== false;
+  document.getElementById('wellhubEmail').value = data.wellhubEmail || '';
+  document.getElementById('wellhubPassword').value = data.wellhubPassword || '';
   document.getElementById('totalpassAutoLogin').checked = data.totalpassAutoLogin !== false;
   document.getElementById('totalpassEmail').value = data.totalpassEmail || '';
   document.getElementById('totalpassPassword').value = data.totalpassPassword || '';
@@ -47,6 +55,10 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     username: document.getElementById('username').value.trim(),
     password: document.getElementById('password').value,
     refreshSeconds: Math.max(4, Number(document.getElementById('refreshSeconds').value) || 8),
+    autoOpenPartnerTabs: document.getElementById('autoOpenPartnerTabs').checked,
+    wellhubAutoLogin: document.getElementById('wellhubAutoLogin').checked,
+    wellhubEmail: document.getElementById('wellhubEmail').value.trim(),
+    wellhubPassword: document.getElementById('wellhubPassword').value,
     totalpassAutoLogin: document.getElementById('totalpassAutoLogin').checked,
     totalpassEmail: document.getElementById('totalpassEmail').value.trim(),
     totalpassPassword: document.getElementById('totalpassPassword').value,
