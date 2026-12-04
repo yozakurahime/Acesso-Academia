@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { DatabaseStore } from '../src/db.js';
-import { EdgeCloudHub, EdgeSyncClient } from '../src/services/edgeSyncService.js';
+import { EdgeCloudHub, EdgeSyncClient, enqueueOfflineOperation } from '../src/services/edgeSyncService.js';
 
 test('EdgeCloudHub gera snapshot seguro e EdgeSyncClient aplica no banco local', async () => {
   const cloudStore = await DatabaseStore.create(null);
@@ -144,4 +147,102 @@ test('getSnapshot preserva document (CPF) para alunos TotalPass no Edge', async 
   assert.equal(edgeMember.document, '123.456.789-01');
   assert.equal(edgeMember.partner_provider, 'totalpass');
 });
+
+test('DatabaseStore: recupera automaticamente banco corrompido usando o backup mais recente', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oxigenio-db-recover-'));
+  const dbPath = path.join(tmpDir, 'acesso.sqlite');
+  const backupsDir = path.join(tmpDir, 'backups');
+  fs.mkdirSync(backupsDir, { recursive: true });
+
+  try {
+    const store1 = await DatabaseStore.create(dbPath);
+    store1.run("INSERT INTO members (name, document, status) VALUES ('Aluno Resiliente', '11122233344', 'active')");
+    store1.save();
+
+    // Cria backup valido e depois corrompe o arquivo principal (simulando queda de energia)
+    const backupPath = path.join(backupsDir, 'acesso-latest-good.sqlite');
+    fs.copyFileSync(dbPath, backupPath);
+    fs.writeFileSync(dbPath, Buffer.from('CORRUPTED-BY-POWER-LOSS-0000'));
+
+    const recoveredStore = await DatabaseStore.create(dbPath);
+    assert.equal(recoveredStore.recoveredFromBackup, backupPath);
+    const member = recoveredStore.get("SELECT name, document FROM members WHERE document = '11122233344'");
+    assert.equal(member?.name, 'Aluno Resiliente');
+
+    const quarantined = fs.readdirSync(tmpDir).filter((f) => f.startsWith('acesso.sqlite.corrupted-'));
+    assert.equal(quarantined.length, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('EdgeSyncClient e EdgeCloudHub: enfileiram operacoes offline, bloqueiam snapshot ate sincronizar e aplicam com idempotencia', async () => {
+  const cloudStore = await DatabaseStore.create(null);
+  const edgeStore = await DatabaseStore.create(null);
+  const hub = new EdgeCloudHub(cloudStore);
+
+  const opId = enqueueOfflineOperation(edgeStore, {
+    method: 'POST',
+    path: '/members',
+    body: { name: 'Aluno Offline', document: '55566677788' },
+  });
+  assert.ok(opId);
+
+  let isOnline = false;
+  let snapshotPulled = 0;
+  let replayedCount = 0;
+
+  const client = new EdgeSyncClient({
+    store: edgeStore,
+    cloudUrl: 'https://cloud.example',
+    token: 'tok',
+    fetchFn: async (url, init) => {
+      if (!isOnline) throw new Error('ENETUNREACH');
+      if (url.endsWith('/api/edge/outbox')) {
+        const body = JSON.parse(init.body);
+        const result = await hub.ingestOutbox(body.operations, async (op) => {
+          replayedCount += 1;
+          cloudStore.run(
+            "INSERT INTO members (name, document, status) VALUES (?, ?, 'active')",
+            [op.body.name, op.body.document],
+          );
+          return { ok: true, status: 201 };
+        });
+        return { ok: true, status: 200, json: async () => result };
+      }
+      if (url.endsWith('/api/edge/snapshot')) {
+        snapshotPulled += 1;
+        return { ok: true, status: 200, json: async () => hub.getSnapshot() };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+  });
+
+  // Enquanto offline, nao puxa snapshot e mantem operacao pendente
+  await client.syncOnce();
+  assert.equal(snapshotPulled, 0);
+  assert.equal(client.getPendingOutboxCount(), 1);
+  assert.ok(client.lastError);
+
+  // Internet volta: envia outbox primeiro, aplica na nuvem e so entao baixa snapshot
+  isOnline = true;
+  await client.syncOnce();
+  assert.equal(client.getPendingOutboxCount(), 0);
+  assert.equal(replayedCount, 1);
+  assert.equal(snapshotPulled, 1);
+  assert.equal(client.lastError, null);
+  assert.equal(cloudStore.get("SELECT name FROM members WHERE document = '55566677788'")?.name, 'Aluno Offline');
+
+  // Reenviar o mesmo op_id na nuvem e idempotente (nao duplica)
+  const dup = await hub.ingestOutbox(
+    [{ op_id: opId, method: 'POST', path: '/members', body_json: JSON.stringify({ name: 'Aluno Offline', document: '55566677788' }) }],
+    async () => {
+      replayedCount += 1;
+      return { ok: true, status: 201 };
+    },
+  );
+  assert.equal(dup.results[0].duplicate, true);
+  assert.equal(replayedCount, 1);
+});
+
 

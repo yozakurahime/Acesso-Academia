@@ -14,6 +14,28 @@ const EDGE_SAFE_SETTINGS = [
   'ranking_holidays',
 ];
 
+export const SYNCABLE_OUTBOX_PREFIX = /^\/(members|payments|sales|partner-checkins|partner-requests|cash|expenses|classes|workouts|plans|modalities|products|enrollments)(\/|$|\?)/;
+
+export function isSyncableOutboxRequest(method, apiPath) {
+  const upper = String(method || '').toUpperCase();
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(upper)) return false;
+  const clean = String(apiPath || '').trim();
+  if (!clean.startsWith('/') || clean.includes('..')) return false;
+  return SYNCABLE_OUTBOX_PREFIX.test(clean);
+}
+
+export function enqueueOfflineOperation(store, { method, path, body = null, opId = null } = {}) {
+  if (!store || !isSyncableOutboxRequest(method, path)) return null;
+  const id = String(opId || randomUUID());
+  const bodyJson = body !== undefined && body !== null ? JSON.stringify(body) : null;
+  store.run(
+    `INSERT OR IGNORE INTO edge_outbox (op_id, method, path, body_json)
+     VALUES (?, ?, ?, ?)`,
+    [id, String(method).toUpperCase(), String(path), bodyJson],
+  );
+  return id;
+}
+
 export class EdgeCloudHub {
   constructor(store) {
     this.store = store;
@@ -199,6 +221,50 @@ export class EdgeCloudHub {
       }
     });
     return { updated };
+  }
+
+  async ingestOutbox(operations = [], replayFn = null) {
+    this.markEdgeSeen();
+    if (!Array.isArray(operations) || operations.length === 0) return { results: [] };
+    if (typeof replayFn !== 'function') {
+      throw new Error('Função de replay da fila offline não configurada.');
+    }
+    const results = [];
+    for (const op of operations.slice(0, 50)) {
+      const opId = String(op?.op_id || '').trim();
+      const method = String(op?.method || '').toUpperCase();
+      const opPath = String(op?.path || '').trim();
+      if (!opId || !isSyncableOutboxRequest(method, opPath)) {
+        results.push({ op_id: opId, ok: false, status: 400, error: 'Operação offline inválida.' });
+        continue;
+      }
+      const already = this.store.get('SELECT status_code FROM edge_applied_ops WHERE op_id = ?', [opId]);
+      if (already) {
+        results.push({ op_id: opId, ok: true, status: Number(already.status_code || 200), duplicate: true });
+        continue;
+      }
+      try {
+        const res = await replayFn({
+          op_id: opId,
+          method,
+          path: opPath,
+          body: op.body_json ? JSON.parse(op.body_json) : null,
+        });
+        const status = Number(res?.status || 200);
+        const ok = Boolean(res?.ok) || (status >= 200 && status < 300) || status === 409;
+        if (ok) {
+          this.store.run(
+            `INSERT OR IGNORE INTO edge_applied_ops (op_id, method, path, status_code)
+             VALUES (?, ?, ?, ?)`,
+            [opId, method, opPath, status],
+          );
+        }
+        results.push({ op_id: opId, ok, status, error: ok ? null : String(res?.error || `HTTP ${status}`) });
+      } catch (err) {
+        results.push({ op_id: opId, ok: false, status: 500, error: err?.message || 'Erro ao aplicar operação offline.' });
+      }
+    }
+    return { results };
   }
 
   enqueueCommand(type, payload = {}) {
@@ -421,42 +487,122 @@ export class EdgeSyncClient {
     return true;
   }
 
+  getPendingOutboxCount() {
+    const row = this.store.get('SELECT COUNT(*) AS c FROM edge_outbox WHERE synced_at IS NULL');
+    return Number(row?.c || 0);
+  }
+
+  getPendingLogsCount() {
+    const row = this.store.get('SELECT COUNT(*) AS c FROM access_logs WHERE COALESCE(edge_synced, 0) = 0');
+    return Number(row?.c || 0);
+  }
+
+  async pushPendingOutbox() {
+    if (!this.cloudUrl || !this.token) return { pushed: 0, remaining: this.getPendingOutboxCount() };
+    let totalPushed = 0;
+    for (let round = 0; round < 10; round += 1) {
+      const pending = this.store.all(
+        `SELECT id, op_id, method, path, body_json, attempts
+         FROM edge_outbox
+         WHERE synced_at IS NULL
+         ORDER BY id ASC
+         LIMIT 50`,
+      );
+      if (pending.length === 0) break;
+
+      const res = await this.fetchFn(`${this.cloudUrl}/api/edge/outbox`, {
+        method: 'POST',
+        headers: this._headers({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ operations: pending }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao enviar fila offline (${res.status})`);
+      }
+      const data = await res.json();
+      const byOpId = new Map((data?.results || []).map((r) => [String(r.op_id), r]));
+      let transientError = null;
+
+      for (const row of pending) {
+        const result = byOpId.get(String(row.op_id));
+        if (!result) {
+          transientError = 'Resposta incompleta da nuvem para fila offline.';
+          continue;
+        }
+        const status = Number(result.status || 0);
+        if (result.ok || (status >= 200 && status < 300) || status === 409) {
+          this.store.run(
+            "UPDATE edge_outbox SET synced_at = datetime('now', 'localtime'), last_error = NULL WHERE id = ?",
+            [row.id],
+          );
+          totalPushed += 1;
+        } else if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+          const nextAttempts = Number(row.attempts || 0) + 1;
+          const finalize = nextAttempts >= 3;
+          this.store.run(
+            `UPDATE edge_outbox
+             SET attempts = ?, last_error = ?, synced_at = CASE WHEN ? THEN datetime('now', 'localtime') ELSE NULL END
+             WHERE id = ?`,
+            [nextAttempts, String(result.error || `HTTP ${status}`).slice(0, 500), finalize ? 1 : 0, row.id],
+          );
+        } else {
+          this.store.run(
+            'UPDATE edge_outbox SET attempts = attempts + 1, last_error = ? WHERE id = ?',
+            [String(result.error || `HTTP ${status || 500}`).slice(0, 500), row.id],
+          );
+          transientError = result.error || `Erro temporário (${status || 500})`;
+        }
+      }
+
+      if (transientError) {
+        throw new Error(transientError);
+      }
+      if (pending.length < 50) break;
+    }
+    return { pushed: totalPushed, remaining: this.getPendingOutboxCount() };
+  }
+
   async pushPendingLogs() {
     if (!this.cloudUrl || !this.token) return { pushed: 0 };
-    const pending = this.store.all(
-      `SELECT id, controlid_log_id, controlid_user_id, member_id, member_name,
-              event_code, event_label, occurred_at, edge_event_id
-       FROM access_logs
-       WHERE COALESCE(edge_synced, 0) = 0
-       ORDER BY id ASC
-       LIMIT 100`,
-    );
-    if (pending.length === 0) return { pushed: 0 };
+    let totalPushed = 0;
+    for (let round = 0; round < 10; round += 1) {
+      const pending = this.store.all(
+        `SELECT id, controlid_log_id, controlid_user_id, member_id, member_name,
+                event_code, event_label, occurred_at, edge_event_id
+         FROM access_logs
+         WHERE COALESCE(edge_synced, 0) = 0
+         ORDER BY id ASC
+         LIMIT 100`,
+      );
+      if (pending.length === 0) break;
 
-    const payloadLogs = pending.map((row) => {
-      const eventId = row.edge_event_id || `edge-${row.id}-${row.occurred_at}`;
-      if (!row.edge_event_id) {
-        this.store.run('UPDATE access_logs SET edge_event_id = ? WHERE id = ?', [eventId, row.id]);
+      const payloadLogs = pending.map((row) => {
+        const eventId = row.edge_event_id || `edge-${row.id}-${row.occurred_at}`;
+        if (!row.edge_event_id) {
+          this.store.run('UPDATE access_logs SET edge_event_id = ? WHERE id = ?', [eventId, row.id]);
+        }
+        return {
+          ...row,
+          edge_event_id: eventId,
+        };
+      });
+
+      const res = await this.fetchFn(`${this.cloudUrl}/api/edge/logs`, {
+        method: 'POST',
+        headers: this._headers({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ logs: payloadLogs }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) {
+        throw new Error(`Falha ao enviar logs (${res.status})`);
       }
-      return {
-        ...row,
-        edge_event_id: eventId,
-      };
-    });
-
-    const res = await this.fetchFn(`${this.cloudUrl}/api/edge/logs`, {
-      method: 'POST',
-      headers: this._headers({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ logs: payloadLogs }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!res.ok) {
-      throw new Error(`Falha ao enviar logs (${res.status})`);
+      const ids = pending.map((r) => r.id);
+      const placeholders = ids.map(() => '?').join(', ');
+      this.store.run(`UPDATE access_logs SET edge_synced = 1 WHERE id IN (${placeholders})`, ids);
+      totalPushed += pending.length;
+      if (pending.length < 100) break;
     }
-    const ids = pending.map((r) => r.id);
-    const placeholders = ids.map(() => '?').join(', ');
-    this.store.run(`UPDATE access_logs SET edge_synced = 1 WHERE id IN (${placeholders})`, ids);
-    return { pushed: pending.length };
+    return { pushed: totalPushed };
   }
 
   async pushMissingMemberPhotos() {
@@ -498,8 +644,12 @@ export class EdgeSyncClient {
       if (typeof syncLogsFn === 'function') {
         await syncLogsFn.call(this.accessService).catch(() => {});
       }
+      await this.pushPendingOutbox();
       await this.pushPendingLogs();
-      await this.pullSnapshot();
+      // Só baixa snapshot da nuvem quando não restam alterações locais pendentes de envio
+      if (this.getPendingOutboxCount() === 0) {
+        await this.pullSnapshot();
+      }
       await this.pushMissingMemberPhotos().catch(() => {});
     } catch (err) {
       this.lastError = err.message;

@@ -16,7 +16,7 @@ import { FinanceService } from '../services/financeService.js';
 import { BackupService } from '../services/backupService.js';
 import { GoogleDriveBackupService } from '../services/googleDriveBackupService.js';
 import { AuditService } from '../services/auditService.js';
-import { EdgeCloudHub } from '../services/edgeSyncService.js';
+import { EdgeCloudHub, enqueueOfflineOperation, isSyncableOutboxRequest } from '../services/edgeSyncService.js';
 import { PushService } from '../services/pushService.js';
 import { listErrorLogs, recordError } from '../services/errorLogService.js';
 
@@ -789,7 +789,13 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     const requireAuth = authService.middleware();
     router.use((req, res, next) => {
       const cleanPath = String(req.path || '').replace(/\/+$/, '') || '/';
-      if (cleanPath.startsWith('/edge/') && cleanPath !== '/edge/status') return next();
+      if (cleanPath.startsWith('/edge/') && cleanPath !== '/edge/status' && cleanPath !== '/edge/local-status') return next();
+      const replayToken = String(req.get('x-edge-replay-token') || '').trim();
+      if (replayToken && edgeSyncToken && isLocalDeviceRequest(req) && equalSecret(replayToken, edgeSyncToken)) {
+        req.authUser = 'edge-sync';
+        req.authRole = 'admin';
+        return next();
+      }
       const isLocalPartnerAction = req.method === 'POST' && /^\/partner-requests\/\d+\/(approve|cancel)$/.test(cleanPath);
       if (((req.method === 'POST' && req.path === '/device/release') || isLocalPartnerAction) && isLocalDeviceRequest(req) &&
           equalSecret(req.get('x-oxigenio-hotkey'), hotkeyToken)) {
@@ -801,6 +807,46 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     });
   }
 
+  // No modo Edge, captura operacoes mutaveis feitas localmente para garantir sincronizacao com a nuvem (inclusive offline)
+  router.use((req, res, next) => {
+    const isEdgeMode = String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'edge';
+    if (!isEdgeMode || req.get('x-edge-replay-token')) return next();
+    const apiPath = String(req.url || req.path || '');
+    if (!isSyncableOutboxRequest(req.method, apiPath)) return next();
+    const capturedBody = req.body && typeof req.body === 'object' ? req.body : null;
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        try {
+          enqueueOfflineOperation(store, {
+            method: req.method,
+            path: apiPath,
+            body: capturedBody,
+          });
+          req.app?.locals?.edgeSyncClient?.pushPendingOutbox?.().catch(() => {});
+        } catch (err) {
+          console.warn('[EDGE OUTBOX] Falha ao enfileirar operacao offline:', err.message);
+        }
+      }
+    });
+    return next();
+  });
+
+  router.get('/edge/local-status', requireReception, (req, res) => {
+    const isEdge = String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'edge';
+    const syncClient = req.app?.locals?.edgeSyncClient || null;
+    const pendingOutbox = isEdge && syncClient ? syncClient.getPendingOutboxCount() : 0;
+    const pendingLogs = isEdge && syncClient ? syncClient.getPendingLogsCount() : 0;
+    res.set('Cache-Control', 'no-store').json({
+      isEdge,
+      online: isEdge ? Boolean(syncClient && !syncClient.lastError) : true,
+      pendingOutbox,
+      pendingLogs,
+      lastSyncAt: syncClient?.lastSyncAt || null,
+      lastError: syncClient?.lastError || null,
+      recoveredFromBackup: Boolean(store.recoveredFromBackup),
+    });
+  });
+
   router.get('/edge/status', requireAdmin, (_req, res) => {
     res.json(edgeHub.getStatus());
   });
@@ -808,6 +854,38 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   router.get('/edge/snapshot', requireEdgeToken, (_req, res) => {
     res.json(edgeHub.getSnapshot());
   });
+
+  router.post('/edge/outbox', requireEdgeToken, handle(async (req, res) => {
+    const operations = Array.isArray(req.body?.operations) ? req.body.operations : [];
+    const localPort = req.socket?.localPort || Number(process.env.PORT || 3000);
+    const result = await edgeHub.ingestOutbox(operations, async (op) => {
+      const targetUrl = `http://127.0.0.1:${localPort}/api${op.path}`;
+      const headers = {
+        'Content-Type': 'application/json',
+        'x-edge-replay-token': edgeSyncToken,
+      };
+      const init = {
+        method: op.method,
+        headers,
+        signal: AbortSignal.timeout(15000),
+      };
+      if (op.body !== null && op.body !== undefined && op.method !== 'DELETE') {
+        init.body = JSON.stringify(op.body);
+      }
+      const resp = await fetch(targetUrl, init);
+      let errorMsg = null;
+      if (!resp.ok) {
+        try {
+          const json = await resp.json();
+          errorMsg = json?.error || json?.message || `HTTP ${resp.status}`;
+        } catch {
+          errorMsg = `HTTP ${resp.status}`;
+        }
+      }
+      return { ok: resp.ok, status: resp.status, error: errorMsg };
+    });
+    res.json(result);
+  }));
 
   router.post('/edge/logs', requireEdgeToken, (req, res) => {
     res.json(edgeHub.ingestLogs(req.body?.logs || []));

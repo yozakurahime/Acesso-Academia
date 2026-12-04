@@ -124,23 +124,40 @@ export class EdgeRunner {
 
   spawnServer() {
     if (this.stopping) return;
+    const startedAt = Date.now();
     const child = spawn(process.execPath, ['src/server.js'], {
       cwd: ROOT_DIR,
-      stdio: 'inherit',
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: process.env
     });
     this.child = child;
+    const recentStderr = [];
+    child.stdout?.on('data', (chunk) => {
+      try { process.stdout.write(chunk); } catch {}
+    });
+    child.stderr?.on('data', (chunk) => {
+      try { process.stderr.write(chunk); } catch {}
+      const lines = String(chunk || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      for (const line of lines) {
+        recentStderr.push(line);
+        if (recentStderr.length > 8) recentStderr.shift();
+      }
+    });
     appendLog(`Servidor iniciado (PID ${child.pid})`);
 
     child.on('exit', (code, signal) => {
       if (this.child === child) this.child = null;
       if (this.stopping || this.restarting) return;
-      appendLog(`Servidor encerrou inesperadamente (code=${code}, signal=${signal}). Reiniciando em ${CRASH_RESTART_DELAY_MS / 1000}s...`);
+      const uptimeMs = Date.now() - startedAt;
+      this.consecutiveCrashes = uptimeMs > 30_000 ? 1 : (this.consecutiveCrashes || 0) + 1;
+      const delayMs = Math.min(15_000, CRASH_RESTART_DELAY_MS * Math.pow(2, Math.min(3, this.consecutiveCrashes - 1)));
+      const tailMsg = recentStderr.length ? ` | stderr: ${recentStderr.slice(-3).join(' // ').slice(0, 400)}` : '';
+      appendLog(`Servidor encerrou inesperadamente (code=${code}, signal=${signal})${tailMsg}. Reiniciando em ${Math.round(delayMs / 1000)}s...`);
       setTimeout(() => {
         if (!this.stopping && !this.restarting) {
           this.spawnServer();
         }
-      }, CRASH_RESTART_DELAY_MS);
+      }, delayMs);
     });
   }
 

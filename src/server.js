@@ -329,6 +329,7 @@ async function start() {
         token: process.env.EDGE_SYNC_TOKEN,
       });
       edgeSyncClient.start();
+      app.locals.edgeSyncClient = edgeSyncClient;
       console.log(`[EDGE SYNC] Conectado ao servidor cloud: ${process.env.EDGE_CLOUD_URL}`);
     }
     if (edgeRole === 'edge') {

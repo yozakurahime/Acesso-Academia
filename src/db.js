@@ -4,6 +4,54 @@ import path from 'node:path';
 import initSqlJs from 'sql.js';
 import { seedExerciseCatalog, seedDefaultWorkoutTemplates } from './services/exerciseCatalog.js';
 
+const SQLITE_MAGIC = 'SQLite format 3\0';
+const ROLLING_BACKUP_INTERVAL_MS = 30 * 60 * 1000;
+
+function isValidSqliteBuffer(buf) {
+  return Boolean(
+    buf &&
+    buf.length >= 100 &&
+    buf.subarray(0, 16).toString('utf8') === SQLITE_MAGIC,
+  );
+}
+
+function writeFileAtomicSync(targetPath, buffer, suffix = '.tmp') {
+  if (!isValidSqliteBuffer(buffer)) {
+    throw new Error('Abortando gravação SQLite: buffer inválido ou truncado.');
+  }
+  const dir = path.dirname(targetPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tempPath = `${targetPath}${suffix}`;
+  const fd = fs.openSync(tempPath, 'w');
+  try {
+    let offset = 0;
+    while (offset < buffer.length) {
+      offset += fs.writeSync(fd, buffer, offset, buffer.length - offset);
+    }
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tempPath, targetPath);
+}
+
+async function writeFileAtomicAsync(targetPath, buffer, suffix = '.async.tmp') {
+  if (!isValidSqliteBuffer(buffer)) {
+    throw new Error('Abortando gravação SQLite assíncrona: buffer inválido ou truncado.');
+  }
+  const dir = path.dirname(targetPath);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const tempPath = `${targetPath}${suffix}`;
+  const fh = await fs.promises.open(tempPath, 'w');
+  try {
+    await fh.writeFile(buffer);
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+  await fs.promises.rename(tempPath, targetPath);
+}
+
 /**
  * Wrapper sobre sql.js (SQLite em WebAssembly) com persistencia em disco e migracoes idempotentes.
  */
@@ -16,27 +64,101 @@ export class DatabaseStore {
     this._writeSeq = 0;
     this._saveSeq = 0;
     this._asyncSaveQueue = Promise.resolve();
+    this._lastRollingBackupAt = 0;
+    this.recoveredFromBackup = null;
+  }
+
+  static _tryOpenSqlite(SQL, candidatePath) {
+    const buffer = fs.readFileSync(candidatePath);
+    if (!isValidSqliteBuffer(buffer)) {
+      throw new Error(`Cabeçalho SQLite inválido (${candidatePath})`);
+    }
+    const db = new SQL.Database(buffer);
+    try {
+      const check = db.exec('PRAGMA integrity_check');
+      const status = check?.[0]?.values?.[0]?.[0];
+      if (status !== 'ok') {
+        throw new Error(`Falha de integridade (${status || 'desconhecida'})`);
+      }
+      return { db, buffer };
+    } catch (err) {
+      try { db.close(); } catch {}
+      throw err;
+    }
+  }
+
+  static _recoverCorruptedDatabase(SQL, filePath, originalErr) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const quarantinePath = `${filePath}.corrupted-${stamp}`;
+    try {
+      fs.renameSync(filePath, quarantinePath);
+      console.error(`[DB RECOVERY] Banco corrompido movido para ${quarantinePath} (${originalErr.message})`);
+    } catch (moveErr) {
+      console.error(`[DB RECOVERY] Falha ao mover banco corrompido: ${moveErr.message}`);
+    }
+
+    const backupsDir = path.join(path.dirname(filePath), 'backups');
+    if (fs.existsSync(backupsDir)) {
+      const candidates = fs
+        .readdirSync(backupsDir)
+        .filter((f) => f.endsWith('.sqlite'))
+        .map((name) => {
+          const full = path.join(backupsDir, name);
+          let mtimeMs = 0;
+          try { mtimeMs = fs.statSync(full).mtimeMs; } catch {}
+          return { name, full, mtimeMs };
+        })
+        .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+      for (const candidate of candidates) {
+        try {
+          const { db, buffer } = DatabaseStore._tryOpenSqlite(SQL, candidate.full);
+          writeFileAtomicSync(filePath, buffer, '.recover.tmp');
+          console.warn(`[DB RECOVERY] Banco restaurado automaticamente a partir de ${candidate.name}`);
+          return { db, recoveredFrom: candidate.full };
+        } catch (candErr) {
+          console.warn(`[DB RECOVERY] Backup ${candidate.name} ignorado: ${candErr.message}`);
+        }
+      }
+    }
+
+    if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'edge') {
+      console.warn('[DB RECOVERY] Nenhum backup válido encontrado no Edge; iniciando banco limpo para ressincronizar da nuvem.');
+      return { db: new SQL.Database(), recoveredFrom: 'edge-fresh' };
+    }
+
+    throw new Error(`Banco de dados corrompido (${filePath}) e nenhum backup válido disponível: ${originalErr.message}`);
   }
 
   static async create(filePath = null) {
     const SQL = await initSqlJs();
     let db;
+    let recoveredFrom = null;
+
+    if (filePath) {
+      for (const stale of [`${filePath}.tmp`, `${filePath}.async.tmp`, `${filePath}.recover.tmp`]) {
+        try {
+          if (fs.existsSync(stale)) fs.rmSync(stale, { force: true });
+        } catch {}
+      }
+    }
 
     if (filePath && fs.existsSync(filePath)) {
-      const buffer = fs.readFileSync(filePath);
-      db = new SQL.Database(buffer);
-      const check = db.exec('PRAGMA integrity_check');
-      const status = check?.[0]?.values?.[0]?.[0];
-      if (status !== 'ok') {
-        throw new Error(`Banco de dados corrompido (${filePath}): ${status || 'falha de integridade'}`);
+      try {
+        ({ db } = DatabaseStore._tryOpenSqlite(SQL, filePath));
+        DatabaseStore.createDailyBackup(filePath);
+      } catch (err) {
+        const recovered = DatabaseStore._recoverCorruptedDatabase(SQL, filePath, err);
+        db = recovered.db;
+        recoveredFrom = recovered.recoveredFrom;
       }
-      DatabaseStore.createDailyBackup(filePath);
     } else {
       db = new SQL.Database();
     }
 
     db.run('PRAGMA foreign_keys = ON');
     const store = new DatabaseStore(db, filePath);
+    store.recoveredFromBackup = recoveredFrom;
     store.migrate();
     store.seedDefaults();
     seedExerciseCatalog(store);
@@ -74,6 +196,21 @@ export class DatabaseStore {
     }
   }
 
+  _maybeWriteRollingBackupAsync(data) {
+    if (!this.filePath) return;
+    const now = Date.now();
+    if (now - this._lastRollingBackupAt < ROLLING_BACKUP_INTERVAL_MS) return;
+    try {
+      const resolved = path.resolve(this.filePath);
+      if (resolved.startsWith(path.resolve(os.tmpdir()))) return;
+      this._lastRollingBackupAt = now;
+      const base = path.basename(this.filePath, path.extname(this.filePath));
+      const ext = path.extname(this.filePath) || '.sqlite';
+      const rollingPath = path.join(path.dirname(this.filePath), 'backups', `${base}-latest-good${ext}`);
+      writeFileAtomicAsync(rollingPath, data, '.rolling.tmp').catch(() => {});
+    } catch {}
+  }
+
   save() {
     if (this._saveTimer) {
       clearTimeout(this._saveTimer);
@@ -81,11 +218,9 @@ export class DatabaseStore {
     }
     if (!this.filePath) return;
     this._saveSeq = ++this._writeSeq;
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    const data = this.db.export();
-    const temporaryPath = `${this.filePath}.tmp`;
-    fs.writeFileSync(temporaryPath, Buffer.from(data));
-    fs.renameSync(temporaryPath, this.filePath);
+    const data = Buffer.from(this.db.export());
+    writeFileAtomicSync(this.filePath, data, '.tmp');
+    this._maybeWriteRollingBackupAsync(data);
   }
 
   saveAsync() {
@@ -97,19 +232,13 @@ export class DatabaseStore {
     const seq = ++this._writeSeq;
     const data = Buffer.from(this.db.export());
     const filePath = this.filePath;
-    const temporaryPath = `${filePath}.async.tmp`;
     this._asyncSaveQueue = this._asyncSaveQueue
       .catch(() => {})
       .then(async () => {
         if (this._saveSeq > seq) return;
-        await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-        await fs.promises.writeFile(temporaryPath, data);
-        if (this._saveSeq > seq) {
-          await fs.promises.unlink(temporaryPath).catch(() => {});
-          return;
-        }
-        await fs.promises.rename(temporaryPath, filePath);
+        await writeFileAtomicAsync(filePath, data, '.async.tmp');
         this._saveSeq = Math.max(this._saveSeq, seq);
+        this._maybeWriteRollingBackupAsync(data);
       });
     return this._asyncSaveQueue;
   }
@@ -974,6 +1103,25 @@ export class DatabaseStore {
     });
     this.db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_access_logs_edge_event_id ON access_logs(edge_event_id)');
     this.db.run(`
+      CREATE TABLE IF NOT EXISTS edge_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        op_id TEXT NOT NULL UNIQUE,
+        method TEXT NOT NULL,
+        path TEXT NOT NULL,
+        body_json TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        synced_at TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_edge_outbox_pending ON edge_outbox(synced_at, id);
+      CREATE TABLE IF NOT EXISTS edge_applied_ops (
+        op_id TEXT PRIMARY KEY,
+        method TEXT NOT NULL,
+        path TEXT NOT NULL,
+        status_code INTEGER NOT NULL DEFAULT 200,
+        applied_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      );
       CREATE TABLE IF NOT EXISTS push_subscriptions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         role TEXT NOT NULL DEFAULT 'student',

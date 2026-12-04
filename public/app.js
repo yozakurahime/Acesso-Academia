@@ -10670,6 +10670,7 @@ document.getElementById('cbBookingForm')?.addEventListener('submit', async (e) =
   });
 });
 
+
 document.getElementById('cbBookingsBody')?.addEventListener('click', async (e) => {
   const attendBtn = e.target.closest('[data-cb-attend]');
   const noshowBtn = e.target.closest('[data-cb-noshow]');
@@ -10694,4 +10695,57 @@ document.getElementById('cbBookingsBody')?.addEventListener('click', async (e) =
     }
   });
 });
+
+// Banner de status Offline / Sincronização do Edge local (localhost:3000)
+(() => {
+  let wasOfflineOrPending = false;
+  let bannerEl = null;
+
+  function ensureBanner() {
+    if (bannerEl) return bannerEl;
+    bannerEl = document.createElement('div');
+    bannerEl.id = 'edgeOfflineBanner';
+    bannerEl.style.cssText = 'position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:9999;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none;max-width:92vw;text-align:center;';
+    document.body.appendChild(bannerEl);
+    return bannerEl;
+  }
+
+  async function pollEdgeLocalStatus() {
+    try {
+      const res = await fetch('/api/edge/local-status', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return;
+      const st = await res.json();
+      if (!st?.isEdge) return;
+      const el = ensureBanner();
+      const pendingTotal = Number(st.pendingOutbox || 0) + Number(st.pendingLogs || 0);
+      if (!st.online) {
+        wasOfflineOrPending = true;
+        el.style.background = '#b45309';
+        el.style.color = '#fff';
+        el.textContent = pendingTotal > 0
+          ? `Modo Offline ativo — recepção e catraca operando localmente (${pendingTotal} pendência(s) aguardando internet)`
+          : 'Modo Offline ativo — recepção e catraca operando localmente. Sincronizará automaticamente quando a internet voltar.';
+        el.style.display = 'block';
+      } else if (pendingTotal > 0) {
+        wasOfflineOrPending = true;
+        el.style.background = '#1d4ed8';
+        el.style.color = '#fff';
+        el.textContent = `Internet restaurada · sincronizando ${pendingTotal} registro(s) com a nuvem...`;
+        el.style.display = 'block';
+      } else {
+        el.style.display = 'none';
+        if (wasOfflineOrPending) {
+          wasOfflineOrPending = false;
+          showToast('Conexão restaurada! Todos os dados offline foram sincronizados com a nuvem.');
+        }
+      }
+    } catch {
+      // ignore transient poll failures
+    }
+  }
+
+  setTimeout(pollEdgeLocalStatus, 4000);
+  setInterval(pollEdgeLocalStatus, 15000);
+})();
+
 
