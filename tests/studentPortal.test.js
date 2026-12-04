@@ -776,53 +776,70 @@ test('editar modelo de treino predefinido atualiza treinos ativos dos alunos que
   assert.equal(afterLinked.exercises[0].load_kg, '40kg');
 });
 
-test('portal do aluno permite escolher senha no 1o acesso (exigindo CPF + telefone) e recepcao pode resetar senha', async () => {
+test('portal do aluno: tela unica inteligente gera codigo de 6 digitos como 1a senha, permite trocar sem senha atual e recepcao ve/reseta codigo', async () => {
   const store = await DatabaseStore.create(null);
   const gymService = new GymService(store);
   const portal = new StudentPortalService(store, gymService);
 
-  const semTelId = store.run(
-    "INSERT INTO members (name, document, phone, access_role, status) VALUES ('Sem Telefone', '11122233399', NULL, 'student', 'active')",
-  ).lastInsertRowid;
-  const checkSemTel = portal.checkStudentFirstAccess('11122233399');
-  assert.equal(checkSemTel.found, true);
-  assert.equal(checkSemTel.needsReceptionUpdate, true);
-  assert.throws(
-    () => portal.completeStudentFirstAccess({ identifier: '11122233399', verification: '3399', password: 'novaSenha123' }),
-    /sem CPF ou telefone completo/,
-  );
-
   const alunoId = store.run(
     "INSERT INTO members (name, document, phone, access_role, status) VALUES ('Aluno Novo', '99988877766', '62991234567', 'student', 'active')",
   ).lastInsertRowid;
-  const checkOk = portal.checkStudentFirstAccess('99988877766');
-  assert.equal(checkOk.needsReceptionUpdate, false);
-  assert.equal(checkOk.verifyField, 'phone');
 
-  // 4 digitos errados nao liberam
+  // 1o acesso gera codigo de 6 digitos e salva como 1a senha visivel na recepcao
+  const start1 = portal.startStudentLogin('99988877766');
+  assert.equal(start1.found, true);
+  assert.equal(start1.mode, 'code');
+  assert.match(start1.code, /^\d{6}$/);
+  assert.equal(start1.phoneLast4, '4567');
+
+  // Chamar start novamente antes de trocar senha reutiliza o mesmo codigo
+  const start2 = portal.startStudentLogin('62991234567');
+  assert.equal(start2.mode, 'code');
+  assert.equal(start2.code, start1.code);
+
+  // Recepção enxerga o codigo no perfil do aluno
+  const profileForReception = gymService.getMemberProfile(alunoId);
+  assert.equal(profileForReception.member.portal_access_code, start1.code);
+
+  // Aluno entra normalmente usando o codigo de 6 digitos (e pode sair/entrar de novo)
+  const logged1 = portal.authenticateStudent('99988877766', start1.code);
+  assert.equal(logged1.id, alunoId);
+  assert.equal(logged1.using_initial_code, true);
+  assert.equal(logged1.portal_access_code, undefined);
+  assert.equal(portal.authenticateStudent('62991234567', start1.code).id, alunoId);
+
+  // Ao escolher senha pessoal, NAO exige senha atual/codigo e limpa portal_access_code
+  const changed = portal.updatePortalPassword(alunoId, { current_password: '', new_password: '123456' });
+  assert.equal(changed.ok, true);
+  assert.equal(changed.using_initial_code, false);
+  assert.equal(gymService.getMemberProfile(alunoId).member.portal_access_code, null);
+
+  // Agora startStudentLogin entra em modo senha pessoal
+  const startPass = portal.startStudentLogin('99988877766');
+  assert.equal(startPass.mode, 'password');
+  assert.equal(portal.authenticateStudent('99988877766', '123456').id, alunoId);
+
+  // Trocar novamente agora exige senha atual
   assert.throws(
-    () => portal.completeStudentFirstAccess({ identifier: '99988877766', verification: '0000', password: 'novaSenha123' }),
-    /não conferem/,
+    () => portal.updatePortalPassword(alunoId, { current_password: '', new_password: '654321' }),
+    /senha atual está incorreta/,
   );
 
-  // 4 ultimos digitos do telefone liberam e criam a senha
-  const created = portal.completeStudentFirstAccess({ identifier: '99988877766', verification: '4567', password: 'novaSenha123' });
-  assert.equal(created.id, alunoId);
-  assert.equal(created.has_portal_password, true);
+  // Esqueci minha senha gera novo codigo e aplica cooldown de 60s
+  const forgot = portal.requestStudentPasswordReset('99988877766');
+  assert.match(forgot.code, /^\d{6}$/);
+  assert.equal(gymService.getMemberProfile(alunoId).member.portal_access_code, forgot.code);
+  assert.throws(
+    () => portal.requestStudentPasswordReset('99988877766'),
+    /Aguarde/,
+  );
 
-  const logged = portal.authenticateStudent('62991234567', 'novaSenha123');
-  assert.equal(logged.id, alunoId);
-
-  // Recepcao reseta senha e aluno volta a poder escolher outra senha no 1o acesso
+  // Recepcao reseta senha e recebe novo codigo de 6 digitos imediatamente
   const resetRes = portal.resetStudentPassword(alunoId);
   assert.equal(resetRes.reset, true);
-  assert.throws(
-    () => portal.authenticateStudent('99988877766', 'novaSenha123'),
-    /ainda não criou sua senha/,
-  );
-  const recreated = portal.completeStudentFirstAccess({ identifier: '62991234567', verification: '7766', password: '123456' });
-  assert.equal(recreated.has_portal_password, true);
-  assert.equal(portal.authenticateStudent('99988877766', '123456').id, alunoId);
+  assert.match(resetRes.code, /^\d{6}$/);
+  assert.equal(gymService.getMemberProfile(alunoId).member.portal_access_code, resetRes.code);
+  assert.equal(portal.authenticateStudent('99988877766', resetRes.code).id, alunoId);
 });
 
 

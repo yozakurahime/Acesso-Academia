@@ -27,12 +27,14 @@ export class StudentPortalService {
   constructor(store, gymService) {
     this.store = store;
     this.gymService = gymService;
+    this._codeCooldowns = new Map();
   }
 
   _sanitizeMember(row, { includePhoto = true } = {}) {
     if (!row) return null;
     const {
       portal_password_hash,
+      portal_access_code,
       portal_invite_hash,
       portal_invite_expires_at,
       portal_token_version,
@@ -58,6 +60,7 @@ export class StudentPortalService {
       ...safe,
       profile_photo: profilePhoto,
       has_portal_password: Boolean(portal_password_hash),
+      using_initial_code: Boolean(portal_access_code),
     };
   }
 
@@ -292,21 +295,108 @@ export class StudentPortalService {
     return this._sanitizeMember(this.store.get('SELECT * FROM members WHERE id = ?', [Number(member.id)]));
   }
 
-  resetStudentPassword(memberId) {
-    const result = this.store.run(
+  issueStudentAccessCode(memberId) {
+    const row = this.store.get("SELECT * FROM members WHERE id = ? AND access_role = 'student'", [Number(memberId)]);
+    if (!row) throw httpError('Aluno não encontrado.', 404);
+    const code = String(randomInt(100000, 1000000));
+    const hash = hashPassword(code, { minLength: 6 });
+    this.store.run(
       `UPDATE members
-       SET portal_password_hash = NULL,
+       SET portal_password_hash = ?,
+           portal_access_code = ?,
            portal_invite_hash = NULL,
            portal_invite_expires_at = NULL,
            portal_invite_attempts = 0,
+           portal_token_version = COALESCE(portal_token_version, 1) + 1,
            updated_at = datetime('now', 'localtime')
        WHERE id = ? AND access_role = 'student'`,
-      [Number(memberId)],
+      [hash, code, Number(memberId)],
     );
-    if (!result.changes) {
-      throw httpError('Aluno não encontrado.', 404);
+    const updated = this.store.get('SELECT * FROM members WHERE id = ?', [Number(memberId)]);
+    return {
+      code,
+      phone: updated?.phone || '',
+      firstName: String(updated?.name || 'Aluno').trim().split(/\s+/)[0],
+      member: this._sanitizeMember(updated),
+    };
+  }
+
+  startStudentLogin(identifier) {
+    const member = this.findStudentByIdentifier(identifier);
+    if (!member) {
+      return {
+        found: false,
+        message: 'Cadastro não encontrado. Confira o CPF ou WhatsApp ou procure a recepção.',
+      };
     }
-    return { reset: true };
+    const firstName = String(member.name || 'Aluno').trim().split(/\s+/)[0];
+    const phoneDigits = String(member.phone || '').replace(/\D/g, '');
+    const hasPhone = phoneDigits.length >= 10;
+    const phoneLast4 = hasPhone ? phoneDigits.slice(-4) : null;
+
+    if (member.portal_password_hash && !member.portal_access_code) {
+      return {
+        found: true,
+        mode: 'password',
+        memberId: Number(member.id),
+        firstName,
+        hasPhone,
+        phoneLast4,
+      };
+    }
+
+    let code = member.portal_access_code || null;
+    if (!member.portal_password_hash || !code) {
+      const issued = this.issueStudentAccessCode(member.id);
+      code = issued.code;
+    }
+
+    return {
+      found: true,
+      mode: 'code',
+      memberId: Number(member.id),
+      firstName,
+      phone: member.phone || '',
+      hasPhone,
+      phoneLast4,
+      code,
+    };
+  }
+
+  requestStudentPasswordReset(identifier) {
+    const member = this.findStudentByIdentifier(identifier);
+    if (!member) {
+      throw httpError('Cadastro não encontrado. Confira o CPF ou WhatsApp ou procure a recepção.', 404);
+    }
+    const now = Date.now();
+    const lastSent = this._codeCooldowns.get(Number(member.id)) || 0;
+    if (now - lastSent < 60 * 1000) {
+      const waitSec = Math.ceil((60 * 1000 - (now - lastSent)) / 1000);
+      throw httpError(`Aguarde ${waitSec}s antes de gerar um novo código.`, 429);
+    }
+    const issued = this.issueStudentAccessCode(member.id);
+    this._codeCooldowns.set(Number(member.id), now);
+    const phoneDigits = String(member.phone || '').replace(/\D/g, '');
+    const hasPhone = phoneDigits.length >= 10;
+    return {
+      memberId: Number(member.id),
+      firstName: issued.firstName,
+      phone: member.phone || '',
+      hasPhone,
+      phoneLast4: hasPhone ? phoneDigits.slice(-4) : null,
+      code: issued.code,
+    };
+  }
+
+  resetStudentPassword(memberId) {
+    const issued = this.issueStudentAccessCode(memberId);
+    return {
+      reset: true,
+      code: issued.code,
+      phone: issued.phone,
+      firstName: issued.firstName,
+      member: issued.member,
+    };
   }
 
   getProfessorProfile(memberId, { includePhoto = true } = {}) {
@@ -498,22 +588,23 @@ export class StudentPortalService {
   updatePortalPassword(memberId, { current_password = '', new_password, force = false, allowedRoles = ['student'] } = {}) {
     const placeholders = allowedRoles.map(() => '?').join(', ');
     const member = this.store.get(
-      `SELECT id, portal_password_hash FROM members WHERE id = ? AND access_role IN (${placeholders})`,
+      `SELECT id, portal_password_hash, portal_access_code FROM members WHERE id = ? AND access_role IN (${placeholders})`,
       [Number(memberId), ...allowedRoles],
     );
     if (!member) throw httpError('Cadastro não encontrado.', 404);
 
-    if (!force && member.portal_password_hash && !verifyPassword(current_password, member.portal_password_hash)) {
+    const requiresCurrentPassword = !force && Boolean(member.portal_password_hash) && !member.portal_access_code;
+    if (requiresCurrentPassword && !verifyPassword(current_password, member.portal_password_hash)) {
       throw httpError('A senha atual está incorreta.', 401);
     }
 
     const minLength = allowedRoles.length === 1 && allowedRoles[0] === 'student' ? 6 : 8;
     const hash = hashPassword(new_password, { minLength });
     this.store.run(
-      "UPDATE members SET portal_password_hash = ?, portal_invite_hash = NULL, portal_invite_expires_at = NULL, portal_invite_attempts = 0, portal_token_version = COALESCE(portal_token_version, 1) + 1, updated_at = datetime('now', 'localtime') WHERE id = ?",
+      "UPDATE members SET portal_password_hash = ?, portal_access_code = NULL, portal_invite_hash = NULL, portal_invite_expires_at = NULL, portal_invite_attempts = 0, portal_token_version = COALESCE(portal_token_version, 1) + 1, updated_at = datetime('now', 'localtime') WHERE id = ?",
       [hash, Number(memberId)],
     );
-    return { ok: true, has_portal_password: true };
+    return { ok: true, has_portal_password: true, using_initial_code: false };
   }
 
   updateProfessorPassword(memberId, payload = {}) {

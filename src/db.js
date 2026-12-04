@@ -903,6 +903,7 @@ export class DatabaseStore {
       modality_id: 'INTEGER',
       profile_photo: 'TEXT',
       portal_password_hash: 'TEXT',
+      portal_access_code: 'TEXT',
       portal_invite_hash: 'TEXT',
       portal_invite_expires_at: 'INTEGER',
       portal_invite_attempts: 'INTEGER NOT NULL DEFAULT 0',

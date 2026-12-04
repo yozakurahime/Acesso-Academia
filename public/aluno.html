@@ -58,51 +58,29 @@
       </div>
       <form id="studentLoginForm" class="form-stack">
         <label>CPF ou WhatsApp cadastrado
-          <input type="text" id="stLoginIdentifier" inputmode="tel" autocomplete="username" enterkeyhint="next" required />
+          <input type="text" id="stLoginIdentifier" inputmode="tel" autocomplete="username" enterkeyhint="next" placeholder="Digite seu CPF ou WhatsApp" required />
         </label>
-        <div class="password-field">
-          <label for="stLoginSecret">Senha</label>
+        <p id="stLoginStepStatus" class="muted hidden" style="margin:0;font-size:13px;line-height:1.45;"></p>
+        <div id="stLoginSecretWrap" class="password-field hidden">
+          <label id="stLoginSecretLabel" for="stLoginSecret">Senha</label>
           <div class="password-input-wrap">
-            <input type="password" id="stLoginSecret" autocomplete="current-password" enterkeyhint="go" required />
+            <input type="password" id="stLoginSecret" autocomplete="current-password" enterkeyhint="go" />
             <button type="button" class="btn btn-secondary btn-sm password-toggle-btn" data-toggle-password="stLoginSecret" aria-label="Mostrar ou ocultar senha">Mostrar</button>
           </div>
         </div>
-        <button type="submit" class="btn btn-primary">Entrar no Portal</button>
-        <button type="button" id="btnOpenFirstAccess" class="btn btn-secondary">1º acesso? Criar minha senha</button>
-      </form>
-
-      <form id="studentFirstAccessForm" class="form-stack hidden">
-        <label>CPF ou WhatsApp cadastrado
-          <input type="text" id="stFirstIdentifier" inputmode="tel" autocomplete="username" placeholder="Digite seu CPF ou WhatsApp" required />
-        </label>
-        <p id="stFirstStatus" class="muted hidden" style="margin:0;font-size:13px;"></p>
-        <label>Confirme os 4 últimos dígitos do <span id="stFirstVerifyTarget">telefone ou CPF</span>
-          <input type="text" id="stFirstVerify" inputmode="numeric" maxlength="14" placeholder="Ex.: 8899" required />
-        </label>
-        <div class="password-field">
-          <label for="stFirstPass">Escolha sua senha (mín. 6 caracteres)</label>
-          <div class="password-input-wrap">
-            <input type="password" id="stFirstPass" minlength="6" autocomplete="new-password" required />
-            <button type="button" class="btn btn-secondary btn-sm password-toggle-btn" data-toggle-password="stFirstPass" aria-label="Mostrar ou ocultar senha">Mostrar</button>
-          </div>
+        <button type="submit" id="stLoginSubmitBtn" class="btn btn-primary">Continuar</button>
+        <div id="stLoginStepActions" class="form-stack hidden" style="gap:8px;">
+          <button type="button" id="btnStudentForgotPass" class="btn btn-secondary btn-sm">Esqueci minha senha</button>
+          <button type="button" id="btnStudentChangeId" class="btn btn-secondary btn-sm">Trocar CPF ou WhatsApp</button>
         </div>
-        <div class="password-field">
-          <label for="stFirstPassConfirm">Confirmar nova senha</label>
-          <div class="password-input-wrap">
-            <input type="password" id="stFirstPassConfirm" minlength="6" autocomplete="new-password" required />
-            <button type="button" class="btn btn-secondary btn-sm password-toggle-btn" data-toggle-password="stFirstPassConfirm" aria-label="Mostrar ou ocultar senha">Mostrar</button>
-          </div>
-        </div>
-        <button type="submit" class="btn btn-primary">Criar senha e entrar</button>
-        <button type="button" id="btnFirstAccessBack" class="btn btn-secondary">Já tenho senha · Voltar</button>
       </form>
 
       <details id="stFirstAccessGuide" class="first-access-guide">
         <summary>1º acesso ou esqueceu a senha? Veja como entrar</summary>
         <ol class="first-access-steps">
-          <li><strong>1º acesso:</strong> clique em <strong>1º acesso? Criar minha senha</strong>, informe seu <strong>CPF ou WhatsApp</strong>, confirme os 4 últimos dígitos do outro dado e escolha sua senha.</li>
-          <li><strong>Cadastro sem CPF ou telefone:</strong> se faltar algum dado no seu cadastro, passe na <strong>recepção</strong> para atualizar e liberar seu primeiro acesso.</li>
-          <li><strong>Esqueceu a senha?</strong> peça na recepção para clicar em <strong>Resetar senha</strong> no seu perfil e crie uma nova senha pelo 1º acesso.</li>
+          <li><strong>1º acesso:</strong> digite seu <strong>CPF ou WhatsApp</strong> e toque em <strong>Continuar</strong>. Enviaremos seu <strong>código de 6 dígitos</strong> no WhatsApp (ou você pode pegá-lo na recepção).</li>
+          <li><strong>Sua primeira senha:</strong> esse código já vale como sua senha para entrar sempre que quiser. Depois, no seu <strong>Perfil</strong>, você pode trocar por uma senha pessoal.</li>
+          <li><strong>Esqueceu a senha?</strong> toque em <strong>Esqueci minha senha</strong> para receber um novo código no WhatsApp ou peça na recepção.</li>
         </ol>
       </details>
 
@@ -414,10 +392,16 @@
             <label id="stCurrentPassWrap" class="hidden">Senha atual
               <input type="password" id="stCurrentPassword" autocomplete="current-password" />
             </label>
-            <label>Nova senha (mín. 8 caracteres)
+            <label>Nova senha (mín. 6 caracteres)
               <div class="password-input-wrap">
                 <input type="password" id="stNewPassword" autocomplete="new-password" minlength="6" maxlength="128" required />
                 <button type="button" class="btn btn-secondary btn-sm password-toggle-btn" data-toggle-password="stNewPassword" aria-label="Mostrar ou ocultar nova senha">Mostrar</button>
+              </div>
+            </label>
+            <label>Repetir nova senha
+              <div class="password-input-wrap">
+                <input type="password" id="stNewPasswordConfirm" autocomplete="new-password" minlength="6" maxlength="128" required />
+                <button type="button" class="btn btn-secondary btn-sm password-toggle-btn" data-toggle-password="stNewPasswordConfirm" aria-label="Mostrar ou ocultar confirmação da senha">Mostrar</button>
               </div>
             </label>
             <button type="submit" class="btn btn-primary">Salvar senha</button>

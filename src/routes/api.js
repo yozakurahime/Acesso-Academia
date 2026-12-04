@@ -2964,10 +2964,49 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.set('Cache-Control', 'no-store').json(portalService.issueInvite(req.params.id));
   }));
 
+  const portalCodeWhatsappSentAt = new Map();
+  const sendPortalCodeWhatsapp = async ({ memberId, phone, firstName, code, isReset = false, bypassCooldown = false }) => {
+    const cleanPhone = String(phone || '').replace(/\D/g, '');
+    if (!whatsappService || cleanPhone.length < 10 || !code) return false;
+    const now = Date.now();
+    const lastSent = portalCodeWhatsappSentAt.get(Number(memberId)) || 0;
+    if (!bypassCooldown && now - lastSent < 60 * 1000) {
+      return true;
+    }
+    const gymName = store.getSettings()?.gym_name || 'Academia Oxigênio';
+    const message = isReset
+      ? `Olá, ${firstName || 'Aluno'}! Seu novo código de acesso ao Portal do Aluno da ${gymName} é: *${code}*\n\nUse esse código como senha para entrar. Depois, você pode trocar por uma senha sua no Perfil.`
+      : `Olá, ${firstName || 'Aluno'}! Seu código de 1º acesso ao Portal do Aluno da ${gymName} é: *${code}*\n\nDigite esse código para entrar. Ele vale como sua senha até você trocar por outra no Perfil.`;
+    try {
+      await whatsappService.sendImmediate(phone, message, {
+        kind: 'portal_code',
+        memberId: Number(memberId),
+        senderType: 'bot',
+      });
+      portalCodeWhatsappSentAt.set(Number(memberId), now);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   router.post('/members/:id/portal-reset-password', requireReception, handle(async (req, res) => {
     const result = portalService.resetStudentPassword(req.params.id);
     if (authService) authService.revokeStudentTokens(Number(req.params.id));
-    res.set('Cache-Control', 'no-store').json(result);
+    const whatsappSent = await sendPortalCodeWhatsapp({
+      memberId: req.params.id,
+      phone: result.phone,
+      firstName: result.firstName,
+      code: result.code,
+      isReset: true,
+      bypassCooldown: true,
+    });
+    res.set('Cache-Control', 'no-store').json({
+      ok: true,
+      reset: true,
+      code: result.code,
+      whatsappSent,
+    });
   }));
 
   router.post('/members/:id/face-link', requireReception, handle(async (req, res) => {
@@ -3034,6 +3073,70 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       return res.json({ authenticated: false, gymName: store.getSettings().gym_name || 'Academia Oxigênio' });
     }
   });
+
+  router.post(
+    '/student/auth/start',
+    limitLogin,
+    handle(async (req, res) => {
+      const info = portalService.startStudentLogin(req.body?.identifier);
+      if (!info.found) {
+        return res.set('Cache-Control', 'no-store').json({
+          found: false,
+          message: info.message,
+        });
+      }
+      if (info.mode === 'code') {
+        const whatsappSent = await sendPortalCodeWhatsapp({
+          memberId: info.memberId,
+          phone: info.phone,
+          firstName: info.firstName,
+          code: info.code,
+          isReset: false,
+          bypassCooldown: false,
+        });
+        return res.set('Cache-Control', 'no-store').json({
+          found: true,
+          mode: 'code',
+          firstName: info.firstName,
+          hasPhone: info.hasPhone,
+          phoneLast4: info.phoneLast4,
+          whatsappSent,
+        });
+      }
+      return res.set('Cache-Control', 'no-store').json({
+        found: true,
+        mode: 'password',
+        firstName: info.firstName,
+        hasPhone: info.hasPhone,
+        phoneLast4: info.phoneLast4,
+      });
+    }),
+  );
+
+  router.post(
+    '/student/auth/forgot-password',
+    limitLogin,
+    handle(async (req, res) => {
+      const info = portalService.requestStudentPasswordReset(req.body?.identifier);
+      if (authService) authService.revokeStudentTokens(info.memberId);
+      const whatsappSent = await sendPortalCodeWhatsapp({
+        memberId: info.memberId,
+        phone: info.phone,
+        firstName: info.firstName,
+        code: info.code,
+        isReset: true,
+        bypassCooldown: true,
+      });
+      res.set('Cache-Control', 'no-store').json({
+        ok: true,
+        mode: 'code',
+        firstName: info.firstName,
+        hasPhone: info.hasPhone,
+        phoneLast4: info.phoneLast4,
+        whatsappSent,
+      });
+    }),
+  );
 
   router.post(
     '/student/auth/login',

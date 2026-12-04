@@ -543,11 +543,11 @@ function renderPortal() {
   ].join('');
 
   // Senha
-  const hasPass = Boolean(m.has_portal_password);
-  document.getElementById('stPasswordHint').textContent = hasPass
-    ? 'Você já possui uma senha configurada. Informe a senha atual para alterá-la.'
-    : 'Você ainda não definiu uma senha personalizada. Crie sua senha abaixo para os próximos acessos.';
-  document.getElementById('stCurrentPassWrap')?.classList.toggle('hidden', !hasPass);
+  const hasPersonalPass = Boolean(m.has_portal_password && !m.using_initial_code);
+  document.getElementById('stPasswordHint').textContent = hasPersonalPass
+    ? 'Você já possui uma senha pessoal. Informe a senha atual para alterá-la.'
+    : 'Você entrou com o código de acesso. Defina sua senha pessoal abaixo (não precisa digitar o código novamente).';
+  document.getElementById('stCurrentPassWrap')?.classList.toggle('hidden', !hasPersonalPass);
 
   const firstAccessBanner = document.getElementById('stFirstAccessBanner');
   if (firstAccessBanner) {
@@ -555,7 +555,7 @@ function renderPortal() {
     try {
       dismissedFirst = sessionStorage.getItem('oxigenio_dismiss_first_access') === '1';
     } catch {}
-    firstAccessBanner.classList.toggle('hidden', hasPass || dismissedFirst);
+    firstAccessBanner.classList.toggle('hidden', hasPersonalPass || dismissedFirst);
   }
 
   // PAR-Q & Contrato Digital
@@ -1348,108 +1348,161 @@ async function loadStudentExtras() {
   }
 }
 
-document.getElementById('studentLoginForm').addEventListener('submit', async (e) => {
+const studentLoginFlow = {
+  step: 'identifier',
+  mode: null,
+  identifier: '',
+};
+
+function resetStudentLoginStep() {
+  studentLoginFlow.step = 'identifier';
+  studentLoginFlow.mode = null;
+  studentLoginFlow.identifier = '';
+  const idInput = document.getElementById('stLoginIdentifier');
+  const secretWrap = document.getElementById('stLoginSecretWrap');
+  const secretInput = document.getElementById('stLoginSecret');
+  const statusEl = document.getElementById('stLoginStepStatus');
+  const actionsEl = document.getElementById('stLoginStepActions');
+  const submitBtn = document.getElementById('stLoginSubmitBtn');
+  if (idInput) idInput.readOnly = false;
+  if (secretInput) {
+    secretInput.value = '';
+    secretInput.required = false;
+    secretInput.removeAttribute('inputmode');
+  }
+  secretWrap?.classList.add('hidden');
+  statusEl?.classList.add('hidden');
+  actionsEl?.classList.add('hidden');
+  if (submitBtn) submitBtn.textContent = 'Continuar';
+}
+
+function applyStudentLoginStep2(info, identifier) {
+  studentLoginFlow.step = 'secret';
+  studentLoginFlow.mode = info.mode;
+  studentLoginFlow.identifier = identifier;
+  const idInput = document.getElementById('stLoginIdentifier');
+  const secretWrap = document.getElementById('stLoginSecretWrap');
+  const secretLabel = document.getElementById('stLoginSecretLabel');
+  const secretInput = document.getElementById('stLoginSecret');
+  const statusEl = document.getElementById('stLoginStepStatus');
+  const actionsEl = document.getElementById('stLoginStepActions');
+  const submitBtn = document.getElementById('stLoginSubmitBtn');
+  const forgotBtn = document.getElementById('btnStudentForgotPass');
+
+  if (idInput) idInput.readOnly = true;
+  if (secretInput) {
+    secretInput.value = '';
+    secretInput.required = true;
+    secretInput.placeholder = info.mode === 'code' ? 'Digite os 6 dígitos' : 'Digite sua senha';
+    if (info.mode === 'code') {
+      secretInput.setAttribute('inputmode', 'numeric');
+    } else {
+      secretInput.removeAttribute('inputmode');
+    }
+  }
+  if (secretLabel) {
+    secretLabel.textContent = info.mode === 'code' ? 'Código de acesso (6 dígitos)' : 'Senha';
+  }
+  if (statusEl) {
+    const nome = info.firstName || 'Aluno';
+    if (info.mode === 'code') {
+      if (info.whatsappSent) {
+        statusEl.textContent = `Olá, ${nome}! Enviamos seu código de 6 dígitos no WhatsApp${info.phoneLast4 ? ` (final ${info.phoneLast4})` : ''}. Digite abaixo para entrar:`;
+        statusEl.style.color = '#10b981';
+      } else {
+        statusEl.textContent = `Olá, ${nome}! Peça seu código de 6 dígitos na recepção e digite abaixo para entrar:`;
+        statusEl.style.color = '#f59e0b';
+      }
+    } else {
+      statusEl.textContent = `Olá, ${nome}! Digite sua senha para entrar no portal.`;
+      statusEl.style.color = '';
+    }
+    statusEl.classList.remove('hidden');
+  }
+  if (forgotBtn) {
+    forgotBtn.textContent = info.mode === 'code' ? 'Gerar novo código' : 'Esqueci minha senha';
+  }
+  if (submitBtn) submitBtn.textContent = 'Entrar no Portal';
+  secretWrap?.classList.remove('hidden');
+  actionsEl?.classList.remove('hidden');
+  secretInput?.focus();
+}
+
+document.getElementById('btnStudentChangeId')?.addEventListener('click', () => {
+  resetStudentLoginStep();
+  document.getElementById('stLoginIdentifier')?.focus();
+});
+
+document.getElementById('btnStudentForgotPass')?.addEventListener('click', async (e) => {
+  const identifier = studentLoginFlow.identifier || document.getElementById('stLoginIdentifier')?.value?.trim() || '';
+  if (!identifier) {
+    resetStudentLoginStep();
+    return;
+  }
+  const btn = e.currentTarget;
+  await withBusyButton(btn, async () => {
+    try {
+      const info = await api('/api/student/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ identifier }),
+      });
+      applyStudentLoginStep2(info, identifier);
+      showToast(info.whatsappSent
+        ? 'Novo código enviado no seu WhatsApp!'
+        : 'Novo código gerado! Peça o código na recepção.');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }, 'Gerando código...');
+});
+
+document.getElementById('studentLoginForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const submitBtn = e.currentTarget.querySelector('button[type="submit"]');
+  const submitBtn = document.getElementById('stLoginSubmitBtn') || e.currentTarget.querySelector('button[type="submit"]');
+  const identifier = document.getElementById('stLoginIdentifier')?.value?.trim() || '';
+  if (!identifier) {
+    showToast('Informe seu CPF ou WhatsApp.', true);
+    return;
+  }
+
+  if (studentLoginFlow.step === 'identifier') {
+    await withBusyButton(submitBtn, async () => {
+      try {
+        const info = await api('/api/student/auth/start', {
+          method: 'POST',
+          body: JSON.stringify({ identifier }),
+        });
+        if (!info.found) {
+          showToast(info.message || 'Cadastro não encontrado.', true);
+          return;
+        }
+        applyStudentLoginStep2(info, identifier);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }, 'Verificando...');
+    return;
+  }
+
+  const secret = document.getElementById('stLoginSecret')?.value || '';
+  if (!secret.trim()) {
+    showToast(studentLoginFlow.mode === 'code' ? 'Digite o código de 6 dígitos.' : 'Digite sua senha.', true);
+    return;
+  }
+
   await withBusyButton(submitBtn, async () => {
     try {
       await api('/api/student/auth/login', {
         method: 'POST',
-        body: JSON.stringify({
-          identifier: document.getElementById('stLoginIdentifier').value,
-          secret: document.getElementById('stLoginSecret').value,
-        }),
+        body: JSON.stringify({ identifier, secret }),
       });
       e.target.reset();
+      resetStudentLoginStep();
       await loadStudentPortal();
     } catch (err) {
       showToast(err.message, true);
     }
   }, 'Entrando...');
-});
-
-function toggleStudentFirstAccess(open) {
-  const loginForm = document.getElementById('studentLoginForm');
-  const firstForm = document.getElementById('studentFirstAccessForm');
-  if (!loginForm || !firstForm) {
-    if (open) location.reload();
-    return;
-  }
-  loginForm.classList.toggle('hidden', open);
-  firstForm.classList.toggle('hidden', !open);
-  if (open) {
-    const typed = document.getElementById('stLoginIdentifier')?.value?.trim() || '';
-    const firstId = document.getElementById('stFirstIdentifier');
-    if (firstId && typed && !firstId.value) firstId.value = typed;
-    document.getElementById('stFirstStatus')?.classList.add('hidden');
-  }
-}
-
-document.getElementById('btnOpenFirstAccess')?.addEventListener('click', () => {
-  toggleStudentFirstAccess(true);
-});
-
-document.getElementById('btnFirstAccessBack')?.addEventListener('click', () => {
-  toggleStudentFirstAccess(false);
-});
-
-document.getElementById('stFirstIdentifier')?.addEventListener('blur', async (e) => {
-  const val = String(e.target.value || '').trim();
-  const statusEl = document.getElementById('stFirstStatus');
-  const targetEl = document.getElementById('stFirstVerifyTarget');
-  if (!val || val.replace(/\D/g, '').length < 8) {
-    statusEl?.classList.add('hidden');
-    return;
-  }
-  try {
-    const info = await api('/api/student/auth/first-access/check', {
-      method: 'POST',
-      body: JSON.stringify({ identifier: val }),
-    });
-    if (!statusEl) return;
-    if (!info.found || info.hasPassword || info.needsReceptionUpdate) {
-      statusEl.textContent = info.message || '';
-      statusEl.style.color = '#f59e0b';
-      statusEl.classList.remove('hidden');
-      return;
-    }
-    if (targetEl) {
-      targetEl.textContent = info.verifyField === 'phone' ? 'telefone cadastrado' : 'CPF cadastrado';
-    }
-    statusEl.textContent = `Olá, ${info.firstName || 'Aluno'}! Confirme os 4 últimos dígitos e crie sua senha.`;
-    statusEl.style.color = '#10b981';
-    statusEl.classList.remove('hidden');
-  } catch {
-    statusEl?.classList.add('hidden');
-  }
-});
-
-document.getElementById('studentFirstAccessForm')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const pass = document.getElementById('stFirstPass')?.value || '';
-  const confirm = document.getElementById('stFirstPassConfirm')?.value || '';
-  if (pass !== confirm) {
-    showToast('As senhas não conferem.', true);
-    return;
-  }
-  const submitBtn = e.currentTarget.querySelector('button[type="submit"]');
-  await withBusyButton(submitBtn, async () => {
-    try {
-      await api('/api/student/auth/first-access', {
-        method: 'POST',
-        body: JSON.stringify({
-          identifier: document.getElementById('stFirstIdentifier')?.value || '',
-          verification: document.getElementById('stFirstVerify')?.value || '',
-          password: pass,
-        }),
-      });
-      e.target.reset();
-      toggleStudentFirstAccess(false);
-      await loadStudentPortal();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  }, 'Criando senha...');
 });
 
 async function clearStudentOfflineCache() {
@@ -1915,14 +1968,20 @@ document.getElementById('btnStRemovePhoto').addEventListener('click', async (e) 
 
 document.getElementById('stPasswordForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const newPassword = document.getElementById('stNewPassword').value;
+  const confirmEl = document.getElementById('stNewPasswordConfirm');
+  if (confirmEl && newPassword !== confirmEl.value) {
+    showToast('As senhas não conferem.', true);
+    return;
+  }
   const submitBtn = e.currentTarget.querySelector('button[type="submit"]');
   await withBusyButton(submitBtn, async () => {
     try {
       await api('/api/student/me/password', {
         method: 'PUT',
         body: JSON.stringify({
-          current_password: document.getElementById('stCurrentPassword').value,
-          new_password: document.getElementById('stNewPassword').value,
+          current_password: document.getElementById('stCurrentPassword')?.value || '',
+          new_password: newPassword,
         }),
       });
       e.target.reset();

@@ -3523,9 +3523,7 @@ window.openProfile = async (id) => {
     document.getElementById('profFitnessGoal').value = data.weeklyGoal ?? 3;
     document.getElementById('profFitnessGoalForm').querySelector('button').disabled = false;
     document.getElementById('profCreditSection').classList.toggle('hidden', m.access_role !== 'student');
-    document.getElementById('studentInviteCode').textContent = m.access_role === 'student'
-      ? (m.has_portal_password ? 'Portal: senha ativa' : 'Portal: aguardando 1º acesso (aluno escolhe a senha)')
-      : '';
+    renderStudentPortalCodeUi(m);
     document.getElementById('btnStudentResetPassword')?.classList.toggle('hidden', m.access_role !== 'student');
     document.getElementById('workoutForm').classList.add('hidden');
     state.profileLoadedTabs = new Set(['finance', 'personal', 'enrollments']);
@@ -9846,18 +9844,60 @@ document.getElementById('btnSwitchOperator')?.addEventListener('click', async ()
   showLoginOverlay({ mode: 'switch' });
 });
 
+function renderStudentPortalCodeUi(member) {
+  const box = document.getElementById('studentAccessCodeBox');
+  const valEl = document.getElementById('studentAccessCodeValue');
+  const output = document.getElementById('studentInviteCode');
+  if (!member || member.access_role !== 'student') {
+    box?.classList.add('hidden');
+    if (valEl) valEl.textContent = '';
+    if (output) output.textContent = '';
+    return;
+  }
+  const code = String(member.portal_access_code || '').trim();
+  if (code) {
+    if (valEl) valEl.textContent = code;
+    box?.classList.remove('hidden');
+    if (output) output.textContent = '1ª senha do aluno (vale até ele trocar no app)';
+  } else {
+    box?.classList.add('hidden');
+    if (valEl) valEl.textContent = '';
+    if (output) {
+      output.textContent = member.has_portal_password
+        ? 'Portal: senha pessoal ativa'
+        : 'Portal: aguardando 1º acesso';
+    }
+  }
+}
+
+document.getElementById('btnCopyStudentCode')?.addEventListener('click', async () => {
+  const code = document.getElementById('studentAccessCodeValue')?.textContent?.trim();
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    showToast(`Código ${code} copiado!`);
+  } catch {
+    showToast(`Código do aluno: ${code}`);
+  }
+});
+
 document.getElementById('btnStudentResetPassword')?.addEventListener('click', (event) => {
   const id = state.selectedProfileId;
   if (!id) return;
-  if (!confirm('Resetar a senha do portal deste aluno? No próximo acesso ele poderá escolher uma nova senha.')) return;
+  if (!confirm('Gerar um novo código de 6 dígitos para o portal deste aluno? A senha anterior deixará de funcionar.')) return;
   return withLoading(event.currentTarget, async () => {
-    const output = document.getElementById('studentInviteCode');
     try {
-      await api(`/api/members/${id}/portal-reset-password`, { method: 'POST' });
+      const res = await api(`/api/members/${id}/portal-reset-password`, { method: 'POST' });
       if (state.selectedProfileId === id) {
-        output.textContent = 'Senha resetada · aluno já pode criar nova senha no 1º acesso';
+        renderStudentPortalCodeUi({
+          access_role: 'student',
+          has_portal_password: true,
+          portal_access_code: res.code,
+        });
       }
-      showToast('Senha do portal resetada!');
+      showToast(res.whatsappSent
+        ? `Novo código ${res.code} gerado e enviado no WhatsApp!`
+        : `Novo código ${res.code} gerado! Informe ao aluno.`);
     } catch (err) {
       showToast(err.message, true);
     }
