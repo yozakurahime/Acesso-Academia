@@ -63,7 +63,7 @@ async function postSync(baseUrl, items, cfg, allowRelogin = true, provider = 'we
   return postSyncToTarget(cleanUrl, items, cfg, allowRelogin, provider, 8000);
 }
 
-const WELLHUB_URL = 'https://partners.gympass.com/validation/academia-oxigenio--3';
+const WELLHUB_URL = 'https://partners.gympass.com/new/validation/5d1c1ebf-fc65-4526-86e7-7257621cd470';
 const TOTALPASS_URL = 'https://booking.totalpass.com/br/check-ins';
 const GMAIL_TOTALPASS_SEARCH_URL = 'https://mail.google.com/mail/u/0/#search/totalpass+newer_than%3A1d';
 const isWellhubTab = (url = '') => /partners\.(gympass|wellhub)\.com\/(new\/)?validation\//i.test(url);
