@@ -1708,6 +1708,21 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     '/device/sync-logs',
     requireReception,
     handle(async (_req, res) => {
+      if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'cloud') {
+        const edgeOnline = edgeHub.hasConnectedEdge();
+        if (edgeOnline) {
+          edgeHub.enqueueCommand('sync_needed', {});
+        }
+        return res.json({
+          ok: true,
+          viaEdge: true,
+          inserted: 0,
+          logs: accessService._selectAccessLogs(50),
+          message: edgeOnline
+            ? 'Sincronização de logs solicitada ao Edge local.'
+            : 'Edge local desconectado; exibindo logs já sincronizados.',
+        });
+      }
       const result = await accessService.syncAccessLogs();
       res.json(result);
     }),
@@ -1827,6 +1842,11 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   );
 
   router.get('/device/users/:id/identity', requireReception, handle(async (req, res) => {
+    if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'cloud') {
+      const err = new Error('Consulta direta ao leitor facial disponível apenas no painel local (http://localhost:3000), pois o leitor fica na rede interna da academia.');
+      err.statusCode = 400;
+      throw err;
+    }
     res.json(await accessService.inspectDeviceLink(Number(req.params.id)));
   }));
 
