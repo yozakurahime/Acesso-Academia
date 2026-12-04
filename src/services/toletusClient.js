@@ -55,6 +55,8 @@ export class ToletusClient {
     this._wsClients = new Map();
     this._ipToSerial = new Map();
     this._wsWaiters = new Map();
+    this._wsConnectPromises = new Map();
+    this._liteNet3State = new Map();
   }
 
   getConfig(override = null) {
@@ -160,6 +162,9 @@ export class ToletusClient {
           + `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
         );
 
+        try { socket.setNoDelay(true); } catch {}
+        try { socket.setKeepAlive(true, 10000); } catch {}
+
         const remoteIp = String(socket.remoteAddress || '').replace(/^::ffff:/, '');
         const old = this._wsClients.get(serial);
         if (old && old.socket !== socket) {
@@ -169,12 +174,27 @@ export class ToletusClient {
         const keepAlive = setInterval(() => {
           if (socket.destroyed || !socket.writable) return;
           try { socket.write(encodeWsFrame(0x9, Buffer.alloc(0))); } catch {}
-        }, 15000);
+        }, 10000);
         keepAlive.unref?.();
 
         const client = { socket, serial, ip: remoteIp, keepAlive };
         this._wsClients.set(serial, client);
         if (remoteIp) this._ipToSerial.set(remoteIp, serial);
+
+        // Restaura configuracao de fluxo/tempo/visor automaticamente apos reconexao LiteNet3
+        if (remoteIp && this._liteNet3State.has(remoteIp)) {
+          const saved = this._liteNet3State.get(remoteIp);
+          const restoreTimer = setTimeout(() => {
+            if (this._wsClients.get(serial) !== client || socket.destroyed || !socket.writable) return;
+            for (const payloadObj of [saved.releaseTime, saved.flow, saved.display]) {
+              if (!payloadObj) continue;
+              try {
+                socket.write(encodeWsFrame(0x1, Buffer.from(JSON.stringify(payloadObj), 'utf8')));
+              } catch {}
+            }
+          }, 250);
+          restoreTimer.unref?.();
+        }
 
         const waiters = this._wsWaiters.get(serial);
         if (waiters) {
@@ -225,7 +245,7 @@ export class ToletusClient {
                 if (!this._wsClients.has(serial) && this._wsServer?.listening) {
                   this._ensureLiteNet3Connected(remoteIp, 7878).catch(() => {});
                 }
-              }, 3000);
+              }, 1000);
               t.unref?.();
             }
           }
@@ -294,53 +314,90 @@ export class ToletusClient {
       }
     }
 
-    const wsPort = await this._ensureWsServer();
-    const info = await this._discoverLiteNet3(ip, port);
-    const serial = String(info.serial);
-    this._ipToSerial.set(ip, serial);
-
-    const existingClient = this._wsClients.get(serial);
-    if (existingClient && !existingClient.socket.destroyed && existingClient.socket.writable) {
-      return existingClient;
+    if (this._wsConnectPromises.has(ip)) {
+      return this._wsConnectPromises.get(ip);
     }
 
-    const localIp = findLocalIpForTarget(ip);
-    const wsUri = `ws://${localIp}:${wsPort}`;
+    const connectPromise = (async () => {
+      const wsPort = await this._ensureWsServer();
+      const info = await this._discoverLiteNet3(ip, port);
+      const serial = String(info.serial);
+      this._ipToSerial.set(ip, serial);
 
-    await new Promise((resolve, reject) => {
-      const sock = dgram.createSocket('udp4');
-      const payload = Buffer.from(JSON.stringify({ update: 'server', data: { serial, uri: wsUri } }), 'utf8');
-      sock.send(payload, port, ip, (err) => {
-        try { sock.close(); } catch {}
-        if (err) reject(err);
-        else resolve();
+      const existingClient = this._wsClients.get(serial);
+      if (existingClient && !existingClient.socket.destroyed && existingClient.socket.writable) {
+        return existingClient;
+      }
+
+      const localIp = findLocalIpForTarget(ip);
+      const wsUri = `ws://${localIp}:${wsPort}`;
+
+      await new Promise((resolve, reject) => {
+        const sock = dgram.createSocket('udp4');
+        const payload = Buffer.from(JSON.stringify({ update: 'server', data: { serial, uri: wsUri } }), 'utf8');
+        sock.send(payload, port, ip, (err) => {
+          try { sock.close(); } catch {}
+          if (err) reject(err);
+          else resolve();
+        });
       });
-    });
 
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const list = this._wsWaiters.get(serial) || [];
+          this._wsWaiters.set(serial, list.filter((fn) => fn !== onConnect));
+          reject(new Error(`Catraca LiteNet3 (${ip}) nao conectou ao WebSocket ${wsUri}.`));
+        }, 10000);
+
+        const onConnect = (client) => {
+          clearTimeout(timer);
+          resolve(client);
+        };
+
         const list = this._wsWaiters.get(serial) || [];
-        this._wsWaiters.set(serial, list.filter((fn) => fn !== onConnect));
-        reject(new Error(`Catraca LiteNet3 (${ip}) nao conectou ao WebSocket ${wsUri}.`));
-      }, 10000);
+        list.push(onConnect);
+        this._wsWaiters.set(serial, list);
+      });
+    })();
 
-      const onConnect = (client) => {
-        clearTimeout(timer);
-        resolve(client);
-      };
-
-      const list = this._wsWaiters.get(serial) || [];
-      list.push(onConnect);
-      this._wsWaiters.set(serial, list);
-    });
+    this._wsConnectPromises.set(ip, connectPromise);
+    try {
+      return await connectPromise;
+    } finally {
+      if (this._wsConnectPromises.get(ip) === connectPromise) {
+        this._wsConnectPromises.delete(ip);
+      }
+    }
   }
 
-  async _sendLiteNet3Json(ip, port, payloadObj) {
+  _rememberLiteNet3State(ip, payloadObj) {
+    if (!ip || !payloadObj) return;
+    const prev = this._liteNet3State.get(ip) || {};
+    if (payloadObj.update === 'display') prev.display = payloadObj;
+    else if (payloadObj.update === 'flow') prev.flow = payloadObj;
+    else if (payloadObj.update === 'litenet3' && payloadObj.data?.releaseTime) prev.releaseTime = payloadObj;
+    else return;
+    this._liteNet3State.set(ip, prev);
+  }
+
+  async _sendLiteNet3Json(ip, port, payloadObj, retry = true) {
+    this._rememberLiteNet3State(ip, payloadObj);
     const client = await this._ensureLiteNet3Connected(ip, port);
     const frame = encodeWsFrame(0x1, Buffer.from(JSON.stringify(payloadObj), 'utf8'));
-    await new Promise((resolve, reject) => {
-      client.socket.write(frame, (err) => (err ? reject(err) : resolve()));
-    });
+    try {
+      await new Promise((resolve, reject) => {
+        client.socket.write(frame, (err) => (err ? reject(err) : resolve()));
+      });
+    } catch (err) {
+      try { client.socket.destroy(); } catch {}
+      if (this._wsClients.get(client.serial) === client) {
+        this._wsClients.delete(client.serial);
+      }
+      if (retry) {
+        return this._sendLiteNet3Json(ip, port, payloadObj, false);
+      }
+      throw err;
+    }
     this.lastSuccessAt = Date.now();
     this.lastError = null;
     return { ok: true, mock: false, protocol: 'litenet3-ws', serial: client.serial, ip, port };
