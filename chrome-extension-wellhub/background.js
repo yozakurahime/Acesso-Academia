@@ -67,7 +67,7 @@ const WELLHUB_URL = 'https://partners.gympass.com/new/validation/5d1c1ebf-fc65-4
 const TOTALPASS_URL = 'https://booking.totalpass.com/br/check-ins';
 const GMAIL_TOTALPASS_SEARCH_URL = 'https://mail.google.com/mail/u/0/#search/totalpass+newer_than%3A1d';
 const isWellhubTab = (url = '') => /partners\.(gympass|wellhub)\.com\/(new\/)?validation\//i.test(url);
-const isAnyWellhubTab = (url = '') => /(partners|auth)\.(gympass|wellhub)\.com/i.test(url);
+const isAnyWellhubTab = (url = '') => /\.(gympass|wellhub)\.com/i.test(url);
 const isTotalpassTab = (url = '') => /booking\.totalpass\.com\/br\/check-ins/i.test(url);
 const isAnyTotalpassTab = (url = '') => /booking\.totalpass\.com/i.test(url);
 const isGmailTab = (url = '') => /mail\.google\.com/i.test(url);

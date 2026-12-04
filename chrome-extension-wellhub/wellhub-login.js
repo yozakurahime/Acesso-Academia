@@ -29,10 +29,18 @@
     return buttons.find((b) => !b.disabled && /^(continuar|entrar|acessar|login|sign in|continue|next)$/i.test((b.textContent || '').trim())) || null;
   }
 
+  function isAutofilled(input) {
+    try {
+      return Boolean(input && input.matches(':-webkit-autofill'));
+    } catch {
+      return false;
+    }
+  }
+
   async function tryWellhubLogin() {
     if (hasCaptchaGate()) return false;
 
-    const emailInput = document.querySelector('input[type="email"], input[name="username"], input[name*="email" i], input[autocomplete="username"]');
+    const emailInput = document.querySelector('input[type="email"], input[name="username"], input[name*="email" i], input[autocomplete="username"], form input[type="text"]');
     const passInput = document.querySelector('input[type="password"]');
     if (!emailInput && !passInput) return false;
 
@@ -53,8 +61,8 @@
       setReactInputValue(passInput, cfg.wellhubPassword);
     }
 
-    const emailReady = !emailInput || Boolean(String(emailInput.value || '').trim());
-    const passReady = !passInput || Boolean(String(passInput.value || '').trim());
+    const emailReady = !emailInput || Boolean(String(emailInput.value || '').trim()) || isAutofilled(emailInput);
+    const passReady = !passInput || Boolean(String(passInput.value || '').trim()) || isAutofilled(passInput);
     if (!emailReady || !passReady) return false;
 
     const submitBtn = findSubmitButton();
