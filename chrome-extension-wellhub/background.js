@@ -67,12 +67,15 @@ const WELLHUB_URL = 'https://partners.gympass.com/validation/academia-oxigenio--
 const TOTALPASS_URL = 'https://booking.totalpass.com/br/check-ins';
 const GMAIL_TOTALPASS_SEARCH_URL = 'https://mail.google.com/mail/u/0/#search/totalpass+newer_than%3A1d';
 const isWellhubTab = (url = '') => /partners\.(gympass|wellhub)\.com\/(new\/)?validation\//i.test(url);
+const isAnyWellhubTab = (url = '') => /(partners|auth)\.(gympass|wellhub)\.com/i.test(url);
 const isTotalpassTab = (url = '') => /booking\.totalpass\.com\/br\/check-ins/i.test(url);
 const isAnyTotalpassTab = (url = '') => /booking\.totalpass\.com/i.test(url);
 const isGmailTab = (url = '') => /mail\.google\.com/i.test(url);
 
 let tempGmailTabId = null;
 let gmailPollTimer = null;
+let lastAutoOpenWellhubAt = 0;
+let lastAutoOpenTotalpassAt = 0;
 
 async function startGmailTotalpassLookup() {
   if (gmailPollTimer) {
@@ -144,52 +147,47 @@ async function tickPartnerTabs() {
 
 chrome.alarms?.create?.('oxigenio_partner_tick', { periodInMinutes: 0.5 });
 chrome.alarms?.onAlarm?.addListener((alarm) => {
-  if (alarm?.name === 'oxigenio_partner_tick') tickPartnerTabs().catch(() => {});
+  if (alarm?.name === 'oxigenio_partner_tick') {
+    tickPartnerTabs().catch(() => {});
+    ensurePartnerTabsOpen().catch(() => {});
+  }
 });
 setInterval(() => {
   tickPartnerTabs().catch(() => {});
+  ensurePartnerTabsOpen().catch(() => {});
 }, 2500);
 
 chrome.tabs?.onCreated?.addListener(() => checkRequiredTabs().catch(() => {}));
-chrome.tabs?.onRemoved?.addListener(() => checkRequiredTabs().catch(() => {}));
+chrome.tabs?.onRemoved?.addListener(() => {
+  checkRequiredTabs().catch(() => {});
+  setTimeout(() => ensurePartnerTabsOpen().catch(() => {}), 3000);
+});
 chrome.tabs?.onUpdated?.addListener((_tabId, info) => {
   if (info.url || info.status === 'complete') checkRequiredTabs().catch(() => {});
-
-async function ensurePartnerTabsOnStartup() {
-  const cfg = await getConfig();
-  if (!cfg.enabled || cfg.autoOpenPartnerTabs === false) return;
-  const status = await checkRequiredTabs();
-  if (!status.wellhubOpen) {
-    await chrome.tabs.create({ url: WELLHUB_URL, active: false }).catch(() => {});
-  }
-  if (!status.totalpassOpen) {
-    await chrome.tabs.create({ url: TOTALPASS_URL, active: false }).catch(() => {});
-  }
-}
-
-chrome.runtime?.onStartup?.addListener(() => {
-  setTimeout(() => {
-    ensurePartnerTabsOnStartup().catch(() => {});
-  }, 6000);
-});
 });
 checkRequiredTabs().catch(() => {});
 
-async function ensurePartnerTabsOnStartup() {
+async function ensurePartnerTabsOpen() {
   const cfg = await getConfig();
   if (!cfg.enabled || cfg.autoOpenPartnerTabs === false) return;
-  const status = await checkRequiredTabs();
-  if (!status.wellhubOpen) {
+  const tabs = await chrome.tabs.query({});
+  const hasAnyWellhub = tabs.some((t) => isAnyWellhubTab(t.url || ''));
+  const hasAnyTotalpass = tabs.some((t) => isAnyTotalpassTab(t.url || ''));
+  const now = Date.now();
+
+  if (!hasAnyWellhub && now - lastAutoOpenWellhubAt > 30_000) {
+    lastAutoOpenWellhubAt = now;
     await chrome.tabs.create({ url: WELLHUB_URL, active: false }).catch(() => {});
   }
-  if (!status.totalpassOpen) {
+  if (!hasAnyTotalpass && now - lastAutoOpenTotalpassAt > 30_000) {
+    lastAutoOpenTotalpassAt = now;
     await chrome.tabs.create({ url: TOTALPASS_URL, active: false }).catch(() => {});
   }
 }
 
 chrome.runtime?.onStartup?.addListener(() => {
   setTimeout(() => {
-    ensurePartnerTabsOnStartup().catch(() => {});
+    ensurePartnerTabsOpen().catch(() => {});
   }, 6000);
 });
 
