@@ -506,7 +506,8 @@ async function start() {
             .then(async (res) => {
               if (res?.protocol === 'litenet3-ws') {
                 await deviceService.applyTurnstileConfig(t.id).catch(() => {});
-                await toletus.setDisplayMessage('    OXIGENIO    ', '  BEM VINDO(A)  ', { ip: t.ip, port: t.port, enabled: true }).catch(() => {});
+                const idleBottom = t.default_direction === 'exit' ? '     SAIDA      ' : '  BEM VINDO(A)  ';
+                await toletus.setDisplayMessage('    OXIGENIO    ', idleBottom, { ip: t.ip, port: t.port, enabled: true }).catch(() => {});
               }
             })
             .catch(() => {});

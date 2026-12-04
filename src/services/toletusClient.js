@@ -586,7 +586,9 @@ export class ToletusClient {
 
   /** Libera entrada, saida ou ambos os lados. */
   async releaseDirection(direction = 'entry', message = 'BEM VINDO(A)', override = null) {
-    const effectiveMsg = !message || message === 'LIBERADO' || message === 'BEM VINDO' ? 'BEM VINDO(A)' : message;
+    const isExitDisplay = direction === 'exit' || String(override?.defaultDirection || '').trim().toLowerCase() === 'exit';
+    const defaultMsg = isExitDisplay ? 'ATE LOGO' : 'BEM VINDO(A)';
+    const effectiveMsg = !message || message === 'LIBERADO' || message === 'BEM VINDO' ? defaultMsg : message;
     const invertLiteNet3 = String(override?.defaultDirection || '').trim().toLowerCase() === 'exit';
     const releaseType = direction === 'both'
       ? 'Both'
@@ -608,8 +610,12 @@ export class ToletusClient {
         action: 'litenet3',
         data: {
           release: releaseType,
-          topRow: '    OXIGENIO    ',
-          bottomRow: effectiveMsg === 'BEM VINDO(A)' ? '  BEM VINDO(A)  ' : String(effectiveMsg).slice(0, 16),
+          topRow: isExitDisplay ? '    ATE LOGO    ' : '    OXIGENIO    ',
+          bottomRow: effectiveMsg === 'BEM VINDO(A)'
+            ? '  BEM VINDO(A)  '
+            : effectiveMsg === 'ATE LOGO'
+              ? '    ATE LOGO    '
+              : String(effectiveMsg).slice(0, 16),
         },
       }),
     );
