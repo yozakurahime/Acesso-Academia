@@ -345,7 +345,11 @@ async function start() {
       app.locals.edgeWatchdog = watchdogState;
 
       let probing = false;
-      let lastHostOnline = null;
+      let offlineStreak = 0;
+      let offlineAlertSent = false;
+      let lastOfflineAlertAt = 0;
+      const OFFLINE_ALERT_MIN_STREAK = 3; // ~90s seguidos sem internet (evita falso alerta em oscilações rápidas)
+      const OFFLINE_ALERT_COOLDOWN_MS = 10 * 60 * 1000;
       const runHardwareWatchdog = async () => {
         if (probing) return;
         probing = true;
@@ -359,14 +363,27 @@ async function start() {
             const nowOnline = !edgeSyncClient.lastError;
             watchdogState.hostConnected = nowOnline;
             watchdogState.hostError = edgeSyncClient.lastError || null;
-            if (!nowOnline && lastHostOnline !== false) {
-              desktopNotifier.notifyOfflineAlert({ port });
-            } else if (nowOnline && lastHostOnline === false) {
-              const pendingAfter = edgeSyncClient.getPendingOutboxCount() + edgeSyncClient.getPendingLogsCount();
-              const syncedCount = Math.max(0, pendingBefore - pendingAfter);
-              desktopNotifier.notifyOnlineRestored({ syncedCount });
+            if (!nowOnline) {
+              offlineStreak += 1;
+              const now = Date.now();
+              if (
+                !offlineAlertSent &&
+                offlineStreak >= OFFLINE_ALERT_MIN_STREAK &&
+                now - lastOfflineAlertAt >= OFFLINE_ALERT_COOLDOWN_MS
+              ) {
+                desktopNotifier.notifyOfflineAlert({ port });
+                offlineAlertSent = true;
+                lastOfflineAlertAt = now;
+              }
+            } else {
+              if (offlineAlertSent) {
+                const pendingAfter = edgeSyncClient.getPendingOutboxCount() + edgeSyncClient.getPendingLogsCount();
+                const syncedCount = Math.max(0, pendingBefore - pendingAfter);
+                desktopNotifier.notifyOnlineRestored({ syncedCount });
+              }
+              offlineStreak = 0;
+              offlineAlertSent = false;
             }
-            lastHostOnline = nowOnline;
           }
 
           if (cfg.controlid_mock_mode === 'true') {
