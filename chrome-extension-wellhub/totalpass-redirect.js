@@ -25,8 +25,15 @@
     ));
   }
 
+  function findSubmitButton() {
+    const direct = document.querySelector('button[type="submit"], input[type="submit"], form button:not([type="button"])');
+    if (direct && !direct.disabled) return direct;
+    const buttons = Array.from(document.querySelectorAll('form button, button'));
+    return buttons.find((b) => !b.disabled && /^(continuar|entrar|acessar|enviar|avan[çc]ar|pr[óo]ximo|receber|login|sign in|continue|next)$/i.test((b.textContent || '').trim())) || null;
+  }
+
   async function tryAutoLogin() {
-    const emailInput = document.querySelector('input[type="email"], input[name*="email" i]');
+    const emailInput = document.querySelector('input[type="email"], input[name*="email" i], input[placeholder*="e-mail" i], input[placeholder*="email" i]');
     const passInput = document.querySelector('input[type="password"]');
     const bodyText = String(document.body?.innerText || '').toLowerCase();
     const isLinkSentScreen = /enviamos um link|verifique seu e-?mail|link de acesso|check your email|magic link/i.test(bodyText);
@@ -60,7 +67,7 @@
       return false;
     }
 
-    const submitBtn = document.querySelector('button[type="submit"], form button:not([type="button"])');
+    const submitBtn = findSubmitButton();
     if (!submitBtn || submitBtn.disabled) return false;
 
     loginSubmitted = true;

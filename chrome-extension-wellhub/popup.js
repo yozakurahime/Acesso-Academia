@@ -62,6 +62,8 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     totalpassAutoLogin: document.getElementById('totalpassAutoLogin').checked,
     totalpassEmail: document.getElementById('totalpassEmail').value.trim(),
     totalpassPassword: document.getElementById('totalpassPassword').value,
+    totalpassLoginRequestedAt: 0,
+    wellhubLastLoginAt: 0,
   });
   const btn = document.getElementById('saveBtn');
   btn.textContent = 'Salvo!';

@@ -1,6 +1,4 @@
 (() => {
-  if (/\/(new\/)?validation\//i.test(location.pathname)) return;
-
   let lastStepSignature = '';
   let timer = null;
 
@@ -26,7 +24,7 @@
     const direct = document.querySelector('button[type="submit"], input[type="submit"]');
     if (direct && !direct.disabled) return direct;
     const buttons = Array.from(document.querySelectorAll('form button, button'));
-    return buttons.find((b) => !b.disabled && /^(continuar|entrar|acessar|login|sign in|continue|next)$/i.test((b.textContent || '').trim())) || null;
+    return buttons.find((b) => !b.disabled && /^(continuar|entrar|acessar|enviar|avan[çc]ar|login|sign in|continue|next)$/i.test((b.textContent || '').trim())) || null;
   }
 
   function isAutofilled(input) {
