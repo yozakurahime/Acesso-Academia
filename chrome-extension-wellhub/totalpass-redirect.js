@@ -41,7 +41,7 @@
       return false;
     }
 
-    if (!emailInput || !passInput || loginSubmitted) return false;
+    if (!emailInput || loginSubmitted) return false;
     if (hasCaptchaGate()) return false;
 
     const data = await chrome.storage.local.get({
@@ -50,7 +50,10 @@
       totalpassPassword: '',
       totalpassLoginRequestedAt: 0,
     });
-    if (data.totalpassAutoLogin === false || !data.totalpassEmail || !data.totalpassPassword) {
+    if (data.totalpassAutoLogin === false || !data.totalpassEmail) {
+      return false;
+    }
+    if (passInput && !data.totalpassPassword) {
       return false;
     }
     if (Date.now() - Number(data.totalpassLoginRequestedAt || 0) < 90_000) {
@@ -62,7 +65,9 @@
 
     loginSubmitted = true;
     setReactInputValue(emailInput, data.totalpassEmail);
-    setReactInputValue(passInput, data.totalpassPassword);
+    if (passInput && data.totalpassPassword) {
+      setReactInputValue(passInput, data.totalpassPassword);
+    }
     await chrome.storage.local.set({ totalpassLoginRequestedAt: Date.now() });
     setTimeout(() => {
       submitBtn.click();
