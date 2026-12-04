@@ -631,7 +631,7 @@ export class ToletusClient {
     );
   }
 
-  /** Configura o tempo de liberacao (0x020A) em milissegundos na placa LiteNet2 ou segundos na LiteNet3. */
+  /** Configura o tempo de liberacao (0x020A) em milissegundos na placa LiteNet2 e LiteNet3. */
   async setReleaseDuration(seconds = 5, override = null) {
     const ms = Math.max(1000, Math.min(60000, Math.round(Number(seconds || 5) * 1000)));
     return this._withLiteNet3Fallback(
@@ -643,7 +643,7 @@ export class ToletusClient {
       },
       (cfg) => this._sendLiteNet3Json(cfg.ip, cfg.port, {
         update: 'litenet3',
-        data: { releaseTime: Math.round(ms / 1000) },
+        data: { releaseTime: ms },
       }),
     );
   }
