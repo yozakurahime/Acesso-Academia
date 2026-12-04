@@ -631,10 +631,10 @@ export class ToletusClient {
     );
   }
 
-  /** Configura o tempo de liberacao (0x020A em ms na LiteNet2; 1..10s na LiteNet3). */
+  /** Configura o tempo de liberacao (0x020A em ms na LiteNet2; 1000..5000ms na LiteNet3). */
   async setReleaseDuration(seconds = 5, override = null) {
     const ms = Math.max(1000, Math.min(60000, Math.round(Number(seconds || 5) * 1000)));
-    const liteNet3Sec = Math.max(1, Math.min(10, Math.round(ms / 1000)));
+    const liteNet3Ms = Math.max(1000, Math.min(5000, ms));
     return this._withLiteNet3Fallback(
       override,
       () => {
@@ -644,7 +644,7 @@ export class ToletusClient {
       },
       (cfg) => this._sendLiteNet3Json(cfg.ip, cfg.port, {
         update: 'litenet3',
-        data: { releaseTime: liteNet3Sec },
+        data: { releaseTime: liteNet3Ms },
       }),
     );
   }
