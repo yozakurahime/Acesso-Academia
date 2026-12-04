@@ -120,6 +120,18 @@ test('createDesktopNotifier envia JSON por stdin no Windows e encerra com segura
   const parsed = JSON.parse(written[0]);
   assert.equal(parsed.body, 'João Pedro\nToletus');
 
+  assert.equal(notifier.notifyOfflineAlert({ port: 3000 }), true);
+  const offlinePayload = JSON.parse(written[1]);
+  assert.equal(offlinePayload.level, 'warning');
+  assert.equal(offlinePayload.persistent, true);
+  assert.equal(offlinePayload.actionUrl, 'http://localhost:3000');
+  assert.equal(offlinePayload.actionLabel, 'Abrir sistema offline');
+
+  assert.equal(notifier.notifyOnlineRestored({ syncedCount: 3 }), true);
+  const onlinePayload = JSON.parse(written[2]);
+  assert.equal(onlinePayload.level, 'info');
+  assert.match(onlinePayload.body, /3 registro\(s\)/);
+
   notifier.stop();
   assert.equal(ended, true);
   assert.equal(killed, true);

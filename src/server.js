@@ -345,17 +345,28 @@ async function start() {
       app.locals.edgeWatchdog = watchdogState;
 
       let probing = false;
+      let lastHostOnline = null;
       const runHardwareWatchdog = async () => {
         if (probing) return;
         probing = true;
         try {
           const cfg = store.getSettings();
           if (edgeSyncClient) {
+            const pendingBefore = edgeSyncClient.getPendingOutboxCount() + edgeSyncClient.getPendingLogsCount();
             if (edgeSyncClient.lastError) {
               await edgeSyncClient.syncOnce().catch(() => {});
             }
-            watchdogState.hostConnected = !edgeSyncClient.lastError;
+            const nowOnline = !edgeSyncClient.lastError;
+            watchdogState.hostConnected = nowOnline;
             watchdogState.hostError = edgeSyncClient.lastError || null;
+            if (!nowOnline && lastHostOnline !== false) {
+              desktopNotifier.notifyOfflineAlert({ port });
+            } else if (nowOnline && lastHostOnline === false) {
+              const pendingAfter = edgeSyncClient.getPendingOutboxCount() + edgeSyncClient.getPendingLogsCount();
+              const syncedCount = Math.max(0, pendingBefore - pendingAfter);
+              desktopNotifier.notifyOnlineRestored({ syncedCount });
+            }
+            lastHostOnline = nowOnline;
           }
 
           if (cfg.controlid_mock_mode === 'true') {

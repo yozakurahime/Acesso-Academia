@@ -162,10 +162,20 @@ function Show-DesktopToast {
     [string]$Level = 'info',
     [int]$MemberId = 0,
     [int]$PartnerRequestId = 0,
-    [bool]$Persistent = $false
+    [bool]$Persistent = $false,
+    [string]$ActionUrl = '',
+    [string]$ActionLabel = ''
   )
 
-  $clickHandler = if ($MemberId -gt 0) {
+  $clickHandler = if ($ActionUrl -and $ActionUrl.Trim()) {
+    $actionUrlCopy = $ActionUrl.Trim()
+    {
+      try {
+        Start-Process $actionUrlCopy | Out-Null
+      } catch {
+      }
+    }.GetNewClosure()
+  } elseif ($MemberId -gt 0) {
     $memberIdCopy = $MemberId
     {
       try {
@@ -189,8 +199,9 @@ function Show-DesktopToast {
   $accentColor = if ($isError) { [System.Drawing.Color]::FromArgb(239, 68, 68) } elseif ($isWarning) { [System.Drawing.Color]::FromArgb(245, 158, 11) } else { [System.Drawing.Color]::FromArgb(16, 185, 129) }
   $titleColor = if ($isError) { [System.Drawing.Color]::FromArgb(248, 113, 113) } elseif ($isWarning) { [System.Drawing.Color]::FromArgb(251, 191, 36) } else { [System.Drawing.Color]::FromArgb(52, 211, 153) }
 
+  $hasActionButton = ($PartnerRequestId -le 0) -and ($ActionUrl -and $ActionUrl.Trim()) -and ($ActionLabel -and $ActionLabel.Trim())
   $popup = New-Object ToastPopupForm
-  if ($PartnerRequestId -gt 0) {
+  if ($PartnerRequestId -gt 0 -or $hasActionButton) {
     $popup.Size = New-Object System.Drawing.Size(360, 128)
   }
   $popup.ApplyRoundedCorners(12)
@@ -319,6 +330,36 @@ function Show-DesktopToast {
     $btnNo.add_Click({ & $sendPartnerAction 'cancel' }.GetNewClosure())
     $popup.Controls.Add($btnYes)
     $popup.Controls.Add($btnNo)
+  } elseif ($hasActionButton) {
+    $btnOpenAction = New-Object System.Windows.Forms.Button
+    $btnOpenAction.Text = $ActionLabel.Trim()
+    $btnOpenAction.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+    $btnOpenAction.FlatAppearance.BorderSize = 0
+    $btnOpenAction.BackColor = [System.Drawing.Color]::FromArgb(245, 158, 11)
+    $btnOpenAction.ForeColor = [System.Drawing.Color]::FromArgb(15, 23, 42)
+    $btnOpenAction.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $btnOpenAction.Location = New-Object System.Drawing.Point(16, 86)
+    $btnOpenAction.Size = New-Object System.Drawing.Size(222, 30)
+    $btnOpenAction.Cursor = [System.Windows.Forms.Cursors]::Hand
+
+    $btnDismiss = New-Object System.Windows.Forms.Button
+    $btnDismiss.Text = 'Fechar'
+    $btnDismiss.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+    $btnDismiss.FlatAppearance.BorderSize = 0
+    $btnDismiss.BackColor = [System.Drawing.Color]::FromArgb(51, 65, 85)
+    $btnDismiss.ForeColor = [System.Drawing.Color]::White
+    $btnDismiss.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $btnDismiss.Location = New-Object System.Drawing.Point(246, 86)
+    $btnDismiss.Size = New-Object System.Drawing.Size(96, 30)
+    $btnDismiss.Cursor = [System.Windows.Forms.Cursors]::Hand
+
+    $btnOpenAction.add_Click({
+      & $clickHandler
+      & $closePopup
+    }.GetNewClosure())
+    $btnDismiss.add_Click($closePopup)
+    $popup.Controls.Add($btnOpenAction)
+    $popup.Controls.Add($btnDismiss)
   } else {
     $popup.add_Click($clickHandler)
   }
@@ -365,7 +406,9 @@ $timer.add_Tick({
       $memberId = if ($payload.memberId) { [int]$payload.memberId } else { 0 }
       $partnerReqId = if ($payload.partnerRequestId) { [int]$payload.partnerRequestId } else { 0 }
       $persistent = [bool]($payload.persistent)
-      Show-DesktopToast -Title $title -Body $body -TimeoutMs $timeoutMs -Level $level -MemberId $memberId -PartnerRequestId $partnerReqId -Persistent $persistent
+      $actionUrl = if ($payload.actionUrl) { [string]$payload.actionUrl } else { '' }
+      $actionLabel = if ($payload.actionLabel) { [string]$payload.actionLabel } else { '' }
+      Show-DesktopToast -Title $title -Body $body -TimeoutMs $timeoutMs -Level $level -MemberId $memberId -PartnerRequestId $partnerReqId -Persistent $persistent -ActionUrl $actionUrl -ActionLabel $actionLabel
     } catch {
       [Console]::Error.WriteLine($_.Exception.Message)
     }

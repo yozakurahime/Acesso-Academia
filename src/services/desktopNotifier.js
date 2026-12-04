@@ -64,6 +64,40 @@ export function formatPartnerRequestNotification(req = {}) {
   };
 }
 
+export function formatOfflineAlertNotification({ port = 3000 } = {}) {
+  const timeText = new Date().toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const localUrl = `http://localhost:${Number(port) || 3000}`;
+  return {
+    title: `Sem internet · Modo Offline · ${timeText}`,
+    body: `Abra o sistema offline (${localUrl})\nCatraca e recepção continuam funcionando`,
+    level: 'warning',
+    timeoutMs: 0,
+    persistent: true,
+    actionUrl: localUrl,
+    actionLabel: 'Abrir sistema offline',
+  };
+}
+
+export function formatOnlineRestoredNotification({ syncedCount = 0 } = {}) {
+  const timeText = new Date().toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  return {
+    title: `Internet restaurada · ${timeText}`,
+    body: syncedCount > 0
+      ? `${syncedCount} registro(s) offline sincronizado(s)\nConexão com a nuvem normalizada`
+      : 'Conexão com a nuvem restabelecida\nSincronização automática ativa',
+    level: 'info',
+    timeoutMs: 7000,
+  };
+}
+
 /**
  * Exibe notificações nativas na área de trabalho do Windows (independente do navegador)
  * usando um processo PowerShell persistente com NotifyIcon.
@@ -84,6 +118,8 @@ export function createDesktopNotifier({
       notifyTurnstileRelease: () => false,
       notifyTurnstileDenied: () => false,
       notifyPartnerRequest: () => false,
+      notifyOfflineAlert: () => false,
+      notifyOnlineRestored: () => false,
       stop: () => {},
     };
   }
@@ -97,6 +133,8 @@ export function createDesktopNotifier({
       notifyTurnstileRelease: () => false,
       notifyTurnstileDenied: () => false,
       notifyPartnerRequest: () => false,
+      notifyOfflineAlert: () => false,
+      notifyOnlineRestored: () => false,
       stop: () => {},
     };
   }
@@ -175,6 +213,8 @@ export function createDesktopNotifier({
   const notifyTurnstileRelease = (event) => notify(formatTurnstileReleaseNotification(event));
   const notifyTurnstileDenied = (event) => notify(formatTurnstileDeniedNotification(event));
   const notifyPartnerRequest = (req) => notify(formatPartnerRequestNotification(req));
+  const notifyOfflineAlert = (opts = {}) => notify(formatOfflineAlertNotification({ port, ...opts }));
+  const notifyOnlineRestored = (opts = {}) => notify(formatOnlineRestoredNotification(opts));
 
   const stop = () => {
     if (stopped) return;
@@ -201,6 +241,8 @@ export function createDesktopNotifier({
     notifyTurnstileRelease,
     notifyTurnstileDenied,
     notifyPartnerRequest,
+    notifyOfflineAlert,
+    notifyOnlineRestored,
     stop,
   };
 }
