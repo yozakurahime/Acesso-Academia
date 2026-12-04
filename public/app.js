@@ -2404,7 +2404,7 @@ function matchMemberSearch(entry, query, digits) {
   const cleanQuery = query.startsWith('#') ? query.slice(1).trim() : query;
   if (!cleanQuery) return true;
   if (entry.idText === cleanQuery) return true;
-  if (digits && (entry.documentDigits.includes(digits) || entry.phoneDigits.includes(digits) || entry.idText === digits)) {
+  if (digits && (entry.documentDigits.includes(digits) || entry.phoneDigits.includes(digits) || entry.idText === digits || (entry.portalCode && entry.portalCode.includes(digits)))) {
     return true;
   }
   const tokens = cleanQuery.split(/\s+/).filter(Boolean);
@@ -2952,7 +2952,7 @@ function renderMembersTable() {
     const cleanQ = q.startsWith('#') ? q.slice(1).trim() : q;
     matchedEntries.sort((a, b) => {
       const score = (e) => {
-        if (e.idText === cleanQ) return 0;
+        if (e.idText === cleanQ || (e.portalCode && e.portalCode === cleanQ)) return 0;
         if (e.name.startsWith(cleanQ)) return 1;
         if (digits && e.documentDigits.startsWith(digits)) return 2;
         return 3;
@@ -3037,12 +3037,13 @@ function buildMemberSearchEntry(member) {
   const document = normalizeSearch(member.document);
   const phone = normalizeSearch(member.phone);
   const idText = String(member.id || '');
+  const portalCode = normalizeSearch(member.portal_access_code);
   const wellhubId = normalizeSearch(member.wellhub_id);
   const partner = normalizeSearch(member.partner_provider);
   const plan = normalizeSearch(member.plan_name);
   const modality = normalizeSearch(member.modality_name);
-  const searchBlob = `${name} ${document} ${phone} #${idText} ${idText} ${wellhubId} ${partner} ${plan} ${modality}`.trim();
-  return { member, name, document, phone, idText, searchBlob, documentDigits: numericSearch(document), phoneDigits: numericSearch(phone) };
+  const searchBlob = `${name} ${document} ${phone} #${idText} ${idText} ${portalCode} ${wellhubId} ${partner} ${plan} ${modality}`.trim();
+  return { member, name, document, phone, idText, portalCode, searchBlob, documentDigits: numericSearch(document), phoneDigits: numericSearch(phone) };
 }
 
 function recomputeMemberCounts() {
@@ -9888,6 +9889,12 @@ document.getElementById('btnStudentResetPassword')?.addEventListener('click', (e
   return withLoading(event.currentTarget, async () => {
     try {
       const res = await api(`/api/members/${id}/portal-reset-password`, { method: 'POST' });
+      const cachedMember = state.allMembers.find((item) => Number(item.id) === Number(id));
+      if (cachedMember) {
+        cachedMember.portal_access_code = res.code;
+        cachedMember.has_portal_password = true;
+        rebuildMemberSearchIndex();
+      }
       if (state.selectedProfileId === id) {
         renderStudentPortalCodeUi({
           access_role: 'student',

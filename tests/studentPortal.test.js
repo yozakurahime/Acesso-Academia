@@ -797,9 +797,17 @@ test('portal do aluno: tela unica inteligente gera codigo de 6 digitos como 1a s
   assert.equal(start2.mode, 'code');
   assert.equal(start2.code, start1.code);
 
-  // Recepção enxerga o codigo no perfil do aluno
+  // Recepção enxerga o codigo no perfil do aluno e consegue buscar pelo codigo ou ID
   const profileForReception = gymService.getMemberProfile(alunoId);
   assert.equal(profileForReception.member.portal_access_code, start1.code);
+  const accessService = new AccessService(store);
+  const byCode = accessService.listMembers(start1.code, { summary: true });
+  assert.equal(byCode.length, 1);
+  assert.equal(byCode[0].id, alunoId);
+  assert.equal(byCode[0].portal_access_code, start1.code);
+  const byId = accessService.listMembers(`#${alunoId}`, { summary: true });
+  assert.equal(byId.length, 1);
+  assert.equal(byId[0].id, alunoId);
 
   // Aluno entra normalmente usando o codigo de 6 digitos (e pode sair/entrar de novo)
   const logged1 = portal.authenticateStudent('99988877766', start1.code);

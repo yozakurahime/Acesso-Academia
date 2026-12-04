@@ -1031,7 +1031,7 @@ export class AccessService {
     const q = `%${trimmed}%`;
     const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
     const fields = summary
-      ? `m.id, m.name, m.document, m.phone, m.access_role, m.partner_provider, m.wellhub_id,
+      ? `m.id, m.name, m.document, m.phone, m.access_role, m.partner_provider, m.wellhub_id, m.portal_access_code,
         CASE WHEN m.access_role = 'student' THEN e.plan_id END AS plan_id, m.status,
         CASE WHEN m.access_role = 'student' THEN e.ends_on END AS valid_until,
         CASE WHEN m.access_role <> 'student' THEN 'active'
@@ -1043,12 +1043,13 @@ export class AccessService {
              AND e.ends_on BETWEEN ? AND date(?, '-1 day') THEN 1 ELSE 0 END AS in_grace,
         m.face_registered, m.last_sync_error, mod.name AS modality_name, p.name AS plan_name`
       : 'm.*, p.name AS plan_name, p.price_cents AS plan_price_cents, p.duration_days AS plan_duration_days';
+    const cleanId = trimmed.replace(/^#/, '');
     const whereClause = trimmed
-      ? `WHERE m.name LIKE ? OR COALESCE(m.document, '') LIKE ? OR COALESCE(m.phone, '') LIKE ? OR COALESCE(m.wellhub_id, '') LIKE ?`
+      ? `WHERE m.name LIKE ? OR COALESCE(m.document, '') LIKE ? OR COALESCE(m.phone, '') LIKE ? OR COALESCE(m.wellhub_id, '') LIKE ? OR COALESCE(m.portal_access_code, '') LIKE ? OR CAST(m.id AS TEXT) = ?`
       : '';
     const params = [
       ...(summary ? [this.enrollmentCutoff(today), this.enrollmentCutoff(today), today] : []),
-      ...(trimmed ? [q, q, q, q] : []),
+      ...(trimmed ? [q, q, q, q, q, cleanId] : []),
     ];
     const members = this.store.all(
       `SELECT ${fields}
