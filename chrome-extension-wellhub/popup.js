@@ -5,6 +5,9 @@ const DEFAULTS = {
   apiUrl: 'https://sistema.academiaoxigenio.com',
   username: '',
   password: '',
+  totalpassAutoLogin: true,
+  totalpassEmail: '',
+  totalpassPassword: '',
   lastSyncAt: '',
   lastError: '',
   lastMatched: [],
@@ -19,6 +22,9 @@ async function load() {
   document.getElementById('username').value = data.username || '';
   document.getElementById('password').value = data.password || '';
   document.getElementById('refreshSeconds').value = data.refreshSeconds || 8;
+  document.getElementById('totalpassAutoLogin').checked = data.totalpassAutoLogin !== false;
+  document.getElementById('totalpassEmail').value = data.totalpassEmail || '';
+  document.getElementById('totalpassPassword').value = data.totalpassPassword || '';
 
   const box = document.getElementById('statusBox');
   const lines = [];
@@ -41,6 +47,9 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     username: document.getElementById('username').value.trim(),
     password: document.getElementById('password').value,
     refreshSeconds: Math.max(4, Number(document.getElementById('refreshSeconds').value) || 8),
+    totalpassAutoLogin: document.getElementById('totalpassAutoLogin').checked,
+    totalpassEmail: document.getElementById('totalpassEmail').value.trim(),
+    totalpassPassword: document.getElementById('totalpassPassword').value,
   });
   const btn = document.getElementById('saveBtn');
   btn.textContent = 'Salvo!';

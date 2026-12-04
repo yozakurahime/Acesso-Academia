@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Oxigênio · Wellhub & TotalPass Auto Check-in",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Vigia os painéis do Wellhub/Gympass e TotalPass abertos, confirma check-ins pendentes e libera automaticamente no sistema Oxigênio.",
   "permissions": ["storage", "tabs", "alarms"],
   "host_permissions": [
     "https://partners.gympass.com/*",
     "https://partners.wellhub.com/*",
     "https://booking.totalpass.com/*",
+    "https://mail.google.com/*",
     "https://sistema.academiaoxigenio.com/*",
     "http://localhost/*"
   ],
@@ -28,9 +29,16 @@
     },
     {
       "matches": [
-        "https://booking.totalpass.com/br*"
+        "https://booking.totalpass.com/*"
       ],
       "js": ["totalpass-redirect.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://mail.google.com/*"
+      ],
+      "js": ["gmail-totalpass.js"],
       "run_at": "document_idle"
     },
     {

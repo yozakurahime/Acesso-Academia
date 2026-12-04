@@ -64,8 +64,44 @@ async function postSync(baseUrl, items, cfg, allowRelogin = true, provider = 'we
 
 const WELLHUB_URL = 'https://partners.gympass.com/validation/academia-oxigenio--3';
 const TOTALPASS_URL = 'https://booking.totalpass.com/br/check-ins';
+const GMAIL_TOTALPASS_SEARCH_URL = 'https://mail.google.com/mail/u/0/#search/totalpass';
 const isWellhubTab = (url = '') => /partners\.(gympass|wellhub)\.com\/(new\/)?validation\//i.test(url);
 const isTotalpassTab = (url = '') => /booking\.totalpass\.com\/br\/check-ins/i.test(url);
+const isAnyTotalpassTab = (url = '') => /booking\.totalpass\.com/i.test(url);
+const isGmailTab = (url = '') => /mail\.google\.com/i.test(url);
+
+let tempGmailTabId = null;
+let gmailPollTimer = null;
+
+async function startGmailTotalpassLookup() {
+  if (gmailPollTimer) {
+    clearInterval(gmailPollTimer);
+    gmailPollTimer = null;
+  }
+  const tabs = await chrome.tabs.query({});
+  let gmailTab = tabs.find((t) => isGmailTab(t.url || ''));
+  if (!gmailTab) {
+    gmailTab = await chrome.tabs.create({ url: GMAIL_TOTALPASS_SEARCH_URL, active: false });
+    tempGmailTabId = gmailTab?.id || null;
+  } else {
+    tempGmailTabId = null;
+  }
+
+  let attempts = 0;
+  gmailPollTimer = setInterval(async () => {
+    attempts += 1;
+    if (attempts > 18) {
+      clearInterval(gmailPollTimer);
+      gmailPollTimer = null;
+      return;
+    }
+    const allTabs = await chrome.tabs.query({});
+    const target = allTabs.find((t) => isGmailTab(t.url || ''));
+    if (target?.id) {
+      chrome.tabs.sendMessage(target.id, { type: 'OXIGENIO_FIND_TOTALPASS_LINK' }).catch(() => {});
+    }
+  }, 2500);
+}
 
 async function checkRequiredTabs() {
   const cfg = await getConfig();
@@ -130,6 +166,35 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'OPEN_PARTNER_TAB') {
     const url = message.provider === 'totalpass' ? TOTALPASS_URL : WELLHUB_URL;
     chrome.tabs.create({ url }).then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  if (message?.type === 'TOTALPASS_LOGIN_REQUESTED') {
+    setTimeout(() => {
+      startGmailTotalpassLookup().catch(() => {});
+    }, 3500);
+    sendResponse({ ok: true });
+    return false;
+  }
+  if (message?.type === 'TOTALPASS_MAGIC_LINK' && message.url) {
+    if (gmailPollTimer) {
+      clearInterval(gmailPollTimer);
+      gmailPollTimer = null;
+    }
+    (async () => {
+      const tabs = await chrome.tabs.query({});
+      const tpTab = tabs.find((t) => isAnyTotalpassTab(t.url || ''));
+      if (tpTab?.id) {
+        await chrome.tabs.update(tpTab.id, { url: message.url });
+      } else {
+        await chrome.tabs.create({ url: message.url });
+      }
+      if (tempGmailTabId) {
+        const closeId = tempGmailTabId;
+        tempGmailTabId = null;
+        setTimeout(() => chrome.tabs.remove(closeId).catch(() => {}), 1500);
+      }
+      sendResponse({ ok: true });
+    })().catch(() => sendResponse({ ok: false }));
     return true;
   }
   if (message?.type !== 'WELLHUB_SYNC_CHECKINS') return false;
