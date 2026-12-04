@@ -336,6 +336,8 @@ export class EdgeSyncClient {
     this.fetchFn = fetchFn;
     this.syncIntervalMs = syncIntervalMs;
     this.logSyncIntervalMs = 5000;
+    this.deviceLogPollIntervalMs = 5 * 60 * 1000;
+    this._lastDeviceLogPollAt = 0;
     this.reconnectDelayMs = reconnectDelayMs;
     this._stopped = false;
     this._syncTimer = null;
@@ -626,10 +628,6 @@ export class EdgeSyncClient {
   async syncLogsOnly() {
     if (this._syncing) return;
     try {
-      const syncLogsFn = this.accessService?.syncAccessLogs || this.accessService?.syncLogsFromControlId;
-      if (typeof syncLogsFn === 'function') {
-        await syncLogsFn.call(this.accessService).catch(() => {});
-      }
       await this.pushPendingLogs().catch(() => {});
     } catch {
       // ignore transient log sync errors
@@ -640,8 +638,10 @@ export class EdgeSyncClient {
     if (this._syncing) return;
     this._syncing = true;
     try {
+      const now = Date.now();
       const syncLogsFn = this.accessService?.syncAccessLogs || this.accessService?.syncLogsFromControlId;
-      if (typeof syncLogsFn === 'function') {
+      if (typeof syncLogsFn === 'function' && now - this._lastDeviceLogPollAt >= this.deviceLogPollIntervalMs) {
+        this._lastDeviceLogPollAt = now;
         await syncLogsFn.call(this.accessService).catch(() => {});
       }
       await this.pushPendingOutbox();
