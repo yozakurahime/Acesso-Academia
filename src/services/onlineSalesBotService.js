@@ -190,10 +190,34 @@ export class OnlineSalesBotService {
     return items;
   }
 
+  _studentLookupColumns() {
+    return 'id, name, document, phone, email, status, valid_until, plan_id, modality_id, access_role, frozen_until, frozen_started_at, partner_provider, wellhub_id, manual_access, portal_access_code, whatsapp_opt_out, updated_at';
+  }
+
+  _findStudentsByPhone(phone) {
+    const clean = String(phone || '').replace(/\D/g, '');
+    const tail = clean.slice(-8);
+    const cols = this._studentLookupColumns();
+    const rows = tail.length >= 6
+      ? this.store.all(`SELECT ${cols} FROM members WHERE access_role = 'student' AND phone LIKE ?`, [`%${tail}`])
+      : this.store.all(`SELECT ${cols} FROM members WHERE access_role = 'student' AND COALESCE(phone, '') <> ''`);
+    return rows.filter((m) => areEquivalentBrPhones(m.phone, phone));
+  }
+
+  _findStudentsByCpf(cpfDigits) {
+    const digits = String(cpfDigits || '').replace(/\D/g, '');
+    if (digits.length !== 11) return [];
+    const cols = this._studentLookupColumns();
+    const tail = digits.slice(-4);
+    const rows = this.store.all(
+      `SELECT ${cols} FROM members WHERE access_role = 'student' AND COALESCE(document, '') <> '' AND REPLACE(REPLACE(REPLACE(document, '.', ''), '-', ''), ' ', '') LIKE ?`,
+      [`%${tail}`],
+    );
+    return rows.filter((m) => normalizeStoredCpfDigits(m.document) === digits);
+  }
+
   _findBillableMembersByPhone(phone) {
-    const rows = this.store.all("SELECT * FROM members WHERE access_role = 'student'");
-    const matches = rows.filter((m) => areEquivalentBrPhones(m.phone, phone));
-    return this._resolveBillableList(matches);
+    return this._resolveBillableList(this._findStudentsByPhone(phone));
   }
 
   _findMembersByQuery(rawQuery) {
@@ -202,23 +226,19 @@ export class OnlineSalesBotService {
       .trim();
     if (!cleaned) return [];
     const digits = extractCpfDigits(cleaned);
-    const rows = this.store.all("SELECT * FROM members WHERE access_role = 'student'");
-
-    let matches = [];
     if (digits.length === 11) {
-      matches = rows.filter((m) => normalizeStoredCpfDigits(m.document) === digits);
+      const cpfMatches = this._findStudentsByCpf(digits);
+      if (cpfMatches.length) return cpfMatches;
     }
-    // Exige ao menos 2 palavras relevantes para evitar enumeração por primeiro nome
+
+    const needle = stripAccents(cleaned);
+    if (!needle.includes(' ') || needle.length < 6) return [];
+    const rows = this.store.all(`SELECT ${this._studentLookupColumns()} FROM members WHERE access_role = 'student'`);
+    let matches = rows.filter((m) => stripAccents(m.name) === needle);
     if (!matches.length) {
-      const needle = stripAccents(cleaned);
-      if (needle.includes(' ') && needle.length >= 6) {
-        matches = rows.filter((m) => stripAccents(m.name) === needle);
-        if (!matches.length) {
-          const tokens = nameTokens(cleaned);
-          if (tokens.length >= 2) {
-            matches = rows.filter((m) => isFlexibleNameMatch(m.name, tokens));
-          }
-        }
+      const tokens = nameTokens(cleaned);
+      if (tokens.length >= 2) {
+        matches = rows.filter((m) => isFlexibleNameMatch(m.name, tokens));
       }
     }
     return matches;
@@ -386,9 +406,7 @@ export class OnlineSalesBotService {
 
     if (!session) {
       if (!existingMember) {
-        const phoneMembers = this.store
-          .all("SELECT * FROM members WHERE access_role = 'student'")
-          .filter((m) => areEquivalentBrPhones(m.phone, phone));
+        const phoneMembers = this._findStudentsByPhone(phone);
         if (phoneMembers.length >= 1) {
           const billable = this._resolveBillableList(phoneMembers);
           if (billable.length > 0) {
@@ -562,9 +580,7 @@ export class OnlineSalesBotService {
       const cpfInName = extractCpfDigits(name);
       if (cpfInName.length === 11 && isValidCpfDigits(cpfInName)) {
         const formattedCpf = formatCpfDigits(cpfInName);
-        const existingByCpf = this.store
-          .all("SELECT * FROM members WHERE access_role = 'student'")
-          .find((m) => normalizeStoredCpfDigits(m.document) === cpfInName) || null;
+        const existingByCpf = this._findStudentsByCpf(cpfInName)[0] || null;
         if (existingByCpf) {
           session.pendingCpfDigits = cpfInName;
           session.pendingCpfFormatted = formattedCpf;
@@ -635,9 +651,7 @@ export class OnlineSalesBotService {
         return { reply, requiresHuman: false };
       }
       const formattedCpf = formatCpfDigits(digits);
-      const existingByCpf = this.store
-        .all("SELECT * FROM members WHERE access_role = 'student'")
-        .find((m) => String(m.document || '').replace(/\D/g, '') === digits) || null;
+      const existingByCpf = this._findStudentsByCpf(digits)[0] || null;
 
       session.pendingCpfDigits = digits;
       session.pendingCpfFormatted = formattedCpf;
@@ -855,9 +869,7 @@ export class OnlineSalesBotService {
       const { hasExplicit, isIndefinite, validDays } = this._parseRequestedFreezeDays(userText);
       const cleanReason = String(userText || '').trim().slice(0, 120) || 'Trancamento via WhatsApp';
 
-      const phoneMembers = this.store
-        .all("SELECT * FROM members WHERE access_role = 'student'")
-        .filter((m) => areEquivalentBrPhones(m.phone, phone));
+      const phoneMembers = this._findStudentsByPhone(phone);
 
       if (phoneMembers.length === 1) {
         const target = phoneMembers[0];
@@ -911,9 +923,7 @@ export class OnlineSalesBotService {
       return { reply, requiresHuman: false };
     }
 
-    const matched = this.store
-      .all("SELECT * FROM members WHERE access_role = 'student'")
-      .filter((m) => String(m.document || '').replace(/\D/g, '') === cpfDigits);
+    const matched = this._findStudentsByCpf(cpfDigits);
 
     if (!matched.length) {
       const reply = 'Não encontrei nenhum aluno cadastrado com esse CPF. Confira os 11 dígitos e envie novamente, ou responda *cancelar*.';
@@ -1075,9 +1085,7 @@ export class OnlineSalesBotService {
       if (hasDirectValidCpf && !wantsPayment && !directItems.length) return null;
       const ownItems = directItems.length > 0 ? directItems : this._findBillableMembersByPhone(phone);
       if (ownItems.length === 0) {
-        const phoneMembers = this.store
-          .all("SELECT * FROM members WHERE access_role = 'student'")
-          .filter((m) => areEquivalentBrPhones(m.phone, phone));
+        const phoneMembers = this._findStudentsByPhone(phone);
         if (phoneMembers.length === 1) {
           return this._handleEnrollmentFlow({ phone, userText: '', session: null, existingMember: phoneMembers[0] });
         }

@@ -869,8 +869,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json(edgeHub.getStatus());
   });
 
-  router.get('/edge/snapshot', requireEdgeToken, (_req, res) => {
-    res.json(edgeHub.getSnapshot());
+  router.get('/edge/snapshot', requireEdgeToken, (req, res) => {
+    res.json(edgeHub.getSnapshot({
+      since: typeof req.query?.since === 'string' ? req.query.since : null,
+      knownCount: req.query?.knownCount !== undefined ? req.query.knownCount : null,
+      knownIdSum: req.query?.knownIdSum !== undefined ? req.query.knownIdSum : null,
+    }));
   });
 
   router.post('/edge/outbox', requireEdgeToken, handle(async (req, res) => {

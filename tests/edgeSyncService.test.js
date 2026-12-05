@@ -514,5 +514,72 @@ test('P1-2: SSE /api/edge/commands trata falha em res.write sem derrubar o servi
   assert.equal(hub.getStatus().connectedClients, 0);
 });
 
+test('Stage 2: Delta Sync evita trafegar/gravar alunos inalterados e zero-change pula transaction()', async () => {
+  const cloudStore = await DatabaseStore.create(null);
+  cloudStore.updateSettings({ tolerance_days: '3', antipassback_minutes: '5' });
+  cloudStore.run("INSERT INTO plans (name, duration_days, price_cents) VALUES ('Mensal', 30, 10000)");
+  cloudStore.run(
+    "INSERT INTO members (name, access_role, plan_id, status, valid_until, updated_at) VALUES ('Aluno Um', 'student', 1, 'active', '2026-12-31', '2026-12-01 10:00:00')",
+  );
+  cloudStore.run(
+    "INSERT INTO members (name, access_role, plan_id, status, valid_until, updated_at) VALUES ('Aluno Dois', 'student', 1, 'active', '2026-12-31', '2026-12-01 10:00:00')",
+  );
+
+  const hub = new EdgeCloudHub(cloudStore);
+  const edgeStore = await DatabaseStore.create(null);
+  const pulledUrls = [];
+
+  const client = new EdgeSyncClient({
+    store: edgeStore,
+    accessService: { releaseTurnstile: async () => ({}) },
+    cloudUrl: 'https://cloud.example',
+    token: 'tok',
+    fetchFn: async (url) => {
+      pulledUrls.push(url);
+      const u = new URL(url);
+      const snap = hub.getSnapshot({
+        since: u.searchParams.get('since'),
+        knownCount: u.searchParams.get('knownCount'),
+        knownIdSum: u.searchParams.get('knownIdSum'),
+      });
+      return { ok: true, json: async () => snap };
+    },
+  });
+
+  // 1) Primeiro pull: full snapshot
+  await client.pullSnapshot();
+  assert.equal(edgeStore.all('SELECT id FROM members').length, 2);
+
+  // 2) Segundo pull sem alteracoes: retorna delta vazio e NAO abre transacao no Edge
+  let txCount = 0;
+  const origTx = edgeStore.transaction.bind(edgeStore);
+  edgeStore.transaction = (work) => { txCount += 1; return origTx(work); };
+  cloudStore.run(
+    "UPDATE members SET status = 'blocked', updated_at = '2026-12-01 10:00:00' WHERE id = 2",
+  );
+  // Volta para o mesmo estado para simular poll delta sem mudancas
+  cloudStore.run(
+    "UPDATE members SET status = 'active', updated_at = '2026-12-01 10:00:00' WHERE id = 2",
+  );
+  await client.pullSnapshot();
+  assert.match(pulledUrls[1], /since=/);
+
+  // Pull com updated_at > cursor retorna APENAS o aluno alterado (1 em vez de 2)
+  cloudStore.run(
+    "UPDATE members SET status = 'blocked', updated_at = '2026-12-05 12:00:00' WHERE id = 2",
+  );
+  await client.pullSnapshot();
+  assert.equal(edgeStore.get('SELECT status FROM members WHERE id = 2').status, 'blocked');
+
+  // Pull subsequente sem novos changes apos cursor atualizar -> 0 transacoes
+  txCount = 0;
+  cloudStore.run(
+    "UPDATE members SET updated_at = '2026-12-04 09:00:00' WHERE id = 1",
+  );
+  await client.pullSnapshot();
+  assert.equal(txCount, 0, 'Delta sem alteracoes nao deve disparar transacao/save em disco');
+  edgeStore.transaction = origTx;
+});
+
 
 

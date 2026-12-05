@@ -7,6 +7,7 @@ import { DeviceService } from './deviceService.js';
 import { matchesDeviceIdentity } from './controlIdClient.js';
 import { fitnessToday, memberStreak, monthlyVisits, receptionFitnessSummary, weeklyGoal, weeklyVisits } from './fitnessProgress.js';
 import { calculatePaymentFee, resolvePaymentChannel } from './feeUtils.js';
+import { readMemberProfilePhotoBuffer, readMemberProfilePhotoDataUrl, saveMemberProfilePhoto } from '../photoStorage.js';
 
 function withoutPortalCredentials(member) {
   if (!member) return member;
@@ -161,7 +162,7 @@ export class AccessService {
     const firstName = String(member.name || '').trim().split(/\s+/, 1)[0] || null;
     extra.firstName = firstName;
     extra.fullName = member.name || null;
-    extra.photo = member.profile_photo || null;
+    extra.photo = readMemberProfilePhotoDataUrl(this.store, member.id, member.profile_photo) || null;
     extra.accessRole = member.access_role || 'student';
     extra.isVisitor = Boolean(member.is_visitor);
 
@@ -180,7 +181,8 @@ export class AccessService {
 
     if (member.id) {
       if (!extra.photo && !('profile_photo' in member)) {
-        extra.photo = this.store.get('SELECT profile_photo FROM members WHERE id = ?', [member.id])?.profile_photo || null;
+        const stored = this.store.get('SELECT profile_photo FROM members WHERE id = ?', [member.id])?.profile_photo || null;
+        extra.photo = readMemberProfilePhotoDataUrl(this.store, member.id, stored);
       }
       if (!extra.photo) {
         try {
@@ -1496,10 +1498,11 @@ export class AccessService {
     if (!buffer || buffer.length === 0 || buffer.length > 1024 * 1024) return false;
     const row = this.store.get('SELECT profile_photo FROM members WHERE id = ?', [memberId]);
     if (!row || row.profile_photo) return false;
-    const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`;
+    const storedRef = saveMemberProfilePhoto(this.store, memberId, buffer, { mimeExt: 'jpg' });
+    if (!storedRef) return false;
     this.store.run(
       "UPDATE members SET profile_photo = ?, updated_at = datetime('now', 'localtime') WHERE id = ? AND (profile_photo IS NULL OR profile_photo = '')",
-      [dataUrl, memberId],
+      [storedRef, memberId],
     );
     return true;
   }
@@ -1508,13 +1511,8 @@ export class AccessService {
     const member = this.getMember(memberId);
     if (!member) return null;
 
-    if (typeof member.profile_photo === 'string' && member.profile_photo.startsWith('data:image/')) {
-      const idx = member.profile_photo.indexOf(';base64,');
-      if (idx > 0) {
-        const buf = Buffer.from(member.profile_photo.slice(idx + 8), 'base64');
-        if (buf.length > 0) return buf;
-      }
-    }
+    const stored = readMemberProfilePhotoBuffer(this.store, member.id, member.profile_photo);
+    if (stored?.buffer?.length) return stored.buffer;
 
     const filePath = this.getPhotoPath(member.id, member);
     if (filePath && fs.existsSync(filePath)) {
@@ -1560,8 +1558,9 @@ export class AccessService {
       try {
         await this.getMemberPhoto(row.id);
         const updated = this.store.get('SELECT profile_photo FROM members WHERE id = ?', [row.id]);
-        if (updated?.profile_photo) {
-          collected.push({ id: row.id, profile_photo: updated.profile_photo });
+        const dataUrl = readMemberProfilePhotoDataUrl(this.store, row.id, updated?.profile_photo);
+        if (dataUrl) {
+          collected.push({ id: row.id, profile_photo: dataUrl });
         }
       } catch {
         // Ignora falha individual para continuar o lote

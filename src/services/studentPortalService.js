@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomInt, scryptSync } from 'node:crypto';
 import { hashPassword, verifyPassword } from './authService.js';
+import { readMemberProfilePhotoDataUrl, saveMemberProfilePhoto } from '../photoStorage.js';
 
 function hashInviteCode(code) {
   const salt = randomBytes(16).toString('hex');
@@ -44,7 +45,9 @@ export class StudentPortalService {
       controlid_user_id: _controlidUserId,
       ...safe
     } = row;
-    let profilePhoto = safe.profile_photo || null;
+    let profilePhoto = includePhoto
+      ? readMemberProfilePhotoDataUrl(this.store, safe.id, safe.profile_photo)
+      : null;
     if (includePhoto && !profilePhoto && safe.id && this.store?.filePath) {
       try {
         const facePhotoPath = path.join(path.dirname(this.store.filePath), 'photos', `member_${Number(safe.id)}.jpg`);
@@ -562,6 +565,7 @@ export class StudentPortalService {
     if (!member) throw httpError('Aluno não encontrado.', 404);
 
     if (!profilePhotoDataUrl) {
+      saveMemberProfilePhoto(this.store, Number(memberId), null);
       this.store.run(
         "UPDATE members SET profile_photo = NULL, updated_at = datetime('now', 'localtime') WHERE id = ?",
         [Number(memberId)],
@@ -577,9 +581,10 @@ export class StudentPortalService {
       throw httpError('A imagem é muito grande. Reduza ou escolha uma foto menor (máx. 1,5 MB).', 413);
     }
 
+    const storedRef = saveMemberProfilePhoto(this.store, Number(memberId), dataUrl) || dataUrl;
     this.store.run(
       "UPDATE members SET profile_photo = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
-      [dataUrl, Number(memberId)],
+      [storedRef, Number(memberId)],
     );
     return { profile_photo: dataUrl };
   }

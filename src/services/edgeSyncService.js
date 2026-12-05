@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { printReceiptToWindowsPrinter } from './receiptPrinterService.js';
 import { fitnessToday } from './fitnessProgress.js';
+import { saveMemberProfilePhoto } from '../photoStorage.js';
 
 const EDGE_SAFE_SETTINGS = [
   'tolerance_days',
@@ -61,20 +62,35 @@ export class EdgeCloudHub {
     this._lastEdgeSeenAt = new Date().toISOString();
   }
 
-  getSnapshot() {
+  getSnapshot({ since = null, knownCount = null, knownIdSum = null } = {}) {
     this.markEdgeSeen();
     const today = fitnessToday();
+    const stats = this.store.get(
+      'SELECT COUNT(*) AS count, COALESCE(SUM(id), 0) AS idSum, MAX(updated_at) AS maxUpdatedAt FROM members',
+    ) || { count: 0, idSum: 0, maxUpdatedAt: null };
+    const totalCount = Number(stats.count || 0);
+    const idSum = Number(stats.idSum || 0);
+    const sinceStr = typeof since === 'string' && /^\d{4}-\d{2}-\d{2}/.test(since.trim()) ? since.trim() : null;
+    const parsedKnownCount = knownCount !== null && knownCount !== undefined && knownCount !== '' ? Number(knownCount) : NaN;
+    const parsedKnownIdSum = knownIdSum !== null && knownIdSum !== undefined && knownIdSum !== '' ? Number(knownIdSum) : NaN;
+    const canDelta = Boolean(
+      sinceStr
+      && Number.isFinite(parsedKnownCount)
+      && Number.isFinite(parsedKnownIdSum)
+      && parsedKnownCount === totalCount
+      && parsedKnownIdSum === idSum,
+    );
+
     const plans = this.store.all(
       `SELECT id, name, duration_days, price_cents, allowed_start_time, allowed_end_time, weekly_limit, active
        FROM plans ORDER BY id ASC`,
     );
-    const members = this.store.all(
-      `SELECT id, name, document, manual_access, access_role,
+    const membersSql = `SELECT id, name, document, manual_access, access_role,
               plan_id, status, valid_until, controlid_user_id, face_registered,
               partner_provider, wellhub_id, frozen_until, frozen_started_at,
               is_visitor, visitor_expires_at, updated_at
-       FROM members ORDER BY id ASC`,
-    ).map((m) => {
+       FROM members${canDelta ? ' WHERE updated_at >= ?' : ''} ORDER BY id ASC`;
+    const members = this.store.all(membersSql, canDelta ? [sinceStr] : []).map((m) => {
       if (m.partner_provider !== 'totalpass') {
         const { document: _omit, ...rest } = m;
         return rest;
@@ -96,6 +112,12 @@ export class EdgeCloudHub {
     return {
       serverTime: new Date().toISOString(),
       today,
+      delta: canDelta,
+      memberStats: {
+        count: totalCount,
+        idSum,
+        maxUpdatedAt: stats.maxUpdatedAt || null,
+      },
       plans,
       members,
       partnerCheckins,
@@ -211,11 +233,12 @@ export class EdgeCloudHub {
         const photo = typeof item?.profile_photo === 'string' ? item.profile_photo : '';
         if (!Number.isInteger(id) || id <= 0) continue;
         if (!photo.startsWith('data:image/') || photo.length > 750_000) continue;
+        const storedRef = saveMemberProfilePhoto(this.store, id, photo) || photo;
         const res = this.store.run(
           `UPDATE members
            SET profile_photo = ?, updated_at = datetime('now', 'localtime')
            WHERE id = ? AND (profile_photo IS NULL OR profile_photo = '')`,
-          [photo, id],
+          [storedRef, id],
         );
         if (res.changes > 0) updated += 1;
       }
@@ -347,6 +370,12 @@ export class EdgeSyncClient {
     this._syncing = false;
     this.lastSyncAt = null;
     this.lastError = null;
+    this._lastMemberUpdatedAt = null;
+    this._lastMemberCount = null;
+    this._lastMemberIdSum = null;
+    this._deltaPollCount = 0;
+    this._lastPlansJson = null;
+    this._lastPartnerCheckinsKey = null;
   }
 
   _headers(extra = {}) {
@@ -358,36 +387,101 @@ export class EdgeSyncClient {
 
   applySnapshot(snapshot) {
     if (!snapshot || !Array.isArray(snapshot.members)) return;
-    this.store.transaction(() => {
-      for (const p of snapshot.plans || []) {
-        this.store.run(
-          `INSERT INTO plans (id, name, duration_days, price_cents, allowed_start_time, allowed_end_time, weekly_limit, active)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
-             name = excluded.name,
-             duration_days = excluded.duration_days,
-             price_cents = excluded.price_cents,
-             allowed_start_time = excluded.allowed_start_time,
-             allowed_end_time = excluded.allowed_end_time,
-             weekly_limit = excluded.weekly_limit,
-             active = excluded.active`,
-          [
-            Number(p.id),
-            String(p.name || 'Plano'),
-            Number(p.duration_days || 30),
-            Number(p.price_cents || 0),
-            p.allowed_start_time || null,
-            p.allowed_end_time || null,
-            p.weekly_limit != null ? Number(p.weekly_limit) : null,
-            p.active != null ? Number(p.active) : 1,
-          ],
+
+    const plans = Array.isArray(snapshot.plans) ? snapshot.plans : [];
+    const plansJson = JSON.stringify(plans);
+    const plansChanged = !snapshot.delta || this._lastPlansJson !== plansJson;
+
+    const hasCheckins = Boolean(snapshot.today && Array.isArray(snapshot.partnerCheckins));
+    const checkinsKey = hasCheckins ? `${snapshot.today}:${JSON.stringify(snapshot.partnerCheckins)}` : null;
+    const checkinsChanged = hasCheckins && (!snapshot.delta || this._lastPartnerCheckinsKey !== checkinsKey);
+
+    const currentSettings = this.store.getSettings() || {};
+    const safePatch = {};
+    if (snapshot.settings && typeof snapshot.settings === 'object') {
+      for (const key of EDGE_SAFE_SETTINGS) {
+        if (snapshot.settings[key] !== undefined) {
+          const valStr = String(snapshot.settings[key]);
+          if (String(currentSettings[key] ?? '') !== valStr) {
+            safePatch[key] = valStr;
+          }
+        }
+      }
+    }
+    const settingsChanged = Object.keys(safePatch).length > 0;
+    const rawMembers = Array.isArray(snapshot.members) ? snapshot.members : [];
+    let effectiveMembers = rawMembers;
+    if (snapshot.delta && rawMembers.length > 0 && rawMembers.length <= 50) {
+      effectiveMembers = rawMembers.filter((m) => {
+        const cur = this.store.get(
+          `SELECT name, document, phone, birth_date, manual_access, access_role,
+                  plan_id, status, valid_until, controlid_user_id, face_registered,
+                  partner_provider, wellhub_id, frozen_until, frozen_started_at,
+                  is_visitor, visitor_expires_at, updated_at
+           FROM members WHERE id = ?`,
+          [Number(m.id)],
         );
+        if (!cur) return true;
+        return (
+          cur.name !== String(m.name || 'Aluno')
+          || (m.document && cur.document !== m.document)
+          || (m.phone && cur.phone !== m.phone)
+          || (m.birth_date && cur.birth_date !== m.birth_date)
+          || Number(cur.manual_access || 0) !== Number(m.manual_access || 0)
+          || cur.access_role !== String(m.access_role || 'student')
+          || (cur.plan_id ?? null) !== (m.plan_id != null ? Number(m.plan_id) : null)
+          || cur.status !== String(m.status || 'inactive')
+          || (cur.valid_until || null) !== (m.valid_until || null)
+          || (cur.controlid_user_id ?? null) !== (m.controlid_user_id != null ? Number(m.controlid_user_id) : null)
+          || Number(cur.face_registered || 0) !== Number(m.face_registered || 0)
+          || (cur.partner_provider || null) !== (m.partner_provider || null)
+          || (cur.wellhub_id || null) !== (m.wellhub_id || null)
+          || (cur.frozen_until || null) !== (m.frozen_until || null)
+          || (cur.frozen_started_at || null) !== (m.frozen_started_at || null)
+          || Number(cur.is_visitor || 0) !== Number(m.is_visitor || 0)
+          || (cur.visitor_expires_at || null) !== (m.visitor_expires_at || null)
+          || (m.updated_at && cur.updated_at !== m.updated_at)
+        );
+      });
+    }
+    const membersChanged = effectiveMembers.length > 0;
+
+    if (!plansChanged && !membersChanged && !checkinsChanged && !settingsChanged) {
+      this._lastPlansJson = plansJson;
+      if (checkinsKey) this._lastPartnerCheckinsKey = checkinsKey;
+      return;
+    }
+
+    this.store.transaction(() => {
+      if (plansChanged) {
+        for (const p of plans) {
+          this.store.run(
+            `INSERT INTO plans (id, name, duration_days, price_cents, allowed_start_time, allowed_end_time, weekly_limit, active)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               duration_days = excluded.duration_days,
+               price_cents = excluded.price_cents,
+               allowed_start_time = excluded.allowed_start_time,
+               allowed_end_time = excluded.allowed_end_time,
+               weekly_limit = excluded.weekly_limit,
+               active = excluded.active`,
+            [
+              Number(p.id),
+              String(p.name || 'Plano'),
+              Number(p.duration_days || 30),
+              Number(p.price_cents || 0),
+              p.allowed_start_time || null,
+              p.allowed_end_time || null,
+              p.weekly_limit != null ? Number(p.weekly_limit) : null,
+              p.active != null ? Number(p.active) : 1,
+            ],
+          );
+        }
       }
 
-      const incomingIds = new Set();
-      for (const m of snapshot.members || []) {
+      for (const m of effectiveMembers) {
         const id = Number(m.id);
-        incomingIds.add(id);
         this.store.run(
           `INSERT INTO members (
             id, name, document, phone, birth_date, manual_access, access_role,
@@ -438,7 +532,7 @@ export class EdgeSyncClient {
         );
       }
 
-      if (snapshot.today && Array.isArray(snapshot.partnerCheckins)) {
+      if (checkinsChanged) {
         for (const c of snapshot.partnerCheckins) {
           const provider = String(c.provider || '').trim();
           const checkinDate = String(c.checkin_date || snapshot.today).trim();
@@ -513,24 +607,28 @@ export class EdgeSyncClient {
           }
         }
       }
-    });
 
-    if (snapshot.settings && typeof snapshot.settings === 'object') {
-      const safePatch = {};
-      for (const key of EDGE_SAFE_SETTINGS) {
-        if (snapshot.settings[key] !== undefined) {
-          safePatch[key] = String(snapshot.settings[key]);
-        }
-      }
-      if (Object.keys(safePatch).length > 0) {
+      if (settingsChanged) {
         this.store.updateSettings(safePatch);
       }
-    }
+    });
+
+    this._lastPlansJson = plansJson;
+    if (checkinsKey) this._lastPartnerCheckinsKey = checkinsKey;
   }
 
   async pullSnapshot() {
     if (!this.cloudUrl || !this.token) return false;
-    const res = await this.fetchFn(`${this.cloudUrl}/api/edge/snapshot`, {
+    const useDelta = Boolean(
+      this._lastMemberUpdatedAt
+      && this._lastMemberCount !== null
+      && this._lastMemberIdSum !== null
+      && this._deltaPollCount < 20,
+    );
+    const qs = useDelta
+      ? `?since=${encodeURIComponent(this._lastMemberUpdatedAt)}&knownCount=${this._lastMemberCount}&knownIdSum=${this._lastMemberIdSum}`
+      : '';
+    const res = await this.fetchFn(`${this.cloudUrl}/api/edge/snapshot${qs}`, {
       method: 'GET',
       headers: this._headers(),
       signal: AbortSignal.timeout(15000),
@@ -540,6 +638,19 @@ export class EdgeSyncClient {
     }
     const snapshot = await res.json();
     this.applySnapshot(snapshot);
+    if (snapshot?.memberStats) {
+      this._lastMemberCount = Number(snapshot.memberStats.count ?? 0);
+      this._lastMemberIdSum = Number(snapshot.memberStats.idSum ?? 0);
+      if (snapshot.memberStats.maxUpdatedAt) {
+        this._lastMemberUpdatedAt = snapshot.memberStats.maxUpdatedAt;
+      }
+      this._deltaPollCount = snapshot.delta ? (this._deltaPollCount + 1) : 0;
+    } else if (!snapshot?.delta) {
+      this._lastMemberCount = null;
+      this._lastMemberIdSum = null;
+      this._lastMemberUpdatedAt = null;
+      this._deltaPollCount = 0;
+    }
     this.lastSyncAt = new Date().toISOString();
     this.lastError = null;
     return true;

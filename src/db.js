@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import initSqlJs from 'sql.js';
 import { seedExerciseCatalog, seedDefaultWorkoutTemplates } from './services/exerciseCatalog.js';
+import { migrateMemberProfilePhotosToDisk } from './photoStorage.js';
 
 const SQLITE_MAGIC = 'SQLite format 3\0';
 const ROLLING_BACKUP_INTERVAL_MS = 30 * 60 * 1000;
@@ -1190,6 +1191,7 @@ export class DatabaseStore {
         JOIN members m ON m.id = ce.member_id JOIN classes c ON c.id = ce.class_id
         JOIN modalities mo ON mo.id = c.modality_id`);
 
+    migrateMemberProfilePhotosToDisk(this);
     this.save();
   }
 

@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cron from 'node-cron';
+import { gzipMiddleware } from './compression.js';
 import { DatabaseStore } from './db.js';
 import { ControlIdClient } from './services/controlIdClient.js';
 import { ToletusClient } from './services/toletusClient.js';
@@ -87,6 +88,7 @@ async function start() {
     }
     next();
   });
+  app.use(gzipMiddleware());
   const port = Number(process.env.PORT || 3000);
   const callbackPort = Number(process.env.CONTROLID_CALLBACK_PORT || 81);
   const deviceService = new DeviceService(store, controlId, toletus);
