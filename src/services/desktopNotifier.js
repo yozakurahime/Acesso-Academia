@@ -98,6 +98,40 @@ export function formatOnlineRestoredNotification({ syncedCount = 0 } = {}) {
   };
 }
 
+export function formatHardwareAlertNotification({ deviceName = 'Equipamento', ip = '', error = '', offlineSeconds = 60, port = 3000 } = {}) {
+  const timeText = new Date().toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const localUrl = `http://localhost:${Number(port) || 3000}`;
+  const target = ip ? `${deviceName} (${ip})` : deviceName;
+  const minsText = offlineSeconds >= 60 ? `${Math.round(offlineSeconds / 60)}min` : `${offlineSeconds}s`;
+  return {
+    title: `Hardware offline (${minsText}) · ${timeText}`,
+    body: `${target}\n${error || 'Sem resposta na rede local.'}`,
+    level: 'error',
+    timeoutMs: 12000,
+    actionUrl: localUrl,
+    actionLabel: 'Abrir diagnóstico',
+  };
+}
+
+export function formatHardwareRestoredNotification({ deviceName = 'Equipamento', ip = '' } = {}) {
+  const timeText = new Date().toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const target = ip ? `${deviceName} (${ip})` : deviceName;
+  return {
+    title: `Hardware reconectado · ${timeText}`,
+    body: `${target}\nComunicação normalizada na rede local`,
+    level: 'info',
+    timeoutMs: 6000,
+  };
+}
+
 /**
  * Exibe notificações nativas na área de trabalho do Windows (independente do navegador)
  * usando um processo PowerShell persistente com NotifyIcon.
@@ -120,6 +154,8 @@ export function createDesktopNotifier({
       notifyPartnerRequest: () => false,
       notifyOfflineAlert: () => false,
       notifyOnlineRestored: () => false,
+      notifyHardwareAlert: () => false,
+      notifyHardwareRestored: () => false,
       stop: () => {},
     };
   }
@@ -135,6 +171,8 @@ export function createDesktopNotifier({
       notifyPartnerRequest: () => false,
       notifyOfflineAlert: () => false,
       notifyOnlineRestored: () => false,
+      notifyHardwareAlert: () => false,
+      notifyHardwareRestored: () => false,
       stop: () => {},
     };
   }
@@ -218,6 +256,8 @@ export function createDesktopNotifier({
   const notifyPartnerRequest = (req) => notify(formatPartnerRequestNotification(req));
   const notifyOfflineAlert = (opts = {}) => notify(formatOfflineAlertNotification({ port, ...opts }));
   const notifyOnlineRestored = (opts = {}) => notify(formatOnlineRestoredNotification(opts));
+  const notifyHardwareAlert = (opts = {}) => notify(formatHardwareAlertNotification({ port, ...opts }));
+  const notifyHardwareRestored = (opts = {}) => notify(formatHardwareRestoredNotification(opts));
 
   const stop = () => {
     if (stopped) return;
@@ -246,6 +286,8 @@ export function createDesktopNotifier({
     notifyPartnerRequest,
     notifyOfflineAlert,
     notifyOnlineRestored,
+    notifyHardwareAlert,
+    notifyHardwareRestored,
     stop,
   };
 }

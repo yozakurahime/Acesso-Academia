@@ -10,6 +10,7 @@
     "dev": "node --watch src/server.js",
     "restart": "reiniciar.bat",
     "test": "node scripts/run-tests.mjs",
+    "test:e2e": "playwright test",
     "smoke:ui": "powershell -ExecutionPolicy Bypass -File scripts/smoke-ui.ps1"
   },
   "dependencies": {
@@ -20,5 +21,8 @@
     "qrcode": "^1.5.4",
     "sql.js": "^1.12.0",
     "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }

@@ -45,6 +45,7 @@ export function gzipMiddleware({ thresholdBytes = 1024, level = 6 } = {}) {
     let decided = false;
     let gzipStream = null;
     let ended = false;
+    let gzipNeedsDrain = false;
 
     const cleanup = () => {
       if (gzipStream) {
@@ -76,8 +77,14 @@ export function gzipMiddleware({ thresholdBytes = 1024, level = 6 } = {}) {
       gzipStream.on('data', (outChunk) => {
         if (!res.destroyed) origWrite.call(res, outChunk);
       });
+      gzipStream.on('drain', () => {
+        if (gzipNeedsDrain && !res.destroyed) {
+          gzipNeedsDrain = false;
+          res.emit('drain');
+        }
+      });
       gzipStream.on('end', () => {
-        if (!res.destroyed) origEnd.call(res);
+        if (!res.destroyed && !res.writableEnded) origEnd.call(res);
       });
       gzipStream.on('error', () => {
         cleanup();
@@ -102,7 +109,9 @@ export function gzipMiddleware({ thresholdBytes = 1024, level = 6 } = {}) {
           return origWrite.call(res, chunk, encoding, cb);
         }
       }
-      return gzipStream.write(chunk, encoding, cb);
+      const ok = gzipStream.write(chunk, encoding, cb);
+      if (!ok) gzipNeedsDrain = true;
+      return ok;
     };
 
     res.end = function compressedEnd(chunk, encoding, cb) {

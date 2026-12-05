@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$RootDir = (Split-Path -Parent $PSScriptRoot)
 )
 
@@ -29,14 +29,13 @@ if (-not $cloudUrl -or $cloudUrl -match '^https?://(127\.0\.0\.1|localhost)(:\d+
   $cloudUrl = 'https://sistema.academiaoxigenio.com'
 }
 
-$nodeCmd = (Get-Command node -ErrorAction SilentlyContinue).Source
-if (-not $nodeCmd) {
-  $candidates = @(
-    "$env:ProgramFiles\nodejs\node.exe",
-    "${env:ProgramFiles(x86)}\nodejs\node.exe"
-  )
-  $nodeCmd = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-}
+$candidates = @(
+  "$env:LOCALAPPDATA\Programs\nodejs\node.exe",
+  "$env:ProgramFiles\nodejs\node.exe",
+  (Get-Command node -ErrorAction SilentlyContinue).Source,
+  "${env:ProgramFiles(x86)}\nodejs\node.exe"
+)
+$nodeCmd = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $nodeCmd) {
   [System.Windows.Forms.MessageBox]::Show('Node.js nao encontrado.', 'Academia Oxigenio') | Out-Null
   exit 1
@@ -113,6 +112,49 @@ $itemLogs.Add_Click({
   Start-Process notepad.exe $logPath
 })
 
+function Get-NetworkDiagnosticSummary {
+  $lines = @()
+  $missing = @()
+  try {
+    $eth2 = Get-NetIPAddress -InterfaceAlias 'Ethernet 2' -AddressFamily IPv4 -ErrorAction SilentlyContinue
+    if ($eth2) {
+      $ips = @($eth2 | Select-Object -ExpandProperty IPAddress)
+      $lines += "Ethernet 2: $($ips -join ', ')"
+      if ($ips -notcontains '192.168.100.44') { $missing += '192.168.100.44 (Catracas)' }
+      if ($ips -notcontains '192.168.0.100') { $missing += '192.168.0.100 (Leitores)' }
+      $iface = Get-NetIPInterface -InterfaceAlias 'Ethernet 2' -AddressFamily IPv4 -ErrorAction SilentlyContinue
+      if ($iface -and $iface.Dhcp -eq 'Enabled') { $missing += 'DHCP ativado na Ethernet 2' }
+    } else {
+      $allIps = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -ne '127.0.0.1' } | ForEach-Object { "$($_.InterfaceAlias): $($_.IPAddress)" })
+      $lines += if ($allIps.Count -gt 0) { $allIps -join '; ' } else { 'Nenhuma interface IPv4 ativa encontrada.' }
+    }
+  } catch {
+    $lines += "Falha ao ler interfaces: $($_.Exception.Message)"
+  }
+  try {
+    $st = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/edge/tray-status" -TimeoutSec 2 -ErrorAction Stop
+    $lines += "Host Nuvem: $(if ($st.hostConnected) { 'OK' } else { 'OFFLINE - ' + $st.hostError })"
+    $lines += "Leitores: $(if ($st.readerConnected) { 'OK' } else { 'OFFLINE - ' + $st.readerError })"
+    $lines += "Catracas: $(if ($st.turnstileConnected) { 'OK' } else { 'OFFLINE - ' + $st.turnstileError })"
+  } catch {
+    $lines += 'Servidor local ainda inicializando.'
+  }
+  return [PSCustomObject]@{
+    Ok = ($missing.Count -eq 0)
+    Missing = $missing
+    Summary = ($lines -join [Environment]::NewLine)
+  }
+}
+
+$script:networkWarned = $false
+$itemNetDiag = $menu.Items.Add('Diagnóstico de Rede / IPs')
+$itemNetDiag.Add_Click({
+  $diag = Get-NetworkDiagnosticSummary
+  $icon = if ($diag.Ok) { [System.Windows.Forms.MessageBoxIcon]::Information } else { [System.Windows.Forms.MessageBoxIcon]::Warning }
+  $header = if ($diag.Ok) { "Rede local verificada." } else { "Atenção: " + ($diag.Missing -join ', ') }
+  [System.Windows.Forms.MessageBox]::Show("$header`r`n`r`n$($diag.Summary)", 'Academia Oxigênio - Diagnóstico', [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null
+})
+
 $menu.Items.Add('-') | Out-Null
 
 $itemRestart = $menu.Items.Add('Reiniciar Sincronizador')
@@ -142,6 +184,13 @@ $timer.Add_Tick({
   if ($script:exiting) { return }
   if (-not $script:runnerProc -or $script:runnerProc.HasExited) {
     Start-EdgeRunner
+  }
+  if (-not $script:networkWarned) {
+    $script:networkWarned = $true
+    $diag = Get-NetworkDiagnosticSummary
+    if (-not $diag.Ok) {
+      $notifyIcon.ShowBalloonTip(8000, 'Academia Oxigênio - Rede Ethernet', ($diag.Missing -join '; '), [System.Windows.Forms.ToolTipIcon]::Warning)
+    }
   }
   try {
     $res = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/edge/tray-status" -TimeoutSec 3

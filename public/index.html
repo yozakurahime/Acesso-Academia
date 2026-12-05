@@ -149,6 +149,10 @@
     <main id="workspaceContent" class="main-content" tabindex="-1">
       <div id="toast" class="toast" role="status" aria-atomic="true"></div>
       <div id="partnerRequestNotifications" class="partner-requests-tray" aria-live="assertive" aria-label="Solicitações de convênio na catraca"></div>
+      <div id="hardwareAlertBanner" class="panel hidden" role="alert" aria-live="assertive" style="border-color: var(--danger, #ef4444); background: rgba(239, 68, 68, 0.12); margin-bottom: 16px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+        <div id="hardwareAlertBannerBody" style="font-size: 13px; line-height: 1.4;"></div>
+        <button type="button" id="btnOpenHardwareHealth" class="btn btn-secondary btn-sm">Ver Diagnóstico</button>
+      </div>
 
       <!-- PAGINA INICIAL -->
       <!-- BALCÃO E VISÃO GERAL (UNIFICADOS) -->
@@ -1648,6 +1652,34 @@
               </section>
             </div>
 
+            <section class="panel settings-card" id="settings-hardware-health" data-settings-cat="devices" data-settings-keywords="saude hardware diagnostico latencia reconexao wal sqlite catraca leitor">
+              <div class="settings-card-head">
+                <div>
+                  <h3>Saúde do Hardware &amp; Banco Local</h3>
+                  <p class="muted" id="hardwareHealthMeta">Status ao vivo das catracas, leitores faciais, fila LiteNet3 e motor SQLite.</p>
+                </div>
+                <button type="button" id="btnRefreshHardwareHealth" class="btn btn-secondary btn-sm">Atualizar Diagnóstico</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Equipamento</th>
+                      <th>IP:Porta</th>
+                      <th>Protocolo</th>
+                      <th>Status</th>
+                      <th>Latência</th>
+                      <th>Fila / Reconexões</th>
+                      <th>Último Detalhe</th>
+                    </tr>
+                  </thead>
+                  <tbody id="hardwareHealthBody">
+                    <tr><td colspan="7" class="muted">Carregando diagnóstico de hardware...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
             <section class="panel settings-card" id="settings-devices" data-settings-cat="devices" data-settings-keywords="catracas leitores faciais control id toletus multi equipamentos secbox porta direcao lado livre">
               <div class="settings-card-head">
                 <div>
@@ -2250,6 +2282,16 @@
                   <p class="muted">Registro das operações críticas realizadas no sistema.</p>
                 </div>
                 <button type="button" id="btnRefreshAudit" class="btn btn-secondary btn-sm">Atualizar auditoria</button>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:12px;">
+                <div id="auditFilterPills" style="display:flex; flex-wrap:wrap; gap:6px;">
+                  <button type="button" class="btn btn-primary btn-sm" data-audit-category="">Todos</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-audit-category="manual_release">Liberações manuais</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-audit-category="refunds">Estornos / Cancel.</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-audit-category="validity">Vencimentos / Planos</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-audit-category="devices">Equipamentos</button>
+                </div>
+                <input type="search" id="auditSearchInput" class="search-input" placeholder="Filtrar usuário, ação ou detalhe..." aria-label="Filtrar auditoria" style="max-width:260px;" />
               </div>
               <div class="table-wrap">
                 <table>
@@ -3060,10 +3102,10 @@
   <script src="/exercises.js?v=20261130.3" defer></script>
   <script src="/exercise-catalog.js?v=20261114.5" defer></script>
   <script src="/receipt-print.js?v=20261121.2" defer></script>
-  <script src="/app.js?v=20261130.1" defer></script>
+  <script src="/app.js?v=20261205.1" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
   <script src="/js/finance-reports.js?v=20261125.1" defer></script>
-  <script src="/js/settings-ux.js?v=20261125.1" defer></script>
+  <script src="/js/settings-ux.js?v=20261205.1" defer></script>
   <script src="/js/chat.js?v=20261125.1" defer></script>
   <script src="/js/name-autocorrect.js?v=20261202.1" defer></script>
 </body>

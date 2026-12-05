@@ -44,10 +44,29 @@ export class EdgeCloudHub {
     this._listeners = new Set();
     this._pendingCommands = [];
     this._lastEdgeSeenAt = null;
+    this._edgeHardwareHealth = null;
   }
 
   setAccessService(accessService) {
     this.accessService = accessService || null;
+  }
+
+  ingestHardwareHealth(report) {
+    this.markEdgeSeen();
+    if (!report || typeof report !== 'object') return { ok: false };
+    this._edgeHardwareHealth = {
+      ...report,
+      reportedAt: new Date().toISOString(),
+    };
+    this.accessService?.emitHardwareAlert?.('hardware_health', this._edgeHardwareHealth);
+    if (Array.isArray(this._edgeHardwareHealth.alerts) && this._edgeHardwareHealth.alerts.length > 0) {
+      this.accessService?.emitHardwareAlert?.('hardware_alert', this._edgeHardwareHealth);
+    }
+    return { ok: true };
+  }
+
+  getHardwareHealth() {
+    return this._edgeHardwareHealth;
   }
 
   getStatus() {
@@ -55,6 +74,7 @@ export class EdgeCloudHub {
       connectedClients: this._listeners.size,
       pendingCommands: this._pendingCommands.length,
       lastEdgeSeenAt: this._lastEdgeSeenAt,
+      hardwareHealth: this._edgeHardwareHealth,
     };
   }
 
@@ -817,6 +837,21 @@ export class EdgeSyncClient {
       throw new Error(`Falha ao enviar fotos (${res.status})`);
     }
     return { pushed: photos.length };
+  }
+
+  async pushHardwareHealth(report) {
+    if (!this.cloudUrl || !this.token || !report) return { ok: false };
+    try {
+      const res = await this.fetchFn(`${this.cloudUrl}/api/edge/hardware-health`, {
+        method: 'POST',
+        headers: this._headers({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(report),
+        signal: AbortSignal.timeout(8000),
+      });
+      return { ok: res.ok };
+    } catch {
+      return { ok: false };
+    }
   }
 
   async syncLogsOnly() {

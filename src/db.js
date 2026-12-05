@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import initSqlJs from 'sql.js';
 import { seedExerciseCatalog, seedDefaultWorkoutTemplates } from './services/exerciseCatalog.js';
-import { migrateMemberProfilePhotosToDisk } from './photoStorage.js';
+import { migrateMemberProfilePhotosToDisk, syncPhotosBackupDir } from './photoStorage.js';
+import { NativeSqliteAdapter, loadNodeSqlite } from './sqliteDriver.js';
 
 const SQLITE_MAGIC = 'SQLite format 3\0';
 const ROLLING_BACKUP_INTERVAL_MS = 30 * 60 * 1000;
@@ -62,12 +63,15 @@ async function writeFileAtomicAsync(targetPath, buffer, suffix = '.async.tmp', s
 }
 
 /**
- * Wrapper sobre sql.js (SQLite em WebAssembly) com persistencia em disco e migracoes idempotentes.
+ * Wrapper unificado sobre node:sqlite (nativo com WAL em Node >= 22.5) e sql.js (fallback WebAssembly)
+ * com persistencia segura em disco e migracoes idempotentes.
  */
 export class DatabaseStore {
   constructor(db, filePath = null) {
     this.db = db;
     this.filePath = filePath;
+    this.isNative = Boolean(db?.isNative);
+    this.driverName = this.isNative ? 'node:sqlite' : 'sql.js';
     this.inTransaction = false;
     this._savepointSeq = 0;
     this._writeSeq = 0;
@@ -77,18 +81,24 @@ export class DatabaseStore {
     this.recoveredFromBackup = null;
   }
 
-  static _tryOpenSqlite(SQL, candidatePath) {
+  static _assertIntegrity(db, label) {
+    const check = db.exec('PRAGMA integrity_check');
+    const status = check?.[0]?.values?.[0]?.[0];
+    if (status !== 'ok') {
+      throw new Error(`Falha de integridade (${status || 'desconhecida'}) em ${label}`);
+    }
+  }
+
+  static _tryOpenSqlite(SQL, candidatePath, nodeSqlite = null) {
     const buffer = fs.readFileSync(candidatePath);
     if (!isValidSqliteBuffer(buffer)) {
       throw new Error(`Cabeçalho SQLite inválido (${candidatePath})`);
     }
-    const db = new SQL.Database(buffer);
+    const db = nodeSqlite?.DatabaseSync
+      ? new NativeSqliteAdapter(nodeSqlite.DatabaseSync, candidatePath)
+      : new SQL.Database(buffer);
     try {
-      const check = db.exec('PRAGMA integrity_check');
-      const status = check?.[0]?.values?.[0]?.[0];
-      if (status !== 'ok') {
-        throw new Error(`Falha de integridade (${status || 'desconhecida'})`);
-      }
+      DatabaseStore._assertIntegrity(db, candidatePath);
       return { db, buffer };
     } catch (err) {
       try { db.close(); } catch {}
@@ -96,11 +106,15 @@ export class DatabaseStore {
     }
   }
 
-  static _recoverCorruptedDatabase(SQL, filePath, originalErr) {
+  static _recoverCorruptedDatabase(SQL, filePath, originalErr, nodeSqlite = null) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const quarantinePath = `${filePath}.corrupted-${stamp}`;
     try {
-      fs.renameSync(filePath, quarantinePath);
+      for (const sidecar of ['', '-wal', '-shm']) {
+        if (fs.existsSync(`${filePath}${sidecar}`)) {
+          fs.renameSync(`${filePath}${sidecar}`, `${quarantinePath}${sidecar}`);
+        }
+      }
       console.error(`[DB RECOVERY] Banco corrompido movido para ${quarantinePath} (${originalErr.message})`);
     } catch (moveErr) {
       console.error(`[DB RECOVERY] Falha ao mover banco corrompido: ${moveErr.message}`);
@@ -120,12 +134,17 @@ export class DatabaseStore {
         .sort((a, b) => b.mtimeMs - a.mtimeMs);
 
       for (const candidate of candidates) {
+        let verified = null;
         try {
-          const { db, buffer } = DatabaseStore._tryOpenSqlite(SQL, candidate.full);
+          verified = DatabaseStore._tryOpenSqlite(SQL, candidate.full, null);
+          const buffer = verified.buffer;
+          try { verified.db.close(); } catch {}
           writeFileAtomicSync(filePath, buffer, '.recover.tmp');
+          const { db } = DatabaseStore._tryOpenSqlite(SQL, filePath, nodeSqlite);
           console.warn(`[DB RECOVERY] Banco restaurado automaticamente a partir de ${candidate.name}`);
           return { db, recoveredFrom: candidate.full };
         } catch (candErr) {
+          try { verified?.db?.close(); } catch {}
           console.warn(`[DB RECOVERY] Backup ${candidate.name} ignorado: ${candErr.message}`);
         }
       }
@@ -133,18 +152,25 @@ export class DatabaseStore {
 
     if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'edge') {
       console.warn('[DB RECOVERY] Nenhum backup válido encontrado no Edge; iniciando banco limpo para ressincronizar da nuvem.');
-      return { db: new SQL.Database(), recoveredFrom: 'edge-fresh' };
+      const freshDb = nodeSqlite?.DatabaseSync
+        ? new NativeSqliteAdapter(nodeSqlite.DatabaseSync, filePath)
+        : new SQL.Database();
+      return { db: freshDb, recoveredFrom: 'edge-fresh' };
     }
 
     throw new Error(`Banco de dados corrompido (${filePath}) e nenhum backup válido disponível: ${originalErr.message}`);
   }
 
-  static async create(filePath = null) {
+  static async create(filePath = null, options = {}) {
+    const requestedDriver = String(options?.driver || process.env.DB_DRIVER || '').trim().toLowerCase();
+    const useNative = requestedDriver !== 'sql.js';
+    const nodeSqlite = useNative ? await loadNodeSqlite() : null;
     const SQL = await initSqlJs();
     let db;
     let recoveredFrom = null;
 
     if (filePath) {
+      fs.mkdirSync(path.dirname(path.resolve(filePath)), { recursive: true });
       for (const stale of [`${filePath}.tmp`, `${filePath}.async.tmp`, `${filePath}.recover.tmp`]) {
         try {
           if (fs.existsSync(stale)) fs.rmSync(stale, { force: true });
@@ -154,13 +180,16 @@ export class DatabaseStore {
 
     if (filePath && fs.existsSync(filePath)) {
       try {
-        ({ db } = DatabaseStore._tryOpenSqlite(SQL, filePath));
+        ({ db } = DatabaseStore._tryOpenSqlite(SQL, filePath, nodeSqlite));
+        if (db?.isNative) db.checkpoint('TRUNCATE');
         DatabaseStore.createDailyBackup(filePath);
       } catch (err) {
-        const recovered = DatabaseStore._recoverCorruptedDatabase(SQL, filePath, err);
+        const recovered = DatabaseStore._recoverCorruptedDatabase(SQL, filePath, err, nodeSqlite);
         db = recovered.db;
         recoveredFrom = recovered.recoveredFrom;
       }
+    } else if (nodeSqlite?.DatabaseSync) {
+      db = new NativeSqliteAdapter(nodeSqlite.DatabaseSync, filePath || null);
     } else {
       db = new SQL.Database();
     }
@@ -188,12 +217,12 @@ export class DatabaseStore {
       const backupPath = path.join(dir, `${base}-${stamp}${ext}`);
       if (!fs.existsSync(backupPath)) {
         const photos = path.join(path.dirname(filePath), 'photos');
-        if (fs.existsSync(photos)) fs.cpSync(photos, `${backupPath}.photos`, { recursive: true });
+        if (fs.existsSync(photos)) syncPhotosBackupDir(photos, `${backupPath}.photos`);
         fs.copyFileSync(filePath, backupPath);
       }
       const files = fs
         .readdirSync(dir)
-        .filter((f) => f.startsWith(`${base}-`) && f.endsWith(ext))
+        .filter((f) => f.startsWith(`${base}-`) && f.endsWith(ext) && !f.includes('-latest-good'))
         .sort();
       while (files.length > retainCount) {
         const oldest = files.shift();
@@ -205,7 +234,7 @@ export class DatabaseStore {
     }
   }
 
-  _maybeWriteRollingBackupAsync(data) {
+  _maybeWriteRollingBackupAsync(data = null) {
     if (!this.filePath) return;
     const now = Date.now();
     if (now - this._lastRollingBackupAt < ROLLING_BACKUP_INTERVAL_MS) return;
@@ -213,10 +242,11 @@ export class DatabaseStore {
       const resolved = path.resolve(this.filePath);
       if (resolved.startsWith(path.resolve(os.tmpdir()))) return;
       this._lastRollingBackupAt = now;
+      const payload = data || Buffer.from(this.db.export());
       const base = path.basename(this.filePath, path.extname(this.filePath));
       const ext = path.extname(this.filePath) || '.sqlite';
       const rollingPath = path.join(path.dirname(this.filePath), 'backups', `${base}-latest-good${ext}`);
-      writeFileAtomicAsync(rollingPath, data, '.rolling.tmp').catch(() => {});
+      writeFileAtomicAsync(rollingPath, payload, '.rolling.tmp').catch(() => {});
     } catch {}
   }
 
@@ -227,6 +257,13 @@ export class DatabaseStore {
     }
     if (!this.filePath) return;
     this._saveSeq = ++this._writeSeq;
+    if (this.isNative) {
+      if (Date.now() - this._lastRollingBackupAt >= ROLLING_BACKUP_INTERVAL_MS) {
+        this.db.checkpoint('PASSIVE');
+        this._maybeWriteRollingBackupAsync();
+      }
+      return;
+    }
     const data = Buffer.from(this.db.export());
     writeFileAtomicSync(this.filePath, data, '.tmp');
     this._maybeWriteRollingBackupAsync(data);
@@ -239,6 +276,19 @@ export class DatabaseStore {
     }
     if (!this.filePath) return Promise.resolve();
     const seq = ++this._writeSeq;
+    if (this.isNative) {
+      this._asyncSaveQueue = this._asyncSaveQueue
+        .catch(() => {})
+        .then(async () => {
+          if (this._saveSeq > seq) return;
+          this._saveSeq = Math.max(this._saveSeq, seq);
+          if (Date.now() - this._lastRollingBackupAt >= ROLLING_BACKUP_INTERVAL_MS) {
+            this.db.checkpoint('PASSIVE');
+            this._maybeWriteRollingBackupAsync();
+          }
+        });
+      return this._asyncSaveQueue;
+    }
     const data = Buffer.from(this.db.export());
     const filePath = this.filePath;
     this._asyncSaveQueue = this._asyncSaveQueue
@@ -266,6 +316,16 @@ export class DatabaseStore {
     return false;
   }
 
+  close() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
+    try {
+      this.db?.close?.();
+    } catch {}
+  }
+
   scheduleSave(delayMs = 300) {
     if (!this.filePath || this._saveTimer) return;
     this._saveTimer = setTimeout(() => {
@@ -278,6 +338,9 @@ export class DatabaseStore {
   }
 
   all(sql, params = []) {
+    if (this.isNative) {
+      return this.db.allRows(sql, params);
+    }
     const stmt = this.db.prepare(sql);
     const rows = [];
     try {
@@ -297,7 +360,9 @@ export class DatabaseStore {
   }
 
   run(sql, params = []) {
-    if (this.filePath && !this.inTransaction) return this.transaction(() => this.run(sql, params));
+    if (!this.isNative && this.filePath && !this.inTransaction) {
+      return this.transaction(() => this.run(sql, params));
+    }
     return this._execRun(sql, params);
   }
 
@@ -310,6 +375,12 @@ export class DatabaseStore {
   }
 
   _execRun(sql, params = []) {
+    if (this.isNative) {
+      const res = this.db.execRun(sql, params);
+      this._writeSeq += 1;
+      if (/\bsettings\b/i.test(sql)) this._settingsCache = null;
+      return res;
+    }
     const stmt = this.db.prepare(sql);
     try { stmt.run(params); } finally { stmt.free(); }
     this._writeSeq += 1;
@@ -356,8 +427,8 @@ export class DatabaseStore {
     try {
       this.save();
     } catch (err) {
-      // O arquivo anterior permanece intacto até a troca atômica.
-      if (this.filePath && fs.existsSync(this.filePath)) {
+      // No sql.js o arquivo anterior permanece intacto até a troca atômica.
+      if (!this.isNative && this.filePath && fs.existsSync(this.filePath)) {
         try {
           const restored = new this.db.constructor(fs.readFileSync(this.filePath));
           restored.run('PRAGMA foreign_keys = ON');

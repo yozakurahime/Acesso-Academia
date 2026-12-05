@@ -72,6 +72,47 @@ export class ToletusClient {
     this._liteNet2HeartbeatMs = 10000;
     this._liteNet2ConnectTimeoutMs = 3500;
     this._liteNet2ReconnectDelayMs = 2000;
+    this._telemetryByIp = new Map();
+  }
+
+  _bumpTelemetry(ip, updater) {
+    if (!ip) return;
+    const prev = this._telemetryByIp.get(ip) || {
+      reconnectCount: 0,
+      queuedReleasesCount: 0,
+      lastConnectedAt: 0,
+    };
+    const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
+    this._telemetryByIp.set(ip, next);
+  }
+
+  getTurnstileTelemetry(ip, port = 7878) {
+    const cleanIp = String(ip || '').trim();
+    const numPort = Number(port || 7878);
+    const status = this.getTurnstileStatus({ ip: cleanIp, port: numPort, enabled: true });
+    const serial = this._ipToSerial.get(cleanIp);
+    const wsClient = serial ? this._wsClients.get(serial) : null;
+    const wsConnected = Boolean(wsClient?.socket && !wsClient.socket.destroyed && wsClient.socket.writable);
+    const tcpEntry = this._liteNet2Sockets.get(this._getLiteNet2Key(cleanIp, numPort));
+    const tcpConnected = Boolean(tcpEntry?.connected && tcpEntry?.socket && !tcpEntry.socket.destroyed);
+    const releaseState = this._liteNet3Releases.get(cleanIp);
+    const telemetry = this._telemetryByIp.get(cleanIp) || {
+      reconnectCount: 0,
+      queuedReleasesCount: 0,
+      lastConnectedAt: 0,
+    };
+    const isLiteNet3 = Boolean(serial || wsConnected || this._liteNet3State.has(cleanIp));
+    return {
+      protocol: isLiteNet3 ? 'litenet3-ws' : 'litenet2-tcp',
+      connected: isLiteNet3 ? wsConnected : (tcpConnected || (!status.lastError && status.lastSuccessAt > 0)),
+      socketActive: isLiteNet3 ? wsConnected : tcpConnected,
+      lastSuccessAt: status.lastSuccessAt || 0,
+      lastError: status.lastError || null,
+      reconnectCount: Number(telemetry.reconnectCount || 0),
+      queuedReleasesCount: Number(telemetry.queuedReleasesCount || 0),
+      queueDepth: Number(releaseState?.queue?.length || 0) + (releaseState?.busy ? 1 : 0),
+      lastConnectedAt: Number(telemetry.lastConnectedAt || 0),
+    };
   }
 
   getConfig(override = null) {
@@ -264,7 +305,14 @@ export class ToletusClient {
 
         const client = { socket, serial, ip: remoteIp, port: remotePort, connectedAt, keepAlive };
         this._wsClients.set(serial, client);
-        if (remoteIp) this._ipToSerial.set(remoteIp, serial);
+        if (remoteIp) {
+          this._ipToSerial.set(remoteIp, serial);
+          this._bumpTelemetry(remoteIp, (t) => ({
+            ...t,
+            reconnectCount: t.lastConnectedAt ? t.reconnectCount + 1 : t.reconnectCount,
+            lastConnectedAt: connectedAt,
+          }));
+        }
 
         // Restaura configuracao de fluxo/tempo/visor de forma espacada apos reconexao LiteNet3
         if (remoteIp && this._liteNet3State.has(remoteIp)) {
@@ -615,6 +663,10 @@ export class ToletusClient {
     const next = st.queue.shift();
     st.busy = true;
     st.active = { ...next, sentAt: now };
+    this._bumpTelemetry(ip, (t) => ({
+      ...t,
+      queuedReleasesCount: t.queuedReleasesCount + 1,
+    }));
     this._armLiteNet3FallbackTimer(ip, st);
     this._sendLiteNet3Json(ip, next.port, next.payloadObj).catch(() => {
       this._onLiteNet3ReleaseFinished(ip, 'send_error');
@@ -822,6 +874,11 @@ export class ToletusClient {
         entry.connectedAt = Date.now();
         entry.missedHeartbeats = 0;
         this._markSuccess(ip, numPort);
+        this._bumpTelemetry(ip, (t) => ({
+          ...t,
+          reconnectCount: t.lastConnectedAt ? t.reconnectCount + 1 : t.reconnectCount,
+          lastConnectedAt: entry.connectedAt,
+        }));
         if (process.env.NODE_ENV !== 'test') {
           console.log(`[LITENET2 TCP] Conectada: ${ip}:${numPort}`);
         }

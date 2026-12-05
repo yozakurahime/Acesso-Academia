@@ -161,8 +161,9 @@ test('WhatsappService.connect reseta status para disconnected se authDir falhar'
 test('DatabaseStore.runDeferred aplica escrita em memoria imediatamente e agenda save em background', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'db-deferred-'));
   const filePath = path.join(dir, 'acesso.sqlite');
+  let store = null;
   try {
-    const store = await DatabaseStore.create(filePath);
+    store = await DatabaseStore.create(filePath);
     let asyncSaveCalls = 0;
     const origSaveAsync = store.saveAsync.bind(store);
     store.saveAsync = () => {
@@ -189,6 +190,7 @@ test('DatabaseStore.runDeferred aplica escrita em memoria imediatamente e agenda
     assert.equal(asyncSaveCalls, 1);
     assert.ok(fs.existsSync(filePath));
   } finally {
+    store?.close?.();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -225,8 +227,11 @@ test('savePlanEnrollment e recordPayment retornam member resumo com access_statu
 test('DatabaseStore.flush limpa timer pendente e persiste imediatamente, e saveAsync persiste sem bloquear', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'db-flush-async-'));
   const filePath = path.join(dir, 'acesso.sqlite');
+  let store = null;
+  let reopened1 = null;
+  let reopened2 = null;
   try {
-    const store = await DatabaseStore.create(filePath);
+    store = await DatabaseStore.create(filePath);
     store.runDeferred(
       "INSERT INTO audit_logs (actor_user, actor_role, action, entity) VALUES ('adm', 'admin', 'test.flush', 'test')",
       [],
@@ -237,8 +242,10 @@ test('DatabaseStore.flush limpa timer pendente e persiste imediatamente, e saveA
     assert.equal(store._saveTimer, null);
     assert.equal(store.flush(), false);
 
-    const reopened1 = await DatabaseStore.create(filePath);
+    reopened1 = await DatabaseStore.create(filePath);
     assert.equal(reopened1.get("SELECT action FROM audit_logs WHERE action = 'test.flush'")?.action, 'test.flush');
+    reopened1.close();
+    reopened1 = null;
 
     store.runDeferred(
       "INSERT INTO audit_logs (actor_user, actor_role, action, entity) VALUES ('adm', 'admin', 'test.async', 'test')",
@@ -248,9 +255,12 @@ test('DatabaseStore.flush limpa timer pendente e persiste imediatamente, e saveA
     await store.saveAsync();
     assert.equal(store._saveTimer, null);
 
-    const reopened2 = await DatabaseStore.create(filePath);
+    reopened2 = await DatabaseStore.create(filePath);
     assert.equal(reopened2.get("SELECT action FROM audit_logs WHERE action = 'test.async'")?.action, 'test.async');
   } finally {
+    reopened1?.close?.();
+    reopened2?.close?.();
+    store?.close?.();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -263,9 +273,11 @@ test('P0-1: saveAsync lento nao sobrescreve save sincrono mais recente e remove 
   const slowSyncEntered = new Promise((resolve) => { releaseSlowSync = resolve; });
   let unblockSlowSync;
   const slowSyncWait = new Promise((resolve) => { unblockSlowSync = resolve; });
+  let store = null;
+  let reopened = null;
 
   try {
-    const store = await DatabaseStore.create(filePath);
+    store = await DatabaseStore.create(filePath, { driver: 'sql.js' });
     store.runDeferred("INSERT INTO audit_logs (actor_user, actor_role, action, entity) VALUES ('adm', 'admin', 'old.async', 'test')", [], 5000);
 
     let intercepted = false;
@@ -293,11 +305,13 @@ test('P0-1: saveAsync lento nao sobrescreve save sincrono mais recente e remove 
     await slowPromise;
 
     assert.equal(fs.existsSync(`${filePath}.async.tmp`), false, '.async.tmp obsoleto deve ser removido');
-    const reopened = await DatabaseStore.create(filePath);
+    reopened = await DatabaseStore.create(filePath, { driver: 'sql.js' });
     assert.equal(reopened.get("SELECT action FROM audit_logs WHERE action = 'newer.sync'")?.action, 'newer.sync');
     assert.equal(reopened.get("SELECT action FROM audit_logs WHERE action = 'old.async'")?.action, 'old.async');
   } finally {
     fs.promises.open = origOpen;
+    reopened?.close?.();
+    store?.close?.();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -306,8 +320,9 @@ test('P1-6: recordError usa runDeferred em vez de dois saves sincronos em disco'
   const { recordError } = await import('../src/services/errorLogService.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'db-errorlog-deferred-'));
   const filePath = path.join(dir, 'acesso.sqlite');
+  let store = null;
   try {
-    const store = await DatabaseStore.create(filePath);
+    store = await DatabaseStore.create(filePath);
     let syncSaves = 0;
     const origSave = store.save.bind(store);
     store.save = () => {
@@ -330,6 +345,34 @@ test('P1-6: recordError usa runDeferred em vez de dois saves sincronos em disco'
     assert.equal(row?.message, 'Valor inválido');
     store.flush();
   } finally {
+    store?.close?.();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Stage3: driver nativo node:sqlite ativa journal_mode=WAL em arquivo e exporta backup integro', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'db-wal-'));
+  const filePath = path.join(dir, 'acesso.sqlite');
+  let store = null;
+  let reopened = null;
+  try {
+    store = await DatabaseStore.create(filePath);
+    assert.equal(store.isNative, true);
+    const jm = store.get('PRAGMA journal_mode')?.journal_mode;
+    assert.equal(String(jm).toLowerCase(), 'wal');
+
+    store.run("INSERT INTO audit_logs (actor_user, actor_role, action, entity) VALUES ('adm', 'admin', 'wal.test', 'test')");
+    const exported = store.db.export();
+    assert.ok(exported.subarray(0, 16).toString('utf8') === 'SQLite format 3\0');
+
+    store.close();
+    store = null;
+
+    reopened = await DatabaseStore.create(filePath);
+    assert.equal(reopened.get("SELECT action FROM audit_logs WHERE action = 'wal.test'")?.action, 'wal.test');
+  } finally {
+    reopened?.close?.();
+    store?.close?.();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

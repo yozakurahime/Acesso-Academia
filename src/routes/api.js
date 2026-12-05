@@ -925,6 +925,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json({ ok: edgeHub.ackCommand(req.body?.id) });
   });
 
+  router.post('/edge/hardware-health', requireEdgeToken, (req, res) => {
+    res.json(edgeHub.ingestHardwareHealth(req.body || {}));
+  });
+
   const safeSseWrite = (res, chunk, onFail) => {
     if (res.writableEnded || res.destroyed) {
       onFail?.();
@@ -1055,6 +1059,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     let unsubscribeDenied = () => {};
     let unsubscribeAccessLog = () => {};
     let unsubscribePartner = () => {};
+    let unsubscribeHardware = () => {};
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
@@ -1063,6 +1068,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       unsubscribeDenied();
       unsubscribeAccessLog();
       unsubscribePartner();
+      unsubscribeHardware();
     };
 
     if (!safeSseWrite(res, ': connected\n\n', cleanup)) return;
@@ -1087,6 +1093,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
 
     unsubscribePartner = typeof accessService.onPartnerRequest === 'function'
       ? accessService.onPartnerRequest((type, payload) => {
+          safeSseWrite(res, `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`, cleanup);
+        })
+      : () => {};
+
+    unsubscribeHardware = typeof accessService.onHardwareAlert === 'function'
+      ? accessService.onHardwareAlert((type, payload) => {
           safeSseWrite(res, `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`, cleanup);
         })
       : () => {};
@@ -1308,6 +1320,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       limit: req.query.limit || 100,
       entity: req.query.entity || null,
       actorUser: req.query.actor_user || null,
+      action: req.query.action || null,
+      actionPrefix: req.query.action_prefix || null,
+      category: req.query.category || null,
+      search: req.query.search || null,
     }));
   }));
 
@@ -1412,8 +1428,54 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       readerError: hw.readerError || null,
       turnstileConnected: Boolean(hw.turnstileConnected),
       turnstileError: hw.turnstileError || null,
+      alerts: Array.isArray(hw.alerts) ? hw.alerts : [],
       checkedAt: hw.checkedAt || null,
     });
+  });
+
+  router.get('/hardware/health', requireStaff, (req, res) => {
+    const role = String(process.env.EDGE_ROLE || 'local').trim().toLowerCase();
+    const monitor = req.app?.locals?.hardwareMonitor || null;
+    if (role === 'cloud') {
+      const edgeHealth = edgeHub.getHardwareHealth();
+      const cloudDb = {
+        driver: store?.driverName || (store?.isNative ? 'node:sqlite' : 'sql.js'),
+        isWal: Boolean(store?.isNative && store?.filePath),
+      };
+      const edgeSt = edgeHub.getStatus();
+      if (edgeHealth) {
+        return res.set('Cache-Control', 'no-store').json({
+          ...edgeHealth,
+          role: 'cloud',
+          edgeConnectedClients: edgeSt.connectedClients,
+          lastEdgeSeenAt: edgeSt.lastEdgeSeenAt,
+          cloudDb,
+        });
+      }
+      return res.set('Cache-Control', 'no-store').json({
+        ok: true,
+        role: 'cloud',
+        edgeConnectedClients: edgeSt.connectedClients,
+        lastEdgeSeenAt: edgeSt.lastEdgeSeenAt,
+        turnstiles: [],
+        readers: [],
+        alerts: edgeSt.connectedClients === 0
+          ? [{ kind: 'network', name: 'PC Local (Edge)', ip: '', error: 'Aguardando conexão do servidor local', offlineSince: null }]
+          : [],
+        checkedAt: null,
+        cloudDb,
+      });
+    }
+    const report = monitor ? monitor.getHealthReport() : {
+      ok: true,
+      role,
+      ...(req.app?.locals?.edgeWatchdog || {}),
+      db: {
+        driver: store?.driverName || (store?.isNative ? 'node:sqlite' : 'sql.js'),
+        isWal: Boolean(store?.isNative && store?.filePath),
+      },
+    };
+    return res.set('Cache-Control', 'no-store').json(report);
   });
 
   router.get(

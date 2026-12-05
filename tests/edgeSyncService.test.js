@@ -156,18 +156,21 @@ test('DatabaseStore: recupera automaticamente banco corrompido usando o backup m
   const dbPath = path.join(tmpDir, 'acesso.sqlite');
   const backupsDir = path.join(tmpDir, 'backups');
   fs.mkdirSync(backupsDir, { recursive: true });
+  let store1 = null;
+  let recoveredStore = null;
 
   try {
-    const store1 = await DatabaseStore.create(dbPath);
+    store1 = await DatabaseStore.create(dbPath);
     store1.run("INSERT INTO members (name, document, status) VALUES ('Aluno Resiliente', '11122233344', 'active')");
-    store1.save();
+    store1.close();
+    store1 = null;
 
     // Cria backup valido e depois corrompe o arquivo principal (simulando queda de energia)
     const backupPath = path.join(backupsDir, 'acesso-latest-good.sqlite');
     fs.copyFileSync(dbPath, backupPath);
     fs.writeFileSync(dbPath, Buffer.from('CORRUPTED-BY-POWER-LOSS-0000'));
 
-    const recoveredStore = await DatabaseStore.create(dbPath);
+    recoveredStore = await DatabaseStore.create(dbPath);
     assert.equal(recoveredStore.recoveredFromBackup, backupPath);
     const member = recoveredStore.get("SELECT name, document FROM members WHERE document = '11122233344'");
     assert.equal(member?.name, 'Aluno Resiliente');
@@ -175,6 +178,8 @@ test('DatabaseStore: recupera automaticamente banco corrompido usando o backup m
     const quarantined = fs.readdirSync(tmpDir).filter((f) => f.startsWith('acesso.sqlite.corrupted-'));
     assert.equal(quarantined.length, 1);
   } finally {
+    recoveredStore?.close?.();
+    store1?.close?.();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

@@ -84,10 +84,82 @@ document.getElementById('rbacUsersBody')?.addEventListener('click', async (e) =>
   }
 });
 
+let auditActiveCategory = '';
+let auditSearchQuery = '';
+let auditSearchTimer = null;
+
+function renderHardwareHealthTable(report) {
+  const body = document.getElementById('hardwareHealthBody');
+  const meta = document.getElementById('hardwareHealthMeta');
+  if (!body) return;
+  const dbInfo = report?.db || report?.cloudDb || null;
+  const dbLabel = dbInfo
+    ? `Banco: ${dbInfo.driver || 'sqlite'}${dbInfo.isWal ? ' (WAL)' : ''}`
+    : '';
+  const checkedLabel = report?.checkedAt ? ` · Verificado em ${fmtDateTime(report.checkedAt)}` : '';
+  if (meta) {
+    meta.textContent = `Status ao vivo das catracas e leitores.${dbLabel ? ` ${dbLabel}` : ''}${checkedLabel}`;
+  }
+
+  const rows = [];
+  for (const t of report?.turnstiles || []) {
+    const statusBadge = t.connected
+      ? '<span class="badge badge-active">Online</span>'
+      : '<span class="badge badge-blocked">Offline</span>';
+    const queueParts = [];
+    if (Number(t.queueDepth || 0) > 0) queueParts.push(`Fila: ${t.queueDepth}`);
+    if (Number(t.queuedReleasesCount || 0) > 0) queueParts.push(`Enfileirados: ${t.queuedReleasesCount}`);
+    queueParts.push(`Reconexões: ${Number(t.reconnectCount || 0)}`);
+    rows.push(`<tr>
+      <td><strong>${escapeHtml(t.name || 'Catraca')}</strong></td>
+      <td>${escapeHtml(`${t.ip}:${t.port}`)}</td>
+      <td>${escapeHtml(t.protocol || t.driver || 'toletus')}</td>
+      <td>${statusBadge}</td>
+      <td>${t.latencyMs != null ? `${t.latencyMs} ms` : '—'}</td>
+      <td>${escapeHtml(queueParts.join(' · '))}</td>
+      <td>${escapeHtml(t.error || (t.offlineSince ? `Offline desde ${fmtDateTime(t.offlineSince)}` : 'OK'))}</td>
+    </tr>`);
+  }
+  for (const r of report?.readers || []) {
+    const statusBadge = r.connected
+      ? '<span class="badge badge-active">Online</span>'
+      : '<span class="badge badge-blocked">Offline</span>';
+    rows.push(`<tr>
+      <td><strong>${escapeHtml(r.name || 'Leitor Facial')}</strong></td>
+      <td>${escapeHtml(`${r.ip}:${r.port}`)}</td>
+      <td>controlid</td>
+      <td>${statusBadge}</td>
+      <td>${r.latencyMs != null ? `${r.latencyMs} ms` : '—'}</td>
+      <td>—</td>
+      <td>${escapeHtml(r.error || (r.offlineSince ? `Offline desde ${fmtDateTime(r.offlineSince)}` : 'OK'))}</td>
+    </tr>`);
+  }
+  body.innerHTML = rows.length
+    ? rows.join('')
+    : '<tr><td colspan="7" class="empty-cell">Nenhum dado de hardware recebido ainda (verifique se o servidor local está ativo).</td></tr>';
+}
+
+window.renderHardwareHealthTable = renderHardwareHealthTable;
+
+async function loadHardwareHealth() {
+  const report = await api('/api/hardware/health');
+  renderHardwareHealthTable(report);
+  if (typeof renderHardwareAlertBanner === 'function') {
+    renderHardwareAlertBanner(report);
+  }
+}
+
+document.getElementById('btnRefreshHardwareHealth')?.addEventListener('click', (e) => {
+  withLoading(e.currentTarget, () => loadHardwareHealth().catch((err) => showToast(err.message, true)));
+});
+
 async function loadAuditLogs() {
   const body = document.getElementById('auditLogsBody');
   if (!body) return;
-  const rows = await api('/api/audit-logs?limit=50');
+  const params = new URLSearchParams({ limit: '80' });
+  if (auditActiveCategory) params.set('category', auditActiveCategory);
+  if (auditSearchQuery) params.set('search', auditSearchQuery);
+  const rows = await api(`/api/audit-logs?${params.toString()}`);
   body.innerHTML = rows.length
     ? rows.map((r) => `<tr>
         <td>${escapeHtml(fmtDateTime(r.created_at))}</td>
@@ -101,6 +173,26 @@ async function loadAuditLogs() {
 
 document.getElementById('btnRefreshAudit')?.addEventListener('click', (e) => {
   withLoading(e.currentTarget, () => loadAuditLogs().catch((err) => showToast(err.message, true)));
+});
+
+document.getElementById('auditFilterPills')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-audit-category]');
+  if (!btn) return;
+  auditActiveCategory = btn.dataset.auditCategory || '';
+  document.querySelectorAll('#auditFilterPills button[data-audit-category]').forEach((b) => {
+    const isActive = (b.dataset.auditCategory || '') === auditActiveCategory;
+    b.classList.toggle('btn-primary', isActive);
+    b.classList.toggle('btn-secondary', !isActive);
+  });
+  loadAuditLogs().catch((err) => showToast(err.message, true));
+});
+
+document.getElementById('auditSearchInput')?.addEventListener('input', (e) => {
+  auditSearchQuery = String(e.target.value || '').trim();
+  clearTimeout(auditSearchTimer);
+  auditSearchTimer = setTimeout(() => {
+    loadAuditLogs().catch(() => {});
+  }, 180);
 });
 
 async function loadBackups() {
@@ -256,8 +348,10 @@ function activateSettingsCategory(category = 'general', subIndex = 0) {
     el.classList.toggle('settings-cat-hidden', el.dataset.settingsCat !== category);
   });
   renderSettingsSubNav(category, subIndex);
-  if (category === 'devices') loadOnce(loadDevices).catch(() => {});
-  else if (category === 'structure') Promise.all([loadOnce(loadGymStructure), loadOnce(loadPlans)]).catch(() => {});
+  if (category === 'devices') {
+    loadOnce(loadDevices).catch(() => {});
+    loadHardwareHealth().catch(() => {});
+  } else if (category === 'structure') Promise.all([loadOnce(loadGymStructure), loadOnce(loadPlans)]).catch(() => {});
   else if (category === 'whatsapp') loadWhatsappStatus().catch(() => {});
   else if (category === 'system') {
     Promise.all([loadRbacUsers().catch(() => {}), loadAuditLogs().catch(() => {}), loadBackups().catch(() => {})]).catch(() => {});

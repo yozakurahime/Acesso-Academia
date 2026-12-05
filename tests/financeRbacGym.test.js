@@ -291,6 +291,7 @@ test('GymService: avaliações físicas, reservas com lista de espera e gamifica
 
 test('BackupService: inclui pasta photos no backup sob demanda e limpa .photos na rotação', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oxigenio-bkp-photos-'));
+  let store = null;
   try {
     const dbPath = path.join(tmpDir, 'oxigenio.sqlite');
     const photosDir = path.join(tmpDir, 'photos');
@@ -298,7 +299,7 @@ test('BackupService: inclui pasta photos no backup sob demanda e limpa .photos n
     fs.mkdirSync(photosDir, { recursive: true });
     fs.writeFileSync(path.join(photosDir, '1-1.jpg'), Buffer.from('photo-bytes'));
 
-    const store = await DatabaseStore.create(dbPath);
+    store = await DatabaseStore.create(dbPath);
     const service = new BackupService(store, backupDir);
 
     const b1 = service.createBackup({ maxKeep: 1 });
@@ -315,6 +316,7 @@ test('BackupService: inclui pasta photos no backup sob demanda e limpa .photos n
     assert.equal(fs.existsSync(b1.path), false);
     assert.equal(fs.existsSync(`${b1.path}.photos`), false);
   } finally {
+    store?.close?.();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

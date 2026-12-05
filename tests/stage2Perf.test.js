@@ -126,6 +126,12 @@ test('Stage 2: gzipMiddleware comprime JSON grande, preserva payload pequeno e n
     res.write('data: {"ok":true}\n\n');
     res.end();
   });
+  app.get('/stream-big', async (_req, res) => {
+    const { Readable } = await import('node:stream');
+    res.setHeader('Content-Type', 'application/javascript; charset=UTF-8');
+    const bigText = 'const x = "' + 'A'.repeat(250_000) + '";\n';
+    Readable.from([bigText]).pipe(res);
+  });
 
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
@@ -165,6 +171,11 @@ test('Stage 2: gzipMiddleware comprime JSON grande, preserva payload pequeno e n
     const sseRes = await getRaw('/sse', 'gzip');
     assert.equal(sseRes.headers['content-encoding'], undefined);
     assert.equal(sseRes.body.toString('utf8'), 'data: {"ok":true}\n\n');
+
+    const streamBig = await getRaw('/stream-big', 'gzip');
+    assert.equal(streamBig.headers['content-encoding'], 'gzip');
+    const decodedStream = zlib.gunzipSync(streamBig.body).toString('utf8');
+    assert.equal(decodedStream.length, 250_014);
   } finally {
     await new Promise((r) => server.close(r));
   }

@@ -30,6 +30,7 @@ import { BackupService } from './services/backupService.js';
 import { GoogleDriveBackupService } from './services/googleDriveBackupService.js';
 import { EdgeCloudHub, EdgeSyncClient } from './services/edgeSyncService.js';
 import { PushService } from './services/pushService.js';
+import { HardwareMonitor } from './services/hardwareMonitor.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -90,7 +91,9 @@ async function start() {
   });
   app.use(gzipMiddleware());
   const port = Number(process.env.PORT || 3000);
-  const callbackPort = Number(process.env.CONTROLID_CALLBACK_PORT || 81);
+  const callbackPort = process.env.CONTROLID_CALLBACK_PORT !== undefined
+    ? Number(process.env.CONTROLID_CALLBACK_PORT)
+    : 81;
   const deviceService = new DeviceService(store, controlId, toletus);
   const callbackOrigin = (req, res, next) => {
     const settings = store.getSettings();
@@ -325,7 +328,9 @@ async function start() {
   const mainServer = app.listen(port, bindHost, () => {
     console.log(`Sistema de Academia rodando em http://localhost:${port} (modo: ${edgeRole})`);
     console.log(`Banco de dados local: ${dbPath}`);
-    startGlobalHotkey(rootDir, port, hotkeyToken);
+    if (process.env.NODE_ENV !== 'test') {
+      startGlobalHotkey(rootDir, port, hotkeyToken);
+    }
     desktopNotifier = createDesktopNotifier({ rootDir, port, hotkeyToken });
     unsubscribeDesktopNotifier = accessService.onTurnstileRelease((event) => {
       desktopNotifier.notifyTurnstileRelease(event);
@@ -358,122 +363,28 @@ async function start() {
       app.locals.edgeSyncClient = edgeSyncClient;
       console.log(`[EDGE SYNC] Conectado ao servidor cloud: ${process.env.EDGE_CLOUD_URL}`);
     }
-    if (edgeRole === 'edge') {
-      const watchdogState = {
-        hostConnected: false,
-        hostError: null,
-        readerConnected: false,
-        readerError: null,
-        turnstileConnected: false,
-        turnstileError: null,
-        checkedAt: null,
-      };
-      app.locals.edgeWatchdog = watchdogState;
+    if (edgeRole !== 'cloud') {
+      const hardwareMonitor = new HardwareMonitor({
+        store,
+        deviceService,
+        controlId,
+        toletus,
+        accessService,
+        edgeSyncClient,
+        desktopNotifier,
+        port,
+      });
+      app.locals.hardwareMonitor = hardwareMonitor;
+      app.locals.edgeWatchdog = hardwareMonitor.state;
 
-      let probing = false;
-      let offlineStreak = 0;
-      let offlineAlertSent = false;
-      let lastOfflineAlertAt = 0;
-      const OFFLINE_ALERT_MIN_STREAK = 3; // ~90s seguidos sem internet (evita falso alerta em oscilações rápidas)
-      const OFFLINE_ALERT_COOLDOWN_MS = 10 * 60 * 1000;
-      const runHardwareWatchdog = async () => {
-        if (probing) return;
-        probing = true;
-        try {
-          const cfg = store.getSettings();
-          if (edgeSyncClient) {
-            const pendingBefore = edgeSyncClient.getPendingOutboxCount() + edgeSyncClient.getPendingLogsCount();
-            if (edgeSyncClient.lastError) {
-              await edgeSyncClient.syncOnce().catch(() => {});
-            }
-            const nowOnline = !edgeSyncClient.lastError;
-            watchdogState.hostConnected = nowOnline;
-            watchdogState.hostError = edgeSyncClient.lastError || null;
-            if (!nowOnline) {
-              offlineStreak += 1;
-              const now = Date.now();
-              if (
-                !offlineAlertSent &&
-                offlineStreak >= OFFLINE_ALERT_MIN_STREAK &&
-                now - lastOfflineAlertAt >= OFFLINE_ALERT_COOLDOWN_MS
-              ) {
-                desktopNotifier.notifyOfflineAlert({ port });
-                offlineAlertSent = true;
-                lastOfflineAlertAt = now;
-              }
-            } else {
-              if (offlineAlertSent) {
-                const pendingAfter = edgeSyncClient.getPendingOutboxCount() + edgeSyncClient.getPendingLogsCount();
-                const syncedCount = Math.max(0, pendingBefore - pendingAfter);
-                desktopNotifier.notifyOnlineRestored({ syncedCount });
-              }
-              offlineStreak = 0;
-              offlineAlertSent = false;
-            }
-          }
-
-          if (cfg.controlid_mock_mode === 'true') {
-            watchdogState.readerConnected = true;
-            watchdogState.readerError = null;
-          } else {
-            const activeReaders = deviceService.listReaders().filter((r) => r.active && r.ip);
-            const readerTargets = activeReaders.length > 0
-              ? activeReaders
-              : (cfg.controlid_ip ? [{ id: null, name: 'Principal', ip: cfg.controlid_ip, port: cfg.controlid_port }] : []);
-            if (readerTargets.length > 0) {
-              const readerErrors = [];
-              for (const r of readerTargets) {
-                const client = r.id ? controlId.forDevice(r) : controlId;
-                try {
-                  await client.requestJson('/load_objects.fcgi', { object: 'groups' });
-                } catch (err) {
-                  client.session = null;
-                  readerErrors.push(readerTargets.length > 1 ? `${r.name || r.ip}: ${err.message}` : err.message);
-                }
-              }
-              watchdogState.readerConnected = readerErrors.length === 0;
-              watchdogState.readerError = readerErrors.length ? readerErrors.join(' | ') : null;
-            }
-          }
-
-          if (cfg.controlid_mock_mode === 'true') {
-            watchdogState.turnstileConnected = true;
-            watchdogState.turnstileError = null;
-          } else {
-            const activeTurnstiles = deviceService.listTurnstiles().filter((t) => t.active && t.driver === 'toletus' && t.ip);
-            const turnstileTargets = activeTurnstiles.length > 0
-              ? activeTurnstiles
-              : (cfg.toletus_ip && cfg.toletus_enabled !== 'false'
-                  ? [{ id: null, name: 'Principal', ip: cfg.toletus_ip, port: Number(cfg.toletus_port || 7878) }]
-                  : []);
-            if (turnstileTargets.length > 0) {
-              const turnstileErrors = [];
-              for (const t of turnstileTargets) {
-                const override = { ip: t.ip, port: t.port, enabled: true };
-                const status = toletus.getTurnstileStatus(override);
-                const isKnownLiteNet3 = toletus._ipToSerial?.has?.(t.ip);
-                // LiteNet2 nao precisa de socket probe periodico se ja esta saudavel (evita ciclo de conect/desconect no hardware).
-                const recentOk = !isKnownLiteNet3 && !status.lastError && status.lastSuccessAt > 0;
-                if (!recentOk) {
-                  try {
-                    await toletus.testConnection(override);
-                  } catch (err) {
-                    turnstileErrors.push(turnstileTargets.length > 1 ? `${t.name || t.ip}: ${err.message}` : err.message);
-                  }
-                }
-              }
-              watchdogState.turnstileConnected = turnstileErrors.length === 0;
-              watchdogState.turnstileError = turnstileErrors.length ? turnstileErrors.join(' | ') : null;
-            }
-          }
-          watchdogState.checkedAt = new Date().toISOString();
-        } finally {
-          probing = false;
+      const runWatchdogCycle = async () => {
+        const report = await hardwareMonitor.runCheck().catch(() => null);
+        if (report && edgeSyncClient) {
+          await edgeSyncClient.pushHardwareHealth(report).catch(() => {});
         }
       };
-
-      setTimeout(runHardwareWatchdog, 4000).unref?.();
-      setInterval(runHardwareWatchdog, 30000).unref?.();
+      setTimeout(runWatchdogCycle, 4000).unref?.();
+      setInterval(runWatchdogCycle, 30000).unref?.();
     }
     tunnelHandle = startCloudflareTunnel();
     if (process.platform === 'win32' && process.env.OXIGENIO_ABRIR_TELAS === '1') {
@@ -575,6 +486,7 @@ async function start() {
     try { desktopNotifier.stop(); } catch {}
     try { tunnelHandle.stop(); } catch {}
     try { store.save(); } catch {}
+    try { store.close?.(); } catch {}
     whatsappService.disconnect({ clearSession: false }).catch(() => {});
     const forceExitTimer = setTimeout(() => process.exit(0), 2500);
     forceExitTimer.unref?.();

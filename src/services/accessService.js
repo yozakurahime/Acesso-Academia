@@ -51,6 +51,7 @@ export class AccessService {
     this._turnstileDeniedListeners = new Set();
     this._accessLogListeners = new Set();
     this._partnerRequestListeners = new Set();
+    this._hardwareListeners = new Set();
     this._faceInFlight = new Map();
     this._verifiedDeviceUsers = new Map();
     this._capacityLock = Promise.resolve();
@@ -364,6 +365,22 @@ export class AccessService {
     for (const listener of this._accessLogListeners) {
       try {
         listener(payload);
+      } catch {
+        // Ignora falha de cliente SSE desconectado.
+      }
+    }
+  }
+
+  onHardwareAlert(listener) {
+    if (typeof listener !== 'function') return () => {};
+    this._hardwareListeners.add(listener);
+    return () => this._hardwareListeners.delete(listener);
+  }
+
+  emitHardwareAlert(type, payload = {}) {
+    for (const listener of this._hardwareListeners) {
+      try {
+        listener(type, payload);
       } catch {
         // Ignora falha de cliente SSE desconectado.
       }

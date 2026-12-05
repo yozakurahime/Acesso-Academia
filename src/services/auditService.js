@@ -31,7 +31,7 @@ export class AuditService {
     return this.store.get('SELECT * FROM audit_logs WHERE id = ?', [res.lastInsertRowid]);
   }
 
-  list({ limit = 100, entity = null, actorUser = null } = {}) {
+  list({ limit = 100, entity = null, actorUser = null, action = null, actionPrefix = null, search = null, category = null } = {}) {
     const conditions = [];
     const params = [];
 
@@ -42,6 +42,31 @@ export class AuditService {
     if (actorUser) {
       conditions.push('LOWER(TRIM(COALESCE(actor_user, \'\'))) = LOWER(?)');
       params.push(String(actorUser).trim());
+    }
+    if (action) {
+      conditions.push('action = ?');
+      params.push(String(action).trim());
+    }
+    if (actionPrefix) {
+      conditions.push('action LIKE ?');
+      params.push(`${String(actionPrefix).trim()}%`);
+    }
+    if (category) {
+      const cat = String(category).trim().toLowerCase();
+      if (cat === 'manual_release') {
+        conditions.push("action IN ('access.manual_release', 'access.manual_exit', 'turnstile.manual_release')");
+      } else if (cat === 'refunds') {
+        conditions.push("action IN ('payment.refund', 'payment.cancel', 'charge.cancel', 'sale.cancel')");
+      } else if (cat === 'validity') {
+        conditions.push("(action LIKE 'member.%' OR action LIKE 'plan_enrollment.%' OR action LIKE '%valid%')");
+      } else if (cat === 'devices') {
+        conditions.push("(entity IN ('turnstile', 'reader') OR action LIKE 'device.%')");
+      }
+    }
+    if (search) {
+      const q = `%${String(search).trim().toLowerCase()}%`;
+      conditions.push("(LOWER(COALESCE(actor_user, '')) LIKE ? OR LOWER(COALESCE(action, '')) LIKE ? OR LOWER(COALESCE(entity, '')) LIKE ? OR LOWER(COALESCE(entity_id, '')) LIKE ? OR LOWER(COALESCE(details, '')) LIKE ?)");
+      params.push(q, q, q, q, q);
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';

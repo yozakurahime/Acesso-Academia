@@ -143,6 +143,38 @@ function showToast(msg, isError = false) {
   }, 4500);
 }
 
+function renderHardwareAlertBanner(report) {
+  const banner = document.getElementById('hardwareAlertBanner');
+  const body = document.getElementById('hardwareAlertBannerBody');
+  if (!banner || !body) return;
+  const alerts = Array.isArray(report?.alerts) ? report.alerts : [];
+  if (!alerts.length) {
+    banner.classList.add('hidden');
+    body.innerHTML = '';
+    return;
+  }
+  const summary = alerts
+    .map((a) => {
+      const target = a.ip ? `${a.name} (${a.ip})` : a.name;
+      const err = a.error ? ` — ${a.error}` : '';
+      return `<strong>${escapeHtml(target)}</strong> offline${escapeHtml(err)}`;
+    })
+    .join(' &nbsp;|&nbsp; ');
+  body.innerHTML = `⚠️ <strong>Alerta de Hardware/Rede:</strong> ${summary}`;
+  banner.classList.remove('hidden');
+}
+
+document.getElementById('btnOpenHardwareHealth')?.addEventListener('click', () => {
+  const settingsBtn = document.querySelector('[data-tab="settings"], .nav-btn[data-target="settings"]');
+  settingsBtn?.click?.();
+  if (typeof activateSettingsCategory === 'function') {
+    const subIdx = typeof getCategorySubCards === 'function'
+      ? Math.max(0, getCategorySubCards('devices').findIndex((el) => el.id === 'settings-hardware-health'))
+      : 0;
+    activateSettingsCategory('devices', subIdx);
+  }
+});
+
 let turnstileEventSource = null;
 let pendingPartnerRequests = [];
 let pendingPartnerPhotoAlerts = [];
@@ -351,7 +383,26 @@ function startTurnstileEventsStream() {
       // Ignora payload malformado.
     }
   });
+  es.addEventListener('hardware_health', (msg) => {
+    try {
+      const report = JSON.parse(msg.data);
+      renderHardwareAlertBanner(report);
+      if (typeof window.renderHardwareHealthTable === 'function') {
+        window.renderHardwareHealthTable(report);
+      }
+    } catch {}
+  });
+  es.addEventListener('hardware_alert', (msg) => {
+    try {
+      const report = JSON.parse(msg.data);
+      renderHardwareAlertBanner(report);
+      if (typeof window.renderHardwareHealthTable === 'function') {
+        window.renderHardwareHealthTable(report);
+      }
+    } catch {}
+  });
   loadPendingPartnerRequests();
+  api('/api/hardware/health').then((r) => renderHardwareAlertBanner(r)).catch(() => {});
   turnstileEventSource = es;
 }
 

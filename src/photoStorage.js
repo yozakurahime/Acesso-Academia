@@ -194,3 +194,67 @@ export function migrateMemberProfilePhotosToDisk(store) {
   store.db.run('VACUUM');
   return { migrated, clearedInvalid, vacuumed: true };
 }
+
+/**
+ * Copies/links photos from `sourceDir` into `targetDir` incrementally:
+ * uses filesystem hardlinks when on the same volume (0 extra bytes on disk, instant)
+ * and falls back to `copyFileSync` across volumes, skipping files with matching size & mtime.
+ */
+export function syncPhotosBackupDir(sourceDir, targetDir) {
+  if (!sourceDir || !fs.existsSync(sourceDir)) {
+    return { linked: 0, copied: 0, skipped: 0, removed: 0 };
+  }
+  const srcStat = fs.statSync(sourceDir);
+  if (!srcStat.isDirectory()) {
+    return { linked: 0, copied: 0, skipped: 0, removed: 0 };
+  }
+
+  fs.mkdirSync(targetDir, { recursive: true });
+  const sourceNames = new Set();
+  let linked = 0;
+  let copied = 0;
+  let skipped = 0;
+  let removed = 0;
+
+  for (const entry of fs.readdirSync(sourceDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    sourceNames.add(entry.name);
+    const srcPath = path.join(sourceDir, entry.name);
+    const destPath = path.join(targetDir, entry.name);
+    const s = fs.statSync(srcPath);
+
+    if (fs.existsSync(destPath)) {
+      try {
+        const d = fs.statSync(destPath);
+        if (d.ino && s.ino && d.ino === s.ino && d.dev === s.dev) {
+          skipped += 1;
+          continue;
+        }
+        if (d.size === s.size && Math.abs(d.mtimeMs - s.mtimeMs) < 1000) {
+          skipped += 1;
+          continue;
+        }
+        fs.unlinkSync(destPath);
+      } catch {}
+    }
+
+    try {
+      fs.linkSync(srcPath, destPath);
+      linked += 1;
+    } catch {
+      fs.copyFileSync(srcPath, destPath);
+      copied += 1;
+    }
+  }
+
+  for (const existing of fs.readdirSync(targetDir, { withFileTypes: true })) {
+    if (existing.isFile() && !sourceNames.has(existing.name)) {
+      try {
+        fs.unlinkSync(path.join(targetDir, existing.name));
+        removed += 1;
+      } catch {}
+    }
+  }
+
+  return { linked, copied, skipped, removed };
+}

@@ -23,8 +23,8 @@ function nextCpf() {
   return `${base}${d1}${d2}`;
 }
 
-async function createEnv(filePath = null) {
-  const store = await DatabaseStore.create(filePath);
+async function createEnv(filePath = null, options = {}) {
+  const store = await DatabaseStore.create(filePath, options);
   store.updateSettings({ controlid_mock_mode: 'true', tolerance_days: '3' });
   const controlId = new ControlIdClient(() => store.getSettings());
   const toletus = new ToletusClient(() => store.getSettings());
@@ -51,8 +51,18 @@ test('modelos são editáveis, atualizam treinos atribuídos e sobrevivem à exc
 
 test('falha ao salvar desfaz a mutação em memória e preserva o banco anterior', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oxigenio-falha-'));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  const { store, accessService } = await createEnv(path.join(directory, 'acesso.sqlite'));
+  let store = null;
+  let reopened = null;
+  t.after(() => {
+    reopened?.close?.();
+    store?.close?.();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+  ({ store } = await createEnv(path.join(directory, 'acesso.sqlite'), { driver: 'sql.js' }));
+  const { AccessService: AS } = await import('../src/services/accessService.js');
+  const { ControlIdClient: CC } = await import('../src/services/controlIdClient.js');
+  const { ToletusClient: TC } = await import('../src/services/toletusClient.js');
+  const accessService = new AS(store, new CC(() => store.getSettings()), new TC(() => store.getSettings()));
   const member = await accessService.createMember({ name: 'Cadastro de teste', document: nextCpf() });
   const originalSave = store.save;
   store.save = () => { throw new Error('Falha simulada de gravação'); };
@@ -60,10 +70,10 @@ test('falha ao salvar desfaz a mutação em memória e preserva o banco anterior
   assert.equal(accessService.getMember(member.id).status, 'pending');
   store.save = originalSave;
   store.updateSettings({ gym_name: 'Após falha' });
-  const reopened = await DatabaseStore.create(store.filePath);
+  reopened = await DatabaseStore.create(store.filePath, { driver: 'sql.js' });
   assert.equal(reopened.get('SELECT status FROM members WHERE id = ?', [member.id]).status, 'pending');
-  reopened.db.close();
-  store.db.close();
+  reopened.close();
+  store.close();
 });
 
 test('cadastro e edição rejeitam nome repetido mesmo com diferenças de grafia', async () => {
@@ -148,12 +158,17 @@ test('caixa completo: abertura, mensalidade, venda de produto, sangria e fechame
 
 test('matrículas validam modalidade e lotação, permitem troca e persistem junto ao acesso e às configurações', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oxigenio-teste-'));
+  let reopened = null;
+  let store = null;
   t.after(() => {
-    for (const name of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, name));
-    fs.rmdirSync(directory);
+    reopened?.close?.();
+    store?.close?.();
+    fs.rmSync(directory, { recursive: true, force: true });
   });
   const file = path.join(directory, 'acesso.sqlite');
-  const { store, accessService, gymService } = await createEnv(file);
+  let accessService;
+  let gymService;
+  ({ store, accessService, gymService } = await createEnv(file));
   store.updateSettings({ gym_name: 'Academia de teste', tolerance_days: '7' });
   const swim = gymService.createModality({ name: 'Natação Baby' });
   const dance = gymService.createModality({ name: 'Dança' });
@@ -181,8 +196,7 @@ test('matrículas validam modalidade e lotação, permitem troca e persistem jun
   await accessService.savePlanEnrollment(member.id, { plan_id: accessService.listPlans()[1].id, starts_on: today });
   store.db.close();
 
-  const reopened = await DatabaseStore.create(file);
-  t.after(() => reopened.db.close());
+  reopened = await DatabaseStore.create(file);
   assert.equal(reopened.getSettings().gym_name, 'Academia de teste');
   assert.equal(reopened.getSettings().tolerance_days, '7');
   const profile = new GymService(reopened).getMemberProfile(member.id);
@@ -357,26 +371,31 @@ test('Gestão de turmas: reserva recorrente, lista de espera e chamada (presente
 test('listMemberAccessLogs pagina e filtra acessos especificos do aluno (todos, liberados e bloqueados)', async () => {
   const file = path.join(os.tmpdir(), `gym-logs-${Date.now()}.sqlite`);
   const { store, accessService, gymService } = await createEnv(file);
-  const m1 = await accessService.createMember({ name: 'Aluno Logs', document: nextCpf() });
-  const m2 = await accessService.createMember({ name: 'Outro Aluno', document: nextCpf() });
+  try {
+    const m1 = await accessService.createMember({ name: 'Aluno Logs', document: nextCpf() });
+    const m2 = await accessService.createMember({ name: 'Outro Aluno', document: nextCpf() });
 
-  store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado (FaceID)', '2026-12-01 08:00:00')", [m1.id, m1.name]);
-  store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 6, 'Acesso negado (Matrícula vencida)', '2026-12-01 09:00:00')", [m1.id, m1.name]);
-  store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 12, 'Liberação manual', '2026-12-01 10:00:00')", [m1.id, m1.name]);
-  store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso outro', '2026-12-01 11:00:00')", [m2.id, m2.name]);
+    store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado (FaceID)', '2026-12-01 08:00:00')", [m1.id, m1.name]);
+    store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 6, 'Acesso negado (Matrícula vencida)', '2026-12-01 09:00:00')", [m1.id, m1.name]);
+    store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 12, 'Liberação manual', '2026-12-01 10:00:00')", [m1.id, m1.name]);
+    store.run("INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso outro', '2026-12-01 11:00:00')", [m2.id, m2.name]);
 
-  const page1 = gymService.listMemberAccessLogs(m1.id, { limit: 2, offset: 0, filter: 'all' });
-  assert.equal(page1.total, 3);
-  assert.equal(page1.hasMore, true);
-  assert.equal(page1.items.length, 2);
+    const page1 = gymService.listMemberAccessLogs(m1.id, { limit: 2, offset: 0, filter: 'all' });
+    assert.equal(page1.total, 3);
+    assert.equal(page1.hasMore, true);
+    assert.equal(page1.items.length, 2);
 
-  const denied = gymService.listMemberAccessLogs(m1.id, { limit: 50, offset: 0, filter: 'denied' });
-  assert.equal(denied.total, 1);
-  assert.equal(denied.items[0].event_code, 6);
+    const denied = gymService.listMemberAccessLogs(m1.id, { limit: 50, offset: 0, filter: 'denied' });
+    assert.equal(denied.total, 1);
+    assert.equal(denied.items[0].event_code, 6);
 
-  const allowed = gymService.listMemberAccessLogs(m1.id, { limit: 50, offset: 0, filter: 'allowed' });
-  assert.equal(allowed.total, 2);
-
-  fs.unlinkSync(file);
+    const allowed = gymService.listMemberAccessLogs(m1.id, { limit: 50, offset: 0, filter: 'allowed' });
+    assert.equal(allowed.total, 2);
+  } finally {
+    store.close();
+    fs.rmSync(file, { force: true });
+    fs.rmSync(`${file}-wal`, { force: true });
+    fs.rmSync(`${file}-shm`, { force: true });
+  }
 });
 

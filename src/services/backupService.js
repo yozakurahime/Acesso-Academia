@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { syncPhotosBackupDir } from '../photoStorage.js';
 
 function httpError(message, status = 400) {
   const err = new Error(message);
@@ -186,7 +187,7 @@ export class BackupService {
     const photosDir = path.join(dataRootDir, 'photos');
     let hasPhotosBackup = false;
     if (fs.existsSync(photosDir) && fs.statSync(photosDir).isDirectory()) {
-      fs.cpSync(photosDir, `${targetPath}.photos`, { recursive: true, force: true });
+      syncPhotosBackupDir(photosDir, `${targetPath}.photos`);
       hasPhotosBackup = true;
     }
 

@@ -840,6 +840,21 @@ function renderFitness() {
   challengeBar.value = challenge.completed;
 }
 
+let exercisesLibraryPromise = null;
+function ensureExercisesLibraryLoaded() {
+  if (window.EXERCISE_LIBRARY) return Promise.resolve(window.EXERCISE_LIBRARY);
+  if (exercisesLibraryPromise) return exercisesLibraryPromise;
+  exercisesLibraryPromise = new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = '/exercises.js?v=20261205.1';
+    script.async = true;
+    script.onload = () => resolve(window.EXERCISE_LIBRARY || null);
+    script.onerror = () => resolve(null);
+    document.head.appendChild(script);
+  });
+  return exercisesLibraryPromise;
+}
+
 function renderWorkouts() {
   const workouts = studentState.data?.workouts || [];
   const pillsEl = document.getElementById('stWorkoutPills');
@@ -858,6 +873,14 @@ function renderWorkouts() {
     updateWorkoutChecklistUi([]);
     gridEl.innerHTML = '<p class="muted">Nenhum treino cadastrado para você ainda. Peça ao seu professor na academia para montar sua ficha!</p>';
     return;
+  }
+
+  if (!window.EXERCISE_LIBRARY) {
+    ensureExercisesLibraryLoaded().then((lib) => {
+      if (lib && (studentState.data?.workouts || []).length) {
+        renderWorkouts();
+      }
+    });
   }
 
   const { fitness } = studentState.data;
