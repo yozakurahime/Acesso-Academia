@@ -74,3 +74,137 @@ test('Tela da Catraca, Portal do Professor e Matricula com indicacao (?ref=) car
 
   expect(errors).toEqual([]);
 });
+
+function generateValidCpf() {
+  const base = Array.from({ length: 9 }, () => Math.floor(Math.random() * 9));
+  if (base.every((d) => d === base[0])) base[8] = (base[8] + 1) % 9;
+  const calcDigit = (digits) => {
+    const sum = digits.reduce((acc, d, i) => acc + d * (digits.length + 1 - i), 0);
+    const rem = (sum * 10) % 11;
+    return rem === 10 ? 0 : rem;
+  };
+  const d1 = calcDigit(base);
+  const d2 = calcDigit([...base, d1]);
+  return [...base, d1, d2].join('');
+}
+
+test('Portal do Aluno mobile (390x844 e 360x800): 5 abas, Modo Foco, barra de descanso, Progresso, PAR-Q e contraste', async ({ page, request }) => {
+  const errors = trackErrors(page);
+  const uniquePhone = `11999${String(Date.now()).slice(-6)}`;
+  const validCpf = generateValidCpf();
+  const memberRes = await request.post('/api/members', {
+    data: { name: `Aluno E2E Mobile ${uniquePhone}`, phone: uniquePhone, document: validCpf, status: 'active' },
+  });
+  expect(memberRes.ok()).toBe(true);
+  const member = await memberRes.json();
+
+  const wkRes = await request.post(`/api/members/${member.id}/workouts`, {
+    data: {
+      title: 'Treino A — E2E',
+      goal: 'Hipertrofia',
+      exercises: [
+        { exercise_key: 'supino_reto', exercise_name: 'Supino Reto', muscle_group: 'Peito', sets: 3, reps: '10', rest_seconds: 60 },
+        { exercise_key: 'crucifixo', exercise_name: 'Crucifixo', muscle_group: 'Peito', sets: 3, reps: '12', rest_seconds: 45 },
+        { exercise_key: 'triceps_pulley', exercise_name: 'Tríceps Pulley', muscle_group: 'Tríceps', sets: 3, reps: '12', rest_seconds: 45 },
+      ],
+    },
+  });
+  expect(wkRes.ok()).toBe(true);
+
+  const resetRes = await request.post(`/api/members/${member.id}/portal-reset-password`);
+  expect(resetRes.ok()).toBe(true);
+  const { code } = await resetRes.json();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/aluno');
+  await expect(page.locator('#studentLoginForm')).toBeVisible();
+  await expect(page.locator('#btnLoginThemeToggle')).toBeVisible();
+  await page.locator('#btnLoginThemeToggle').click();
+
+  await page.locator('#stLoginIdentifier').fill(uniquePhone);
+  await page.locator('#stLoginSubmitBtn').click();
+  await expect(page.locator('#stLoginSecretWrap')).toBeVisible();
+  await expect(page.locator('#stLoginIdentifier')).toHaveJSProperty('readOnly', true);
+  await expect(page.locator('#btnStudentChangeId')).toBeVisible();
+
+  await page.locator('#stLoginSecret').fill(code);
+  await page.locator('#stLoginSubmitBtn').click();
+  await expect(page.locator('#studentPortalView')).toBeVisible();
+
+  // 5 abas na bottom nav e Início action-first acima da dobra
+  await expect(page.locator('#studentPortalView .student-tab-btn')).toHaveCount(5);
+  await expect(page.locator('.home-shortcuts')).toHaveCount(0);
+  await expect(page.locator('#stHomeTodayCard')).toBeVisible();
+  await expect(page.locator('#stParqPendingBanner')).toBeVisible();
+  const homeFold = await page.evaluate(() => {
+    const occ = document.getElementById('stLiveOccupancyBox').getBoundingClientRect();
+    const cta = document.querySelector('#stHomeTodayCard [data-start-workout]').getBoundingClientRect();
+    const nav = document.querySelector('.student-tabs').getBoundingClientRect();
+    return { occTop: occ.top, ctaBottom: cta.bottom, navTop: nav.top };
+  });
+  expect(homeFold.occTop).toBeLessThan(420);
+  expect(homeFold.ctaBottom).toBeLessThanOrEqual(homeFold.navTop);
+
+  // Treinos Modo Foco
+  await page.locator('#stNavWorkouts').click();
+  await expect(page.locator('#stTabWorkouts')).toBeVisible();
+  await expect(page.locator('#stExercisesGrid .exercise-card.is-next')).toHaveCount(1);
+  await expect(page.locator('#stExercisesGrid .exercise-card.is-compact')).toHaveCount(2);
+  await expect(page.locator('#btnNextPendingExercise')).toHaveCount(0);
+
+  // Modal de troca de treino (<dialog>)
+  await page.locator('#btnRequestWorkoutChange').click();
+  await expect(page.locator('#stWorkoutRequestModal')).toHaveAttribute('open', '');
+  await page.locator('#btnCloseWorkoutRequest').click();
+
+  // Cronômetro de descanso: visível em Treinos e badge na bottom nav fora de Treinos
+  await page.locator('#stExercisesGrid .exercise-card.is-next [data-rest-ex]').click();
+  await expect(page.locator('#stFloatingRestBar')).toBeVisible();
+  const restMetrics = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const bar = document.getElementById('stFloatingRestBar').getBoundingClientRect();
+    const comp = document.getElementById('stCompleteWorkout').getBoundingClientRect();
+    return { barH: bar.height, overlap: comp.bottom > bar.top - 1 };
+  });
+  expect(restMetrics.barH).toBeLessThanOrEqual(60);
+  expect(restMetrics.overlap).toBe(false);
+
+  // Progresso + 4 sub-abas + badge de descanso na aba Treinos
+  await page.locator('#stNavProgress').click();
+  await expect(page.locator('#stTabProgress')).toBeVisible();
+  await expect(page.locator('#stFloatingRestBar')).toBeHidden();
+  await expect(page.locator('#stNavWorkoutsRestBadge')).toBeVisible();
+  await expect(page.locator('#stFitnessPeriod')).toBeVisible();
+
+  await page.locator('[data-progress-subtab="bookings"]').click();
+  await expect(page.locator('#stFitnessPeriod')).toBeHidden();
+  await page.locator('[data-progress-subtab="badges"]').click();
+  await expect(page.locator('#stFitnessPeriod')).toBeHidden();
+  await expect(page.locator('#stFitnessAchievements')).toHaveCount(0);
+
+  // Perfil + PAR-Q + Remover Foto oculto sem foto
+  await page.locator('#stNavProfile').click();
+  await expect(page.locator('#stTabProfile')).toBeVisible();
+  await expect(page.locator('#btnStRemovePhoto')).toBeHidden();
+  const parqDirs = await page.evaluate(() =>
+    [...document.querySelectorAll('#stContractForm label.st-checkbox-row')].map((el) => ({
+      dir: getComputedStyle(el).flexDirection,
+      h: el.getBoundingClientRect().height,
+    })),
+  );
+  expect(parqDirs).toHaveLength(5);
+  for (const item of parqDirs) {
+    expect(item.dir).toBe('row');
+    expect(item.h).toBeGreaterThanOrEqual(44);
+  }
+
+  // Valida 360x800 sem overflow horizontal
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const tabSel of ['#stNavHome', '#stNavWorkouts', '#stNavProgress', '#stNavPayments', '#stNavProfile']) {
+    await page.locator(tabSel).click();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow).toBe(false);
+  }
+
+  expect(errors).toEqual([]);
+});

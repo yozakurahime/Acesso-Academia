@@ -1,12 +1,11 @@
 const studentState = {
   data: null,
+  gamification: null,
   selectedWorkoutId: null,
   activePixChargeId: null,
   pixPollTimer: null,
   restTimers: {},
-  modalExerciseKey: null,
-  modalSpeed: 1,
-  modalPaused: false,
+  expandedExercises: new Set(),
   completingWorkout: false,
 };
 
@@ -49,6 +48,7 @@ function clearAllRestTimers() {
   studentState.restTimers = {};
   studentState.activeRestExerciseId = null;
   document.getElementById('stFloatingRestBar')?.classList.add('hidden');
+  document.getElementById('stNavWorkoutsRestBadge')?.classList.add('hidden');
   document.getElementById('studentPortalView')?.classList.remove('has-floating-rest');
 }
 
@@ -63,24 +63,38 @@ function syncFloatingRestBar() {
   const bar = document.getElementById('stFloatingRestBar');
   const timeEl = document.getElementById('stFloatingRestTime');
   const labelEl = document.getElementById('stFloatingRestLabel');
+  const navBadge = document.getElementById('stNavWorkoutsRestBadge');
   const portal = document.getElementById('studentPortalView');
   if (!bar || !timeEl) return;
   const entries = Object.entries(studentState.restTimers);
   if (!entries.length) {
     studentState.activeRestExerciseId = null;
     bar.classList.add('hidden');
+    navBadge?.classList.add('hidden');
     portal?.classList.remove('has-floating-rest');
     return;
   }
   const [exId, timer] = entries[entries.length - 1];
   studentState.activeRestExerciseId = Number(exId);
   const rem = remainingRestSeconds(timer);
-  timeEl.textContent = formatTimerMmSs(rem);
+  const formatted = formatTimerMmSs(rem);
+  timeEl.textContent = formatted;
   if (labelEl) {
-    labelEl.textContent = timer.exerciseName ? `Descanso · ${timer.exerciseName}` : 'Descanso em andamento';
+    labelEl.textContent = timer.exerciseName || 'Descanso';
   }
-  bar.classList.remove('hidden');
-  portal?.classList.add('has-floating-rest');
+  const isWorkoutsTab = (portal?.dataset?.activeTab || 'home') === 'workouts';
+  if (isWorkoutsTab) {
+    bar.classList.remove('hidden');
+    portal?.classList.add('has-floating-rest');
+    navBadge?.classList.add('hidden');
+  } else {
+    bar.classList.add('hidden');
+    portal?.classList.remove('has-floating-rest');
+    if (navBadge) {
+      navBadge.textContent = formatted;
+      navBadge.classList.remove('hidden');
+    }
+  }
 }
 
 function switchProgressSubtab(subtab) {
@@ -92,11 +106,12 @@ function switchProgressSubtab(subtab) {
   document.querySelectorAll('[data-progress-panel]').forEach((p) => {
     p.classList.toggle('hidden', p.dataset.progressPanel !== subtab);
   });
+  document.getElementById('stFitnessPeriod')?.classList.toggle('hidden', subtab !== 'summary');
 }
 
 function switchStudentTab(tab) {
-  const scrollToProgress = tab === 'progress';
-  const targetTab = scrollToProgress ? 'profile' : tab;
+  const validTabs = new Set(['home', 'workouts', 'progress', 'payments', 'profile']);
+  const targetTab = validTabs.has(tab) ? tab : 'home';
   const portalView = document.getElementById('studentPortalView');
   if (portalView) portalView.dataset.activeTab = targetTab;
   document.querySelectorAll('.student-tab-btn').forEach((b) => {
@@ -107,22 +122,23 @@ function switchStudentTab(tab) {
   });
   document.getElementById('stTabHome')?.classList.toggle('hidden', targetTab !== 'home');
   document.getElementById('stTabWorkouts')?.classList.toggle('hidden', targetTab !== 'workouts');
+  document.getElementById('stTabProgress')?.classList.toggle('hidden', targetTab !== 'progress');
   document.getElementById('stTabPayments')?.classList.toggle('hidden', targetTab !== 'payments');
   document.getElementById('stTabProfile')?.classList.toggle('hidden', targetTab !== 'profile');
   if (targetTab === 'workouts') {
-    observeLazyExerciseVideos(document.getElementById('stWorkoutsGrid'));
+    observeLazyExerciseVideos(document.getElementById('stExercisesGrid'));
   }
-  if (scrollToProgress) {
-    document.getElementById('stTabProgress')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+  syncFloatingRestBar();
 }
 
 function resetStudentUi() {
   clearAllRestTimers();
   stopPortalPixPolling();
   studentState.data = null;
+  studentState.gamification = null;
   studentState.selectedWorkoutId = null;
   studentState.activePixChargeId = null;
+  studentState.expandedExercises.clear();
   studentState.completingWorkout = false;
   const payEmail = document.getElementById('stPayEmail');
   if (payEmail) payEmail.value = '';
@@ -247,7 +263,6 @@ function updateWorkoutChecklistUi(exercises, map = getTodayDoneMap()) {
   const wrap = document.getElementById('stWorkoutProgressWrap');
   const fill = document.getElementById('stWorkoutProgressFill');
   const resetBtn = document.getElementById('btnResetWorkoutCheck');
-  const nextBtn = document.getElementById('btnNextPendingExercise');
   const completeBtn = document.getElementById('stCompleteWorkout');
 
   if (!exercises?.length) {
@@ -265,7 +280,6 @@ function updateWorkoutChecklistUi(exercises, map = getTodayDoneMap()) {
   wrap?.classList.remove('hidden');
   if (fill) fill.style.width = `${pct}%`;
   resetBtn?.classList.toggle('hidden', checked === 0);
-  nextBtn?.classList.toggle('hidden', checked === exercises.length);
   if (completeBtn && !completeBtn.disabled) {
     const allDone = checked === exercises.length;
     completeBtn.classList.toggle('is-ready', allDone);
@@ -280,6 +294,7 @@ function toggleExerciseDone(exId) {
   const nextDone = !map[exId];
   map[exId] = nextDone;
   localStorage.setItem(doneStorageKey(), JSON.stringify(map));
+  if (nextDone) studentState.expandedExercises.delete(Number(exId));
   renderWorkouts();
 }
 
@@ -353,14 +368,21 @@ function computeMemberCelebration(member) {
 function renderStudentNotices(notices) {
   const banner = document.getElementById('stNoticesBanner');
   const list = document.getElementById('stNoticesList');
+  const summaryText = document.getElementById('stNoticesSummaryText');
   if (!banner || !list) return;
   const items = Array.isArray(notices)
     ? notices.map((n) => String(n || '').trim()).filter(Boolean)
     : [];
   if (!items.length) {
     list.replaceChildren();
+    banner.open = false;
     banner.classList.add('hidden');
     return;
+  }
+  if (summaryText) {
+    summaryText.textContent = items.length === 1
+      ? '📢 1 comunicado da academia'
+      : `📢 ${items.length} comunicados da academia`;
   }
   list.replaceChildren(
     ...items.map((text) => {
@@ -369,6 +391,7 @@ function renderStudentNotices(notices) {
       return li;
     }),
   );
+  banner.open = false;
   banner.classList.remove('hidden');
 }
 
@@ -388,6 +411,8 @@ function renderCelebrationBanner(member) {
   document.getElementById('stCelebrationIcon').textContent = celebration.icon;
   document.getElementById('stCelebrationTitle').textContent = celebration.title;
   document.getElementById('stCelebrationMessage').textContent = celebration.message;
+  const det = banner.querySelector('details.celebration-body');
+  if (det) det.open = false;
   banner.classList.remove('hidden');
 
   const closeBtn = document.getElementById('btnDismissCelebration');
@@ -529,6 +554,12 @@ function renderPortal() {
 
   renderAvatar(document.getElementById('stHeaderAvatar'), document.getElementById('stHeaderInitials'), m.profile_photo, m.name);
   renderAvatar(document.getElementById('stProfilePhotoPreview'), document.getElementById('stProfilePhotoEmpty'), m.profile_photo, m.name);
+  const removePhotoBtn = document.getElementById('btnStRemovePhoto');
+  if (removePhotoBtn) {
+    const hasPhoto = Boolean(m.profile_photo);
+    removePhotoBtn.disabled = !hasPhoto;
+    removePhotoBtn.classList.toggle('hidden', !hasPhoto);
+  }
 
   // Dados cadastrais
   const mods = (d.modalities || []).map((x) => x.name).join(', ') || m.modality_name || '-';
@@ -562,12 +593,15 @@ function renderPortal() {
   const contractStatus = document.getElementById('stContractStatus');
   const contractForm = document.getElementById('stContractForm');
   const contractSigInput = document.getElementById('stContractSignature');
+  const parqBanner = document.getElementById('stParqPendingBanner');
   if (m.contract_signed_at) {
     contractStatus.textContent = `Assinado em ${fmtDateBr(m.contract_signed_at)} (${m.contract_signature || m.name}).`;
     contractForm.classList.add('hidden');
+    parqBanner?.classList.add('hidden');
   } else {
     contractStatus.textContent = 'Pendente de assinatura. Assine abaixo para manter seu cadastro completo.';
     contractForm.classList.remove('hidden');
+    parqBanner?.classList.remove('hidden');
     if (!contractSigInput.value) contractSigInput.value = m.name || '';
   }
 
@@ -681,12 +715,12 @@ function renderHome(d) {
         const pct = Math.max(12, Math.round((Number(b.avg || 0) / maxBar) * 100));
         return `<span title="${String(b.hour).padStart(2, '0')}h: média ${b.avg}" style="display:inline-block;width:6px;height:${Math.round((pct / 100) * 22)}px;background:currentColor;opacity:${b.hour === hour ? '1' : '0.45'};border-radius:2px;vertical-align:bottom;"></span>`;
       }).join('');
-      occEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:10px;">
+      occEl.innerHTML = `<div class="live-occ-card">
         <div>
           <span class="badge ${tone}">${esc(occ.label || 'Tranquila agora')}</span>
           <span class="muted" style="font-size:12px;margin-left:8px;">${Number(occ.currentCount || 0)} pessoa(s) na academia agora${occ.peakHour ? ` · Pico típico ~${String(occ.peakHour).padStart(2, '0')}h` : ''}</span>
         </div>
-        <div style="display:flex;align-items:flex-end;gap:2px;height:24px;color:var(--primary, #f97316);" aria-hidden="true">${barsHtml}</div>
+        <div style="display:flex;align-items:flex-end;gap:2px;height:24px;color:var(--primary, #f97316);flex:none;" aria-hidden="true">${barsHtml}</div>
       </div>`;
     } else {
       occEl.innerHTML = '';
@@ -896,9 +930,7 @@ function renderFitness() {
     monthCalEl.innerHTML = cells;
   }
 
-  document.getElementById('stFitnessAchievements').innerHTML = achievements.map(({ name, description, earned }) =>
-    `<li><strong>${esc(name)}</strong> <span class="badge ${earned ? 'badge-active' : 'badge-neutral'}">${earned ? 'Conquistada' : 'Em andamento'}</span><div class="muted">${esc(description)}</div></li>`
-  ).join('');
+  renderUnifiedAchievements();
   document.getElementById('stFitnessRanking').innerHTML = ranking.map(({ alias: name, visits: count }) =>
     `<li><strong>${esc(name)}</strong> · ${count} ${count === 1 ? 'visita' : 'visitas'}</li>`
   ).join('');
@@ -916,7 +948,7 @@ function ensureExercisesLibraryLoaded() {
   if (exercisesLibraryPromise) return exercisesLibraryPromise;
   exercisesLibraryPromise = new Promise((resolve) => {
     const script = document.createElement('script');
-    script.src = '/exercises.js?v=20261205.1';
+    script.src = '/exercises.js?v=20261205.2';
     script.async = true;
     script.onload = () => resolve(window.EXERCISE_LIBRARY || null);
     script.onerror = () => resolve(null);
@@ -997,6 +1029,22 @@ function renderWorkouts() {
   const renderExerciseCard = (ex, index, role) => {
     const isDone = role === 'done';
     const isNext = role === 'next';
+    const isExpanded = isNext || studentState.expandedExercises.has(Number(ex.id));
+    if (!isExpanded) {
+      return `<article class="exercise-card is-compact ${isDone ? 'is-done' : ''}" data-card-ex="${ex.id}">
+        <button type="button" class="exercise-compact-toggle" data-toggle-expand-ex="${ex.id}" aria-expanded="false">
+          <span class="exercise-compact-main">
+            <span class="exercise-compact-order">${isDone ? '✓' : `#${index + 1}`}</span>
+            <span class="exercise-compact-title">
+              <strong>${esc(ex.exercise_name)}</strong>
+              <small class="muted">${ex.sets} × ${esc(ex.reps)}${ex.load_kg ? ` · ${esc(ex.load_kg)}` : ''}</small>
+            </span>
+          </span>
+          <span class="exercise-compact-chevron" aria-hidden="true">Abrir ▾</span>
+        </button>
+      </article>`;
+    }
+
     const restSec = Number(ex.rest_seconds || 60);
     const activeTimer = studentState.restTimers[ex.id];
     const restLabel = activeTimer ? `Descanso: ${remainingRestSeconds(activeTimer)}s` : `Descansar ${restSec}s`;
@@ -1005,7 +1053,7 @@ function renderWorkouts() {
     const animHtml = window.EXERCISE_LIBRARY?.renderExerciseAnimation(ex.exercise_key, {
       size: isNext ? 'lg' : 'md',
       videoUrl,
-      lazy: false,
+      lazy: true,
     }) || '';
     const detailsLabel = ex.has_video ? 'Tela cheia' : 'Detalhes';
     const orderBadge = isNext
@@ -1013,6 +1061,7 @@ function renderWorkouts() {
       : isDone
         ? `✓ Concluído · #${index + 1}`
         : `Exercício #${index + 1}`;
+    const bestKg = studentState.data?.exerciseRecords?.[ex.exercise_key]?.best_kg;
 
     return `<article class="exercise-card ${isNext ? 'is-next' : ''} ${isDone ? 'is-done' : ''}" data-card-ex="${ex.id}">
       <div class="exercise-heading">
@@ -1021,16 +1070,21 @@ function renderWorkouts() {
           <h3 style="margin:0 0 4px;">${esc(ex.exercise_name)}</h3>
           <span class="exercise-chip">${esc(ex.muscle_group || catalogEx?.muscle_group || 'Geral')}</span>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" data-open-ex="${ex.id}" aria-label="${detailsLabel} de ${esc(ex.exercise_name)}">${detailsLabel}</button>
+        <div class="exercise-heading-actions">
+          <button type="button" class="btn btn-secondary btn-sm exercise-details-btn" data-open-ex="${ex.id}" aria-label="${detailsLabel} de ${esc(ex.exercise_name)}">${detailsLabel}</button>
+          ${!isNext ? `<button type="button" class="btn btn-secondary btn-sm" data-toggle-expand-ex="${ex.id}" aria-expanded="true" aria-label="Recolher ${esc(ex.exercise_name)}">Recolher ▴</button>` : ''}
+        </div>
       </div>
       ${animHtml ? `<div class="exercise-animation">${animHtml}</div>` : ''}
       <dl class="exercise-meta">
         <div><dt>Séries</dt><dd>${ex.sets}</dd></div>
         <div><dt>Repetições</dt><dd>${esc(ex.reps)}</dd></div>
-        <div><dt>Carga</dt><dd>
-          <button type="button" class="exercise-load-btn" data-edit-load-ex="${ex.id}" title="Toque para anotar ou atualizar sua carga">${esc(ex.load_kg || '+ Anotar')} ✎</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-load-hist-ex="${ex.id}" style="padding:2px 6px;font-size:11px;margin-left:4px;" title="Ver histórico e recorde">PR</button>
-          ${studentState.data?.exerciseRecords?.[ex.exercise_key]?.best_kg ? `<div class="muted" style="font-size:11px;margin-top:2px;">🏆 Recorde: ${studentState.data.exerciseRecords[ex.exercise_key].best_kg} kg</div>` : ''}
+        <div class="exercise-meta-load"><dt>Carga</dt><dd>
+          <div class="exercise-load-row">
+            <button type="button" class="exercise-load-btn" data-edit-load-ex="${ex.id}" title="Toque para anotar ou atualizar sua carga">${esc(ex.load_kg || '+ Anotar')} ✎</button>
+            <button type="button" class="btn btn-secondary btn-sm exercise-pr-btn" data-load-hist-ex="${ex.id}" title="Ver histórico e recorde">PR</button>
+            ${bestKg ? `<span class="exercise-pr-chip">🏆 Recorde: ${bestKg} kg</span>` : ''}
+          </div>
         </dd></div>
       </dl>
       <div class="exercise-load-editor hidden" data-load-editor-ex="${ex.id}"></div>
@@ -1099,7 +1153,7 @@ function prepareExerciseVideo(video) {
 }
 
 function observeLazyExerciseVideos(container) {
-  if (!container) return;
+  if (!container || container.offsetParent === null) return;
   container.querySelectorAll('video.ex-anim-video').forEach((video) => {
     prepareExerciseVideo(video);
     if (video.getAttribute('src')) {
@@ -1220,32 +1274,15 @@ function openExerciseModal(exId) {
   }
   if (!found) return;
   const cat = window.EXERCISE_LIBRARY?.findExercise(found.exercise_key);
-  studentState.modalExerciseKey = found.exercise_key;
-  studentState.modalSpeed = 1;
-  studentState.modalPaused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.getElementById('stExModalTitle').textContent = found.exercise_name;
   document.getElementById('stExModalSub').textContent = `${found.muscle_group || cat?.muscle_group || ''} · ${found.sets} séries × ${found.reps} · Descanso ${found.rest_seconds}s`;
   document.getElementById('stExModalTips').textContent = found.notes || found.catalog_tips || cat?.tips || '';
-  const controls = document.getElementById('stExAnimationControls');
-  controls.classList.add('hidden');
   const videoUrl = found.has_video ? `/api/student/me/exercises/${Number(exId)}/video?v=mk2` : '';
   document.getElementById('stExModalAnim').innerHTML = window.EXERCISE_LIBRARY.renderExerciseAnimation(
     found.exercise_key,
     { size: 'lg', videoUrl, controls: Boolean(videoUrl) },
   );
   document.getElementById('stExerciseModal').showModal();
-}
-
-function renderModalAnimation() {
-  if (!studentState.modalExerciseKey) return;
-  document.getElementById('stExModalAnim').innerHTML = window.EXERCISE_LIBRARY.renderExerciseAnimation(
-    studentState.modalExerciseKey,
-    { size: 'lg' },
-  );
-  document.getElementById('btnExTogglePause').textContent = studentState.modalPaused ? 'Continuar' : 'Pausar';
-  const hasAnimation = window.EXERCISE_LIBRARY.findExercise(studentState.modalExerciseKey).key !== 'custom';
-  document.getElementById('btnExTogglePause').disabled = !hasAnimation;
-  document.querySelectorAll('#stExerciseModal [data-ex-speed]').forEach((button) => { button.disabled = !hasAnimation; });
 }
 
 async function resizeImageToDataUrl(file, maxSize = 480) {
@@ -1304,20 +1341,60 @@ async function loadStudentPortal() {
   }
 }
 
-function renderGamification(data) {
-  const statsEl = document.getElementById('stGamificationStats');
+function renderUnifiedAchievements() {
   const listEl = document.getElementById('stGamificationBadges');
+  if (!listEl) return;
+  const badges = Array.isArray(studentState.gamification?.badges) ? studentState.gamification.badges : [];
+  const achievements = Array.isArray(studentState.data?.fitness?.achievements) ? studentState.data.fitness.achievements : [];
+
+  const merged = [];
+  const seenKeys = new Set();
+  const normalizeConcept = (label, key) => {
+    const k = String(key || '').toLowerCase();
+    const l = String(label || '').toLowerCase();
+    if (k === 'first_visit' || l.includes('primeiro treino')) return 'first_workout';
+    if (k === 'streak_4' || l.includes('quatro semanas')) return 'streak_4_weeks';
+    return k || l;
+  };
+
+  for (const b of badges) {
+    const label = b.label || b.key;
+    const concept = normalizeConcept(label, b.key);
+    if (seenKeys.has(concept)) continue;
+    seenKeys.add(concept);
+    merged.push({ name: label, description: b.description || '', earned: true });
+  }
+  for (const a of achievements) {
+    const concept = normalizeConcept(a.name, '');
+    const existingIdx = merged.findIndex((item) => normalizeConcept(item.name, '') === concept);
+    if (existingIdx >= 0) {
+      if (a.earned) merged[existingIdx].earned = true;
+      continue;
+    }
+    seenKeys.add(concept);
+    merged.push({ name: a.name, description: a.description || '', earned: Boolean(a.earned) });
+  }
+
+  merged.sort((a, b) => Number(b.earned) - Number(a.earned));
+  listEl.innerHTML = merged.length
+    ? merged.map(({ name, description, earned }) =>
+        `<li><strong>${earned ? '🏅 ' : ''}${esc(name)}</strong> <span class="badge ${earned ? 'badge-active' : 'badge-neutral'}">${earned ? 'Conquistada' : 'Em andamento'}</span>${description ? `<div class="muted">${esc(description)}</div>` : ''}</li>`
+      ).join('')
+    : '<li class="muted">Nenhuma medalha desbloqueada ainda.</li>';
+}
+
+function renderGamification(data) {
+  studentState.gamification = data || null;
+  const statsEl = document.getElementById('stGamificationStats');
+  if (!statsEl) return;
   if (!data) {
     statsEl.textContent = 'Sem dados de gamificação.';
-    listEl.innerHTML = '';
+    renderUnifiedAchievements();
     return;
   }
   const streak = Number(data.weeklyStreak || 0);
   statsEl.textContent = `${Number(data.monthVisits || 0)} visitas no mês · ${Number(data.totalVisits || 0)} no total · Sequência: ${streak} ${streak === 1 ? 'semana' : 'semanas'}`;
-  const badges = Array.isArray(data.badges) ? data.badges : [];
-  listEl.innerHTML = badges.length
-    ? badges.map((b) => `<li><strong>🏅 ${esc(b.label || b.key)}</strong><div class="muted">${esc(b.description || '')}</div></li>`).join('')
-    : '<li class="muted">Nenhuma medalha desbloqueada ainda.</li>';
+  renderUnifiedAchievements();
 }
 
 function renderAssessments(data) {
@@ -1390,6 +1467,19 @@ function renderAssessments(data) {
   }).join('');
 }
 
+function syncBookingClassInfo() {
+  const classSel = document.getElementById('stBookingClass');
+  const infoEl = document.getElementById('stBookingClassInfo');
+  if (!classSel || !infoEl) return;
+  const opt = classSel.options[classSel.selectedIndex];
+  if (!opt || !opt.value) {
+    infoEl.textContent = '';
+    return;
+  }
+  const full = opt.dataset.fullLabel || opt.textContent || '';
+  infoEl.textContent = full;
+}
+
 function renderBookings(bookingsData, classesData) {
   const classSel = document.getElementById('stBookingClass');
   const dateInput = document.getElementById('stBookingDate');
@@ -1408,10 +1498,13 @@ function renderBookings(bookingsData, classesData) {
       ? classes.map((c) => {
           const cid = c.class_id || c.id;
           const cname = c.class_name || c.name;
-          const capInfo = c.capacity ? ` · ${Number(c.enrolled_count || 0)}/${c.capacity} vagas` : '';
-          return `<option value="${cid}">${esc(cname)}${c.schedule ? ` (${esc(c.schedule)})` : ''}${esc(capInfo)}</option>`;
+          const avail = c.capacity ? Math.max(0, Number(c.capacity) - Number(c.enrolled_count || 0)) : null;
+          const capInfo = c.capacity ? ` (${avail}/${c.capacity})` : '';
+          const fullLabel = `${cname}${c.schedule ? ` · ${c.schedule}` : ''}${c.capacity ? ` · ${avail} de ${c.capacity} vagas` : ''}`;
+          return `<option value="${cid}" data-full-label="${esc(fullLabel)}">${esc(cname)}${c.schedule ? ` · ${esc(c.schedule)}` : ''}${esc(capInfo)}</option>`;
         }).join('')
       : '<option value="">Nenhuma turma disponível</option>';
+    syncBookingClassInfo();
   }
 
   const bookings = Array.isArray(bookingsData) ? bookingsData : (bookingsData?.bookings || []);
@@ -1461,12 +1554,14 @@ function resetStudentLoginStep() {
   studentLoginFlow.mode = null;
   studentLoginFlow.identifier = '';
   const idInput = document.getElementById('stLoginIdentifier');
+  const changeIdBtn = document.getElementById('btnStudentChangeId');
   const secretWrap = document.getElementById('stLoginSecretWrap');
   const secretInput = document.getElementById('stLoginSecret');
   const statusEl = document.getElementById('stLoginStepStatus');
   const actionsEl = document.getElementById('stLoginStepActions');
   const submitBtn = document.getElementById('stLoginSubmitBtn');
   if (idInput) idInput.readOnly = false;
+  changeIdBtn?.classList.add('hidden');
   if (secretInput) {
     secretInput.value = '';
     secretInput.required = false;
@@ -1483,6 +1578,7 @@ function applyStudentLoginStep2(info, identifier) {
   studentLoginFlow.mode = info.mode;
   studentLoginFlow.identifier = identifier;
   const idInput = document.getElementById('stLoginIdentifier');
+  const changeIdBtn = document.getElementById('btnStudentChangeId');
   const secretWrap = document.getElementById('stLoginSecretWrap');
   const secretLabel = document.getElementById('stLoginSecretLabel');
   const secretInput = document.getElementById('stLoginSecret');
@@ -1492,6 +1588,7 @@ function applyStudentLoginStep2(info, identifier) {
   const forgotBtn = document.getElementById('btnStudentForgotPass');
 
   if (idInput) idInput.readOnly = true;
+  changeIdBtn?.classList.remove('hidden');
   if (secretInput) {
     secretInput.value = '';
     secretInput.required = true;
@@ -1813,6 +1910,7 @@ document.getElementById('stWorkoutPills').addEventListener('click', (e) => {
   const nextId = Number(pill.dataset.workoutId);
   if (nextId !== Number(studentState.selectedWorkoutId)) {
     clearAllRestTimers();
+    studentState.expandedExercises.clear();
   }
   studentState.selectedWorkoutId = nextId;
   renderWorkouts();
@@ -1820,6 +1918,20 @@ document.getElementById('stWorkoutPills').addEventListener('click', (e) => {
 });
 
 document.getElementById('stExercisesGrid').addEventListener('click', async (e) => {
+  const toggleExpandBtn = e.target.closest('[data-toggle-expand-ex]');
+  if (toggleExpandBtn) {
+    const exerciseId = Number(toggleExpandBtn.dataset.toggleExpandEx);
+    const scrollBefore = window.scrollY;
+    if (studentState.expandedExercises.has(exerciseId)) {
+      studentState.expandedExercises.delete(exerciseId);
+    } else {
+      studentState.expandedExercises.add(exerciseId);
+    }
+    renderWorkouts();
+    window.scrollTo(0, scrollBefore);
+    document.querySelector(`[data-toggle-expand-ex="${exerciseId}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   const cancelLoadBtn = e.target.closest('[data-cancel-load-ex]');
   if (cancelLoadBtn) {
     const exerciseId = Number(cancelLoadBtn.dataset.cancelLoadEx);
@@ -1856,8 +1968,26 @@ document.getElementById('stExercisesGrid').addEventListener('click', async (e) =
   const doneBtn = e.target.closest('[data-done-ex]');
   if (doneBtn) {
     const exerciseId = Number(doneBtn.dataset.doneEx);
+    const wasNextCard = Boolean(doneBtn.closest('.exercise-card.is-next'));
+    const scrollBefore = window.scrollY;
+    const markingDone = !getTodayDoneMap()[exerciseId];
     toggleExerciseDone(exerciseId);
-    document.querySelector(`[data-done-ex="${exerciseId}"]`)?.focus({ preventScroll: true });
+    window.scrollTo(0, scrollBefore);
+    if (markingDone) {
+      const nextCard = document.querySelector('#stExercisesGrid .exercise-card.is-next')
+        || document.querySelector('#stExercisesGrid .workout-all-done-banner');
+      if (wasNextCard && nextCard) {
+        const rect = nextCard.getBoundingClientRect();
+        if (rect.top < 12) {
+          window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - 12), behavior: 'auto' });
+        }
+      }
+      const nextTarget = document.querySelector('#stExercisesGrid .exercise-card.is-next [data-done-ex]')
+        || document.getElementById('stCompleteWorkout');
+      nextTarget?.focus({ preventScroll: true });
+    } else {
+      document.querySelector(`[data-done-ex="${exerciseId}"]`)?.focus({ preventScroll: true });
+    }
     return;
   }
   const openBtn = e.target.closest('[data-open-ex]');
@@ -1868,32 +1998,40 @@ document.getElementById('stExercisesGrid').addEventListener('click', async (e) =
   const histBtn = e.target.closest('[data-load-hist-ex]');
   if (histBtn) {
     const exId = Number(histBtn.dataset.loadHistEx);
-    try {
-      const hist = await api(`/api/student/me/exercises/${exId}/load-history`);
-      document.getElementById('stLoadHistTitle').textContent = hist.exercise_name || 'Histórico de Cargas';
-      document.getElementById('stLoadHistSub').textContent = hist.current_load ? `Carga atual: ${hist.current_load}` : 'Sem carga atual anotada';
-      document.getElementById('stLoadHistPrBadge').innerHTML = hist.personal_record_kg != null
-        ? `<span class="badge badge-active">🏆 Recorde Pessoal (PR): ${hist.personal_record_kg} kg</span>`
-        : '';
-      document.getElementById('stLoadHistList').innerHTML = (hist.history || []).length
-        ? hist.history.map((h) => `<li><strong>${esc(h.raw_load || (h.weight_kg != null ? `${h.weight_kg} kg` : '—'))}</strong> <span class="muted">· ${fmtDateBr(h.recorded_at)}</span></li>`).join('')
-        : '<li class="muted">Nenhum registro histórico ainda. Anote suas cargas durante o treino!</li>';
-      document.getElementById('stLoadHistoryModal')?.showModal();
-    } catch (err) {
-      showToast(err.message, true);
-    }
+    await withBusyButton(histBtn, async () => {
+      try {
+        const hist = await api(`/api/student/me/exercises/${exId}/load-history`);
+        document.getElementById('stLoadHistTitle').textContent = hist.exercise_name || 'Histórico de Cargas';
+        document.getElementById('stLoadHistSub').textContent = hist.current_load ? `Carga atual: ${hist.current_load}` : 'Sem carga atual anotada';
+        document.getElementById('stLoadHistPrBadge').innerHTML = hist.personal_record_kg != null
+          ? `<span class="badge badge-active">🏆 Recorde Pessoal (PR): ${hist.personal_record_kg} kg</span>`
+          : '';
+        document.getElementById('stLoadHistList').innerHTML = (hist.history || []).length
+          ? hist.history.map((h) => `<li><strong>${esc(h.raw_load || (h.weight_kg != null ? `${h.weight_kg} kg` : '—'))}</strong> <span class="muted">· ${fmtDateBr(h.recorded_at)}</span></li>`).join('')
+          : '<li class="muted">Nenhum registro histórico ainda. Anote suas cargas durante o treino!</li>';
+        document.getElementById('stLoadHistoryModal')?.showModal();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
   }
 });
 
 document.getElementById('btnCloseStLoadHistModal')?.addEventListener('click', () => {
   document.getElementById('stLoadHistoryModal')?.close();
 });
+document.getElementById('stLoadHistoryModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.close();
+});
 
 document.getElementById('btnRequestWorkoutChange')?.addEventListener('click', () => {
-  document.getElementById('stWorkoutRequestBox')?.classList.toggle('hidden');
+  document.getElementById('stWorkoutRequestModal')?.showModal();
 });
 document.getElementById('btnCloseWorkoutRequest')?.addEventListener('click', () => {
-  document.getElementById('stWorkoutRequestBox')?.classList.add('hidden');
+  document.getElementById('stWorkoutRequestModal')?.close();
+});
+document.getElementById('stWorkoutRequestModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.close();
 });
 document.getElementById('stWorkoutRequestForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1984,19 +2122,9 @@ document.getElementById('btnResetWorkoutCheck')?.addEventListener('click', (e) =
   delete btn.dataset.confirm;
   btn.textContent = 'Limpar dia';
   localStorage.removeItem(doneStorageKey());
+  studentState.expandedExercises.clear();
   renderWorkouts();
   showToast('Marcações do dia reiniciadas.');
-});
-
-document.getElementById('btnNextPendingExercise')?.addEventListener('click', () => {
-  const current = (studentState.data?.workouts || []).find((w) => Number(w.id) === Number(studentState.selectedWorkoutId));
-  const exercises = current?.exercises || [];
-  const doneMap = getTodayDoneMap();
-  const nextEx = exercises.find((ex) => !doneMap[ex.id]);
-  if (!nextEx) return;
-  const card = document.querySelector(`[data-card-ex="${nextEx.id}"]`);
-  card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  card?.querySelector(`[data-done-ex="${nextEx.id}"]`)?.focus({ preventScroll: true });
 });
 
 document.getElementById('btnRestMinus15')?.addEventListener('click', () => adjustActiveRestTimer(-15));
@@ -2079,6 +2207,10 @@ document.getElementById('btnCloseStExModal').addEventListener('click', () => {
   document.getElementById('stExerciseModal').close();
 });
 
+document.getElementById('stExerciseModal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.close();
+});
+
 document.getElementById('stExerciseModal').addEventListener('close', () => {
   const preview = document.getElementById('stExModalAnim');
   const video = preview.querySelector('video');
@@ -2090,16 +2222,12 @@ document.getElementById('stExerciseModal').addEventListener('close', () => {
   preview.replaceChildren();
 });
 
-document.getElementById('btnExTogglePause').addEventListener('click', () => {
-  studentState.modalPaused = !studentState.modalPaused;
-  renderModalAnimation();
-});
-
-document.getElementById('stExerciseModal').addEventListener('click', (e) => {
-  const sp = e.target.closest('[data-ex-speed]');
-  if (!sp) return;
-  studentState.modalSpeed = Number(sp.dataset.exSpeed || 1);
-  renderModalAnimation();
+document.getElementById('stParqPendingBanner')?.addEventListener('click', () => {
+  switchStudentTab('profile');
+  window.scrollTo(0, 0);
+  const form = document.getElementById('stContractForm');
+  form?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('stContractSignature')?.focus({ preventScroll: true });
 });
 
 document.getElementById('btnStChoosePhoto').addEventListener('click', () => {
@@ -2469,6 +2597,8 @@ document.getElementById('btnStSubscribeCard').addEventListener('click', async (e
 
 loadStudentPortal().catch((err) => showToast(err.message, true));
 
+document.getElementById('stBookingClass')?.addEventListener('change', syncBookingClassInfo);
+
 document.getElementById('stBookingForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = e.currentTarget.querySelector('button[type="submit"]');
@@ -2499,16 +2629,20 @@ document.getElementById('stBookingForm')?.addEventListener('submit', async (e) =
   });
 });
 
-// Alternância de tema Claro/Escuro no Portal do Aluno
+// Alternância de tema Claro/Escuro no Portal do Aluno (Login e Perfil)
 (() => {
   const root = document.documentElement;
-  const toggleBtn = document.getElementById('btnStThemeToggle');
+  const toggleBtns = [...document.querySelectorAll('[data-theme-toggle]')];
   const applyTheme = (theme) => {
     const next = theme === 'light' ? 'light' : 'dark';
     root.setAttribute('data-theme', next);
     const label = next === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro';
-    toggleBtn?.setAttribute('aria-label', label);
-    toggleBtn?.setAttribute('title', label);
+    toggleBtns.forEach((btn) => {
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+      const textEl = btn.querySelector('.theme-toggle-label');
+      if (textEl) textEl.textContent = next === 'dark' ? 'Tema: Escuro' : 'Tema: Claro';
+    });
     const themeColor = next === 'dark' ? '#07080b' : '#f5f5f7';
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
   };
@@ -2516,11 +2650,13 @@ document.getElementById('stBookingForm')?.addEventListener('submit', async (e) =
     const saved = localStorage.getItem('oxigenio_student_theme');
     applyTheme(saved === 'dark' ? 'dark' : 'light');
   } catch {}
-  toggleBtn?.addEventListener('click', () => {
-    const current = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-    const next = current === 'dark' ? 'light' : 'dark';
-    applyTheme(next);
-    try { localStorage.setItem('oxigenio_student_theme', next); } catch {}
+  toggleBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const current = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      const next = current === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      try { localStorage.setItem('oxigenio_student_theme', next); } catch {}
+    });
   });
 })();
 

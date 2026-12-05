@@ -85,8 +85,8 @@
         position: relative;
         width: 100%;
         aspect-ratio: 4 / 3;
-        background: #ffffff;
-        border: 1px solid rgba(148, 163, 184, 0.25);
+        background: #f8fafc;
+        border: 1px solid rgba(148, 163, 184, 0.28);
         border-radius: 12px;
         overflow: hidden;
         display: flex;
@@ -98,8 +98,19 @@
         width: 100%;
         height: 100%;
         object-fit: contain;
-        background: #ffffff;
+        background: transparent;
         display: block;
+      }
+      [data-theme="dark"] .ex-anim-wrap {
+        background: #16181f;
+        border-color: rgba(255, 255, 255, 0.14);
+      }
+      [data-theme="dark"] .ex-anim-video {
+        background: #0b0d13;
+      }
+      [data-theme="dark"] .ex-anim-gif {
+        background: #16181f;
+        filter: invert(0.91) hue-rotate(180deg) contrast(1.05);
       }
       .ex-anim-wrap.size-sm { max-width: 150px; }
       .ex-anim-wrap.size-md { max-width: 260px; }
