@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { DatabaseStore } from '../src/db.js';
 import { ControlIdClient } from '../src/services/controlIdClient.js';
 import { ToletusClient } from '../src/services/toletusClient.js';
@@ -504,4 +505,63 @@ test('ToletusClient enfileira liberacoes LiteNet3 ate concluir giro (passage/tim
   assert.equal(sentFrames[3].data.bottomRow, 'CARLOS');
 
   toletus._clearLiteNet3ReleaseState('192.168.100.41');
+});
+
+test('ToletusClient WebSocket keepalive mantem conexao viva com Pong e fecha socket morto apos timeout', async () => {
+  const toletus = new ToletusClient(() => ({
+    toletus_enabled: 'true',
+    controlid_mock_mode: 'false',
+  }));
+  toletus._wsPingIntervalMs = 60;
+  toletus._wsPongTimeoutMs = 60;
+  toletus._wsReconnectDelayMs = 5000;
+
+  const wsPort = await toletus._ensureWsServer();
+  let replyWithPong = true;
+  let pingsSeen = 0;
+
+  const clientSock = await new Promise((resolve, reject) => {
+    const s = net.connect(wsPort, '127.0.0.1', () => {
+      s.write(
+        'GET / HTTP/1.1\r\n'
+        + 'Host: 127.0.0.1\r\n'
+        + 'Upgrade: websocket\r\n'
+        + 'Connection: Upgrade\r\n'
+        + 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n'
+        + 'Sec-WebSocket-Version: 13\r\n'
+        + 'serial: LN3-KA1\r\n\r\n',
+      );
+    });
+    let handshaken = false;
+    s.on('data', (chunk) => {
+      if (!handshaken && chunk.toString('utf8').includes('101 Switching Protocols')) {
+        handshaken = true;
+        resolve(s);
+        return;
+      }
+      // Server sends unmasked 2-byte ping frame (0x89, 0x00)
+      if ((chunk[0] & 0x0f) === 0x9) {
+        pingsSeen += 1;
+        if (replyWithPong) {
+          // Send masked empty Pong frame (0x8a, 0x80, mask 0,0,0,0)
+          s.write(Buffer.from([0x8a, 0x80, 0x00, 0x00, 0x00, 0x00]));
+        }
+      }
+    });
+    s.on('error', reject);
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(pingsSeen >= 2, `Esperava >= 2 pings com Pong respondido, recebeu ${pingsSeen}`);
+    assert.ok(toletus._wsClients.has('LN3-KA1'), 'Conexao deve permanecer ativa enquanto responde Pong');
+
+    // Para de responder Pong -> servidor deve derrubar socket morto apos pongTimeoutMs
+    replyWithPong = false;
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(toletus._wsClients.has('LN3-KA1'), false, 'Socket silencioso deve ser fechado apos Pong timeout');
+  } finally {
+    clientSock.destroy();
+    await new Promise((r) => toletus._wsServer.close(r));
+  }
 });

@@ -65,6 +65,9 @@ export class ToletusClient {
     this._liteNet3QueueMax = 5;
     this._liteNet3QueueTtlMs = 15000;
     this._liteNet3DedupMs = 3000;
+    this._wsPingIntervalMs = 15000;
+    this._wsPongTimeoutMs = 10000;
+    this._wsReconnectDelayMs = 3000;
   }
 
   getConfig(override = null) {
@@ -203,34 +206,75 @@ export class ToletusClient {
         try { socket.setKeepAlive(true, 10000); } catch {}
 
         const remoteIp = String(socket.remoteAddress || '').replace(/^::ffff:/, '');
+        const remotePort = Number(socket.remotePort || 0);
+        const connectedAt = Date.now();
+        let disconnectReason = 'close';
+        let awaitingPong = false;
+        let pongTimer = null;
+        const clearPongTimer = () => {
+          if (pongTimer) {
+            clearTimeout(pongTimer);
+            pongTimer = null;
+          }
+        };
+
         const old = this._wsClients.get(serial);
         if (old && old.socket !== socket) {
+          disconnectReason = 'replaced';
           try { old.socket.destroy(); } catch {}
         }
 
+        if (process.env.NODE_ENV !== 'test') {
+          console.log(`[LITENET3 WS] Conectada: serial=${serial} ip=${remoteIp}:${remotePort}`);
+        }
+
+        const pingIntervalMs = Math.max(50, Number(this._wsPingIntervalMs || 15000));
+        const pongTimeoutMs = Math.max(50, Number(this._wsPongTimeoutMs || 10000));
         const keepAlive = setInterval(() => {
           if (socket.destroyed || !socket.writable) return;
-          try { socket.write(encodeWsFrame(0x9, Buffer.alloc(0))); } catch {}
-        }, 10000);
+          if (awaitingPong) {
+            disconnectReason = 'pong_timeout';
+            clearPongTimer();
+            try { socket.destroy(); } catch {}
+            return;
+          }
+          awaitingPong = true;
+          clearPongTimer();
+          pongTimer = setTimeout(() => {
+            pongTimer = null;
+            if (!awaitingPong || socket.destroyed) return;
+            disconnectReason = 'pong_timeout';
+            if (process.env.NODE_ENV !== 'test') {
+              console.warn(`[LITENET3 WS] Pong timeout: serial=${serial} ip=${remoteIp}:${remotePort}`);
+            }
+            try { socket.destroy(); } catch {}
+          }, pongTimeoutMs);
+          pongTimer.unref?.();
+          try {
+            socket.write(encodeWsFrame(0x9, Buffer.alloc(0)));
+          } catch {
+            clearPongTimer();
+          }
+        }, pingIntervalMs);
         keepAlive.unref?.();
 
-        const client = { socket, serial, ip: remoteIp, keepAlive };
+        const client = { socket, serial, ip: remoteIp, port: remotePort, connectedAt, keepAlive };
         this._wsClients.set(serial, client);
         if (remoteIp) this._ipToSerial.set(remoteIp, serial);
 
-        // Restaura configuracao de fluxo/tempo/visor automaticamente apos reconexao LiteNet3
+        // Restaura configuracao de fluxo/tempo/visor de forma espacada apos reconexao LiteNet3
         if (remoteIp && this._liteNet3State.has(remoteIp)) {
           const saved = this._liteNet3State.get(remoteIp);
-          const restoreTimer = setTimeout(() => {
-            if (this._wsClients.get(serial) !== client || socket.destroyed || !socket.writable) return;
-            for (const payloadObj of [saved.releaseTime, saved.flow, saved.display]) {
-              if (!payloadObj) continue;
+          const payloads = [saved.releaseTime, saved.flow, saved.display].filter(Boolean);
+          payloads.forEach((payloadObj, idx) => {
+            const restoreTimer = setTimeout(() => {
+              if (this._wsClients.get(serial) !== client || socket.destroyed || !socket.writable) return;
               try {
                 socket.write(encodeWsFrame(0x1, Buffer.from(JSON.stringify(payloadObj), 'utf8')));
               } catch {}
-            }
-          }, 250);
-          restoreTimer.unref?.();
+            }, 250 + idx * 150);
+            restoreTimer.unref?.();
+          });
         }
 
         const waiters = this._wsWaiters.get(serial);
@@ -241,6 +285,8 @@ export class ToletusClient {
 
         let rxBuf = Buffer.alloc(0);
         socket.on('data', (chunk) => {
+          awaitingPong = false;
+          clearPongTimer();
           rxBuf = Buffer.concat([rxBuf, chunk]);
           while (rxBuf.length >= 2) {
             const opcode = rxBuf[0] & 0x0f;
@@ -266,7 +312,12 @@ export class ToletusClient {
             rxBuf = rxBuf.subarray(total);
             if (opcode === 0x9) {
               try { socket.write(encodeWsFrame(0xa, payload)); } catch {}
+            } else if (opcode === 0xa) {
+              awaitingPong = false;
+              clearPongTimer();
             } else if (opcode === 0x8) {
+              disconnectReason = 'remote_close';
+              try { socket.write(encodeWsFrame(0x8, Buffer.alloc(0))); } catch {}
               socket.destroy();
               break;
             } else if (opcode === 0x1) {
@@ -275,25 +326,35 @@ export class ToletusClient {
           }
         });
 
-        const cleanup = () => {
+        let cleaned = false;
+        const cleanup = (evReason = 'close') => {
+          if (cleaned) return;
+          cleaned = true;
           clearInterval(keepAlive);
+          clearPongTimer();
+          const finalReason = disconnectReason === 'close' ? evReason : disconnectReason;
+          const uptimeSec = ((Date.now() - connectedAt) / 1000).toFixed(1);
+          if (process.env.NODE_ENV !== 'test') {
+            console.log(`[LITENET3 WS] Desconectada: serial=${serial} ip=${remoteIp}:${remotePort} uptime=${uptimeSec}s reason=${finalReason}`);
+          }
           if (this._wsClients.get(serial) === client) {
             this._wsClients.delete(serial);
             const targetIp = remoteIp || this._findIpBySerial(serial);
             if (targetIp) this._clearLiteNet3ReleaseState(targetIp);
             if (remoteIp && this._wsServer?.listening) {
+              const reconnectDelayMs = Math.max(50, Number(this._wsReconnectDelayMs || 3000));
               const t = setTimeout(() => {
                 if (!this._wsClients.has(serial) && this._wsServer?.listening) {
                   const reconnectPort = this._ipToPort.get(remoteIp) || this.getConfig({ ip: remoteIp }).port || 7878;
                   this._ensureLiteNet3Connected(remoteIp, reconnectPort).catch(() => {});
                 }
-              }, 1000);
+              }, reconnectDelayMs);
               t.unref?.();
             }
           }
         };
-        socket.on('close', cleanup);
-        socket.on('error', cleanup);
+        socket.on('close', () => cleanup('close'));
+        socket.on('error', (err) => cleanup(err?.code ? `error:${err.code}` : 'error'));
       });
 
       const tryListen = (port) => {

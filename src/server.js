@@ -450,11 +450,8 @@ async function start() {
                 const override = { ip: t.ip, port: t.port, enabled: true };
                 const status = toletus.getTurnstileStatus(override);
                 const isKnownLiteNet3 = toletus._ipToSerial?.has?.(t.ip);
-                const recentOk =
-                  !isKnownLiteNet3 &&
-                  !status.lastError &&
-                  status.lastSuccessAt &&
-                  Date.now() - status.lastSuccessAt < 5 * 60 * 1000;
+                // LiteNet2 nao precisa de socket probe periodico se ja esta saudavel (evita ciclo de conect/desconect no hardware).
+                const recentOk = !isKnownLiteNet3 && !status.lastError && status.lastSuccessAt > 0;
                 if (!recentOk) {
                   try {
                     await toletus.testConnection(override);
