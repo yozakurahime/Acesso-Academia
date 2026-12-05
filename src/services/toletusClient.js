@@ -68,6 +68,10 @@ export class ToletusClient {
     this._wsPingIntervalMs = 15000;
     this._wsPongTimeoutMs = 10000;
     this._wsReconnectDelayMs = 3000;
+    this._liteNet2Sockets = new Map();
+    this._liteNet2HeartbeatMs = 10000;
+    this._liteNet2ConnectTimeoutMs = 3500;
+    this._liteNet2ReconnectDelayMs = 2000;
   }
 
   getConfig(override = null) {
@@ -705,82 +709,332 @@ export class ToletusClient {
     return { ok: true, mock: false, protocol: 'litenet3-ws', serial: client.serial, ip, port };
   }
 
-  _sendPacketOnce(packet, override = null) {
+  _getLiteNet2Key(ip, port) {
+    return `${ip}:${Number(port || 7878)}`;
+  }
+
+  _clearLiteNet2Entry(key, entry, { closeSocket = true } = {}) {
+    if (!entry) return;
+    if (entry.heartbeatTimer) {
+      clearInterval(entry.heartbeatTimer);
+      entry.heartbeatTimer = null;
+    }
+    if (entry.reconnectTimer) {
+      clearTimeout(entry.reconnectTimer);
+      entry.reconnectTimer = null;
+    }
+    if (entry.pendingCommand) {
+      const pending = entry.pendingCommand;
+      entry.pendingCommand = null;
+      try { pending.cleanup(); } catch {}
+    }
+    if (closeSocket && entry.socket && !entry.socket.destroyed) {
+      try { entry.socket.end(); } catch {}
+      const s = entry.socket;
+      const forceTimer = setTimeout(() => {
+        try { if (!s.destroyed) s.destroy(); } catch {}
+      }, 200);
+      forceTimer.unref?.();
+    }
+    if (this._liteNet2Sockets.get(key) === entry) {
+      this._liteNet2Sockets.delete(key);
+    }
+  }
+
+  _scheduleLiteNet2Reconnect(ip, port) {
+    const key = this._getLiteNet2Key(ip, port);
+    const current = this._liteNet2Sockets.get(key);
+    if (current?.closing || current?.reconnectTimer) return;
+    const delayMs = Math.max(100, Number(this._liteNet2ReconnectDelayMs || 2000));
+    const t = setTimeout(() => {
+      const cur = this._liteNet2Sockets.get(key);
+      if (cur?.closing) return;
+      if (cur?.socket && !cur.socket.destroyed && cur.socket.writable) return;
+      this._ensureLiteNet2Connected(ip, port).catch(() => {});
+    }, delayMs);
+    t.unref?.();
+    if (current) current.reconnectTimer = t;
+  }
+
+  _ensureLiteNet2Connected(ip, port = 7878) {
+    const numPort = Number(port || 7878);
+    const key = this._getLiteNet2Key(ip, numPort);
+    const existing = this._liteNet2Sockets.get(key);
+    if (existing?.closing) existing.closing = false;
+    if (existing?.socket && existing.connected && !existing.socket.destroyed && existing.socket.writable) {
+      return Promise.resolve(existing);
+    }
+    if (existing?.connectingPromise) {
+      return existing.connectingPromise;
+    }
+
+    const entry = existing || {
+      key,
+      ip,
+      port: numPort,
+      socket: null,
+      connected: false,
+      closing: false,
+      rxBuf: Buffer.alloc(0),
+      pendingCommand: null,
+      heartbeatTimer: null,
+      reconnectTimer: null,
+      missedHeartbeats: 0,
+      connectedAt: 0,
+      connectingPromise: null,
+    };
+    if (entry.reconnectTimer) {
+      clearTimeout(entry.reconnectTimer);
+      entry.reconnectTimer = null;
+    }
+    this._liteNet2Sockets.set(key, entry);
+
+    const connectTimeoutMs = Math.max(300, Number(this._liteNet2ConnectTimeoutMs || 3500));
+    entry.connectingPromise = new Promise((resolve, reject) => {
+      const socket = new net.Socket();
+      entry.socket = socket;
+      entry.connected = false;
+      entry.rxBuf = Buffer.alloc(0);
+      entry.missedHeartbeats = 0;
+
+      // Oficial Toletus/litenet2-integrationpackage: NAO ativar keepalive TCP (firmware derruba
+      // conexoes ociosas em ~25s por nao responder sondas TCP vazias); usar poll GetId (0x0103).
+      try { socket.setNoDelay(true); } catch {}
+      try { socket.setKeepAlive(false); } catch {}
+
+      let settled = false;
+      const connectTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        const err = Object.assign(new Error(`Timeout ao conectar na catraca Toletus (${ip}:${numPort}).`), { code: 'ETIMEDOUT' });
+        try { socket.destroy(); } catch {}
+        this._clearLiteNet2Entry(key, entry, { closeSocket: false });
+        this._markError(ip, numPort, err.message);
+        reject(err);
+      }, connectTimeoutMs);
+      connectTimer.unref?.();
+
+      socket.once('connect', () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(connectTimer);
+        entry.connected = true;
+        entry.connectedAt = Date.now();
+        entry.missedHeartbeats = 0;
+        this._markSuccess(ip, numPort);
+        if (process.env.NODE_ENV !== 'test') {
+          console.log(`[LITENET2 TCP] Conectada: ${ip}:${numPort}`);
+        }
+
+        const hbMs = Math.max(20, Number(this._liteNet2HeartbeatMs || 10000));
+        entry.heartbeatTimer = setInterval(() => {
+          if (entry.closing || !entry.connected || socket.destroyed || !socket.writable) return;
+          if (entry.pendingCommand) return;
+          if (entry.missedHeartbeats >= 2) {
+            if (process.env.NODE_ENV !== 'test') {
+              console.warn(`[LITENET2 TCP] Heartbeat timeout: ${ip}:${numPort}`);
+            }
+            this._markError(ip, numPort, `Timeout heartbeat LiteNet2 (${ip}:${numPort})`);
+            try { socket.destroy(); } catch {}
+            return;
+          }
+          entry.missedHeartbeats += 1;
+          try {
+            socket.write(this.buildPacket(0x0103)); // GetId heartbeat
+          } catch {
+            try { socket.destroy(); } catch {}
+          }
+        }, hbMs);
+        entry.heartbeatTimer.unref?.();
+        resolve(entry);
+      });
+
+      socket.on('data', (chunk) => {
+        entry.missedHeartbeats = 0;
+        this._markSuccess(ip, numPort);
+        entry.rxBuf = Buffer.concat([entry.rxBuf, chunk]);
+        while (entry.rxBuf.length > 0) {
+          const startIdx = entry.rxBuf.indexOf(0x53);
+          if (startIdx < 0) {
+            entry.rxBuf = Buffer.alloc(0);
+            break;
+          }
+          if (startIdx > 0) {
+            entry.rxBuf = entry.rxBuf.subarray(startIdx);
+          }
+          if (entry.rxBuf.length < 20) break;
+          if (entry.rxBuf[19] !== 0xc3) {
+            entry.rxBuf = entry.rxBuf.subarray(1);
+            continue;
+          }
+          const pkt = Buffer.from(entry.rxBuf.subarray(0, 20));
+          entry.rxBuf = entry.rxBuf.subarray(20);
+          const cmd = pkt.readUInt16LE(1);
+          // Ignora notificacoes assincronas (0x0301..0x0307) para nao resolver comando em voo prematuramente
+          if (entry.pendingCommand && (cmd < 0x0301 || cmd > 0x0307)) {
+            entry.pendingCommand.onFrame(pkt);
+          }
+        }
+      });
+
+      socket.on('error', (err) => {
+        const wrapped = Object.assign(new Error(`Erro TCP Toletus (${ip}:${numPort}): ${err.message}`), { code: err.code });
+        if (!settled) {
+          settled = true;
+          clearTimeout(connectTimer);
+          try { socket.destroy(); } catch {}
+          this._clearLiteNet2Entry(key, entry, { closeSocket: false });
+          this._markError(ip, numPort, wrapped.message);
+          reject(wrapped);
+          return;
+        }
+        if (entry.pendingCommand) {
+          entry.pendingCommand.onError(wrapped);
+        }
+        this._markError(ip, numPort, wrapped.message);
+      });
+
+      socket.on('close', (hadErr) => {
+        clearTimeout(connectTimer);
+        if (!settled) {
+          settled = true;
+          this._clearLiteNet2Entry(key, entry, { closeSocket: false });
+          reject(new Error(`Conexao TCP Toletus encerrada (${ip}:${numPort}).`));
+          return;
+        }
+        const wasConnected = entry.connected;
+        const uptimeSec = entry.connectedAt ? ((Date.now() - entry.connectedAt) / 1000).toFixed(1) : '0.0';
+        entry.connected = false;
+        if (entry.heartbeatTimer) {
+          clearInterval(entry.heartbeatTimer);
+          entry.heartbeatTimer = null;
+        }
+        if (entry.pendingCommand) {
+          entry.pendingCommand.onError(new Error(`Conexao TCP Toletus fechada (${ip}:${numPort}).`));
+        }
+        if (this._liteNet2Sockets.get(key) === entry) {
+          this._liteNet2Sockets.delete(key);
+        }
+        if (wasConnected && !entry.closing) {
+          if (process.env.NODE_ENV !== 'test') {
+            console.log(`[LITENET2 TCP] Desconectada: ${ip}:${numPort} uptime=${uptimeSec}s hadErr=${hadErr}`);
+          }
+          if (this._liteNet2ReconnectDelayMs > 0) {
+            this._scheduleLiteNet2Reconnect(ip, numPort);
+          }
+        }
+      });
+
+      socket.connect(numPort, ip);
+    });
+
+    return entry.connectingPromise.finally(() => {
+      if (entry.connectingPromise) entry.connectingPromise = null;
+    });
+  }
+
+  close() {
+    for (const [key, entry] of Array.from(this._liteNet2Sockets.entries())) {
+      entry.closing = true;
+      this._clearLiteNet2Entry(key, entry, { closeSocket: true });
+    }
+    for (const [ip] of Array.from(this._liteNet3Releases.entries())) {
+      this._clearLiteNet3ReleaseState(ip);
+    }
+    for (const client of Array.from(this._wsClients.values())) {
+      try { clearInterval(client.keepAlive); } catch {}
+      try { client.socket.destroy(); } catch {}
+    }
+    this._wsClients.clear();
+    try { this._wsServer?.close?.(); } catch {}
+  }
+
+  async _sendPacketOnce(packet, override = null, allowReconnect = true) {
     const cfg = this.getConfig(override);
     if (cfg.mockMode) {
-      return Promise.resolve({
+      return {
         ok: true,
         mock: true,
         ip: cfg.ip,
         port: cfg.port,
         packetHex: packet.toString('hex'),
-      });
+      };
     }
     if (cfg.enabled === false) {
-      return Promise.resolve({
+      return {
         ok: false,
         skipped: true,
         disabled: true,
         ip: cfg.ip,
         port: cfg.port,
         message: 'Integração Toletus desativada.',
-      });
+      };
     }
 
-    return new Promise((resolve, reject) => {
-      const socket = new net.Socket();
-      let settled = false;
-      let ackTimer = null;
+    const entry = await this._ensureLiteNet2Connected(cfg.ip, cfg.port);
+    try {
+      return await new Promise((resolve, reject) => {
+        let settled = false;
+        let ackTimer = null;
+        const cleanup = () => {
+          if (ackTimer) {
+            clearTimeout(ackTimer);
+            ackTimer = null;
+          }
+          if (entry.pendingCommand?.cleanup === cleanup) {
+            entry.pendingCommand = null;
+          }
+        };
+        const finish = (err, data = null) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          if (err) {
+            this._markError(cfg.ip, cfg.port, err.message || 'Erro TCP Toletus');
+            reject(err);
+          } else {
+            this._markSuccess(cfg.ip, cfg.port);
+            resolve(data);
+          }
+        };
 
-      const finish = (err, data = null) => {
-        if (settled) return;
-        settled = true;
-        if (ackTimer) {
-          clearTimeout(ackTimer);
-          ackTimer = null;
-        }
-        socket.destroy();
-        if (err) {
-          this._markError(cfg.ip, cfg.port, err.message || 'Erro TCP Toletus');
-          reject(err);
-        } else {
-          this._markSuccess(cfg.ip, cfg.port);
-          resolve(data);
-        }
-      };
+        entry.pendingCommand = {
+          cleanup,
+          onFrame: (pkt) => finish(null, {
+            ok: true,
+            mock: false,
+            persistent: true,
+            ip: cfg.ip,
+            port: cfg.port,
+            responseHex: pkt.toString('hex'),
+          }),
+          onError: (err) => finish(err),
+        };
 
-      socket.setTimeout(2500);
-      socket.on('timeout', () => finish(Object.assign(new Error(`Timeout ao conectar na catraca Toletus (${cfg.ip}:${cfg.port}).`), { code: 'ETIMEDOUT' })));
-      socket.on('error', (err) => finish(Object.assign(new Error(`Erro TCP Toletus (${cfg.ip}:${cfg.port}): ${err.message}`), { code: err.code })));
-
-      socket.connect(cfg.port, cfg.ip, () => {
-        socket.write(packet, (writeErr) => {
+        entry.socket.write(packet, (writeErr) => {
           if (writeErr) {
+            try { entry.socket.destroy(); } catch {}
             return finish(writeErr);
           }
-          // Aguarda breve resposta da placa ou confirma envio
           ackTimer = setTimeout(() => {
             finish(null, {
               ok: true,
               mock: false,
+              persistent: true,
               ip: cfg.ip,
               port: cfg.port,
               packetHex: packet.toString('hex'),
             });
           }, 150);
+          ackTimer.unref?.();
         });
       });
-
-      socket.on('data', (chunk) => {
-        finish(null, {
-          ok: true,
-          mock: false,
-          ip: cfg.ip,
-          port: cfg.port,
-          responseHex: chunk.toString('hex'),
-        });
-      });
-    });
+    } catch (err) {
+      if (allowReconnect && entry.socket && entry.socket.destroyed) {
+        return this._sendPacketOnce(packet, override, false);
+      }
+      throw err;
+    }
   }
 
   async testConnection(override = null) {
@@ -829,61 +1083,46 @@ export class ToletusClient {
       }
     }
 
-    return new Promise((resolve, reject) => {
-      const socket = new net.Socket();
-      let settled = false;
-      const done = (err, res) => {
-        if (settled) return;
-        settled = true;
-        socket.destroy();
-        if (err) {
-          this._markError(cfg.ip, cfg.port, err.message || 'Erro TCP Toletus');
-          reject(err);
-        } else {
-          this._markSuccess(cfg.ip, cfg.port);
-          resolve(res);
-        }
-      };
-
-      const tryLiteNet3Fallback = (errMessage) => {
-        if (settled) return;
-        settled = true;
-        socket.destroy();
-        this._ensureLiteNet3Connected(cfg.ip, cfg.port).then(
-          (client) => {
-            this._markSuccess(cfg.ip, cfg.port);
-            resolve({
-              connected: true,
-              mock: false,
-              protocol: 'litenet3-ws',
-              serial: client.serial,
-              message: `Catraca Toletus LiteNet3 (${client.serial}) conectada em ${cfg.ip}:${cfg.port}!`,
-            });
-          },
-          () => {
-            this._markError(cfg.ip, cfg.port, errMessage);
-            reject(new Error(errMessage));
-          },
-        );
-      };
-
-      socket.setTimeout(2500);
-      socket.on('timeout', () => tryLiteNet3Fallback(`Timeout ao testar Toletus (${cfg.ip}:${cfg.port}).`));
-      socket.on('error', (err) => {
-        if (err?.code === 'ECONNREFUSED' || err?.code === 'ETIMEDOUT') {
-          tryLiteNet3Fallback(`Nao foi possivel conectar na Toletus (${cfg.ip}:${cfg.port}): ${err.message}`);
-        } else {
-          done(new Error(`Nao foi possivel conectar na Toletus (${cfg.ip}:${cfg.port}): ${err.message}`));
-        }
-      });
-      socket.connect(cfg.port, cfg.ip, () => {
-        done(null, {
+    const key = this._getLiteNet2Key(cfg.ip, cfg.port);
+    try {
+      const existing = this._liteNet2Sockets.get(key);
+      if (existing?.connected && existing.socket && !existing.socket.destroyed && existing.socket.writable) {
+        await this.sendPacket(this.buildPacket(0x0103), override);
+        return {
           connected: true,
           mock: false,
+          protocol: 'litenet2-tcp',
           message: `Catraca Toletus conectada com sucesso em ${cfg.ip}:${cfg.port}!`,
-        });
-      });
-    });
+        };
+      }
+      await this._ensureLiteNet2Connected(cfg.ip, cfg.port);
+      this._markSuccess(cfg.ip, cfg.port);
+      return {
+        connected: true,
+        mock: false,
+        protocol: 'litenet2-tcp',
+        message: `Catraca Toletus conectada com sucesso em ${cfg.ip}:${cfg.port}!`,
+      };
+    } catch (err) {
+      if (err?.code === 'ECONNREFUSED' || err?.code === 'ETIMEDOUT' || /ECONNREFUSED|ETIMEDOUT|Timeout/i.test(err?.message || '')) {
+        try {
+          const client = await this._ensureLiteNet3Connected(cfg.ip, cfg.port);
+          this._markSuccess(cfg.ip, cfg.port);
+          return {
+            connected: true,
+            mock: false,
+            protocol: 'litenet3-ws',
+            serial: client.serial,
+            message: `Catraca Toletus LiteNet3 (${client.serial}) conectada em ${cfg.ip}:${cfg.port}!`,
+          };
+        } catch {
+          this._markError(cfg.ip, cfg.port, err.message);
+          throw err;
+        }
+      }
+      this._markError(cfg.ip, cfg.port, err.message);
+      throw err;
+    }
   }
 
   /** Libera entrada (0x0001) com mensagem opcional no display da catraca. */

@@ -564,7 +564,7 @@ async function start() {
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    try { toletus._wsServer?.close?.(); } catch {}
+    try { toletus.close?.(); } catch {}
     try { edgeSyncClient?.stop(); } catch {}
     try { unsubscribeDesktopNotifier(); } catch {}
     try { unsubscribeDesktopDenied(); } catch {}

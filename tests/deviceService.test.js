@@ -565,3 +565,75 @@ test('ToletusClient WebSocket keepalive mantem conexao viva com Pong e fecha soc
     await new Promise((r) => toletus._wsServer.close(r));
   }
 });
+
+test('ToletusClient LiteNet2 mantem conexao TCP persistente com heartbeat GetId (0x0103) sem reconectar a cada comando', async () => {
+  let acceptCount = 0;
+  let serverSocket = null;
+  const receivedCmds = [];
+
+  const mockBoard = net.createServer((sock) => {
+    acceptCount += 1;
+    serverSocket = sock;
+    sock.on('data', (chunk) => {
+      for (let off = 0; off + 20 <= chunk.length; off += 20) {
+        const pkt = chunk.subarray(off, off + 20);
+        const cmd = pkt.readUInt16LE(1);
+        receivedCmds.push(cmd);
+        // Echo response frame (with same command ID)
+        const resp = Buffer.alloc(20, 0);
+        resp[0] = 0x53;
+        resp.writeUInt16LE(cmd, 1);
+        resp[3] = 0x72;
+        resp[19] = 0xc3;
+        sock.write(resp);
+      }
+    });
+  });
+
+  await new Promise((resolve) => mockBoard.listen(0, '127.0.0.1', resolve));
+  const { port } = mockBoard.address();
+
+  const toletus = new ToletusClient(() => ({
+    toletus_enabled: 'true',
+    controlid_mock_mode: 'false',
+    toletus_ip: '127.0.0.1',
+    toletus_port: String(port),
+  }));
+  toletus._liteNet2HeartbeatMs = 60;
+  toletus._liteNet2ConnectTimeoutMs = 1000;
+  toletus._liteNet2ReconnectDelayMs = 50;
+
+  try {
+    const conn = await toletus.testConnection({ ip: '127.0.0.1', port, enabled: true });
+    assert.equal(conn.connected, true);
+    assert.equal(conn.protocol, 'litenet2-tcp');
+    assert.equal(acceptCount, 1);
+
+    // Envia notificacao assincrona (0x0304 Gyre) no meio da conexao ociosa -> nao deve derrubar socket
+    const gyre = Buffer.alloc(20, 0);
+    gyre[0] = 0x53;
+    gyre.writeUInt16LE(0x0304, 1);
+    gyre[3] = 1;
+    gyre[19] = 0xc3;
+    serverSocket.write(gyre);
+
+    // Dois comandos sequenciais devem reutilizar exatamente a mesma conexao TCP (acceptCount === 1)
+    const r1 = await toletus.releaseEntry('BEM VINDO', { ip: '127.0.0.1', port, enabled: true });
+    const r2 = await toletus.releaseExit('ATE LOGO', { ip: '127.0.0.1', port, enabled: true });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.persistent, true);
+    assert.equal(r2.ok, true);
+    assert.equal(acceptCount, 1, 'Nao deve abrir nova conexao TCP a cada comando');
+    assert.ok(receivedCmds.includes(0x0001));
+    assert.ok(receivedCmds.includes(0x0002));
+
+    // Heartbeat periodico deve enviar GetId (0x0103) automaticamente
+    await new Promise((r) => setTimeout(r, 220));
+    const heartbeats = receivedCmds.filter((c) => c === 0x0103).length;
+    assert.ok(heartbeats >= 2, `Esperava >= 2 heartbeats GetId (0x0103), recebeu ${heartbeats}`);
+    assert.equal(acceptCount, 1, 'Heartbeat mantem socket persistente sem reconexoes');
+  } finally {
+    toletus.close();
+    await new Promise((r) => mockBoard.close(r));
+  }
+});
