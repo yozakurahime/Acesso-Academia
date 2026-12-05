@@ -35,7 +35,7 @@ function writeFileAtomicSync(targetPath, buffer, suffix = '.tmp') {
   fs.renameSync(tempPath, targetPath);
 }
 
-async function writeFileAtomicAsync(targetPath, buffer, suffix = '.async.tmp') {
+async function writeFileAtomicAsync(targetPath, buffer, suffix = '.async.tmp', shouldCommit = null) {
   if (!isValidSqliteBuffer(buffer)) {
     throw new Error('Abortando gravação SQLite assíncrona: buffer inválido ou truncado.');
   }
@@ -46,10 +46,18 @@ async function writeFileAtomicAsync(targetPath, buffer, suffix = '.async.tmp') {
   try {
     await fh.writeFile(buffer);
     await fh.sync();
-  } finally {
-    await fh.close();
+  } catch (err) {
+    try { await fh.close(); } catch {}
+    await fs.promises.rm(tempPath, { force: true }).catch(() => {});
+    throw err;
   }
-  await fs.promises.rename(tempPath, targetPath);
+  await fh.close();
+  if (typeof shouldCommit === 'function' && !shouldCommit()) {
+    await fs.promises.rm(tempPath, { force: true }).catch(() => {});
+    return false;
+  }
+  fs.renameSync(tempPath, targetPath);
+  return true;
 }
 
 /**
@@ -236,7 +244,13 @@ export class DatabaseStore {
       .catch(() => {})
       .then(async () => {
         if (this._saveSeq > seq) return;
-        await writeFileAtomicAsync(filePath, data, '.async.tmp');
+        const committed = await writeFileAtomicAsync(
+          filePath,
+          data,
+          '.async.tmp',
+          () => this._saveSeq <= seq,
+        );
+        if (!committed) return;
         this._saveSeq = Math.max(this._saveSeq, seq);
         this._maybeWriteRollingBackupAsync(data);
       });

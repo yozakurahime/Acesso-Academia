@@ -310,6 +310,20 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     },
     decrementOnSuccess: true,
   });
+  const limitStudentFirstAccessCheck = createRateLimiter({
+    max: 15,
+    windowMs: 10 * 60 * 1000,
+    message: 'Muitas consultas de verificação. Aguarde alguns minutos.',
+    keyFn: clientIpKey,
+    decrementOnSuccess: false,
+  });
+  const limitStudentAuthStart = createRateLimiter({
+    max: 25,
+    windowMs: 10 * 60 * 1000,
+    message: 'Muitas tentativas de acesso. Aguarde alguns minutos.',
+    keyFn: clientIpKey,
+    decrementOnSuccess: false,
+  });
 
   // Bloqueio anti-CSRF para rotas autenticadas por cookie
   router.use((req, res, next) => {
@@ -774,8 +788,11 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json({ ok: true, memberName: member?.name || 'Aluno' });
   }));
 
+  const resolveEdgeSyncToken = () =>
+    String(edgeSyncToken || '').trim() || String(store.getSettings()?.edge_sync_token || '').trim();
+
   const requireEdgeToken = (req, res, next) => {
-    const expected = String(edgeSyncToken || store.getSettings()?.edge_sync_token || '').trim();
+    const expected = resolveEdgeSyncToken();
     const authHeader = String(req.get('authorization') || '');
     const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
     const provided = String(req.get('x-edge-token') || bearer || '').trim();
@@ -791,7 +808,8 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       const cleanPath = String(req.path || '').replace(/\/+$/, '') || '/';
       if (cleanPath.startsWith('/edge/') && cleanPath !== '/edge/status' && cleanPath !== '/edge/local-status') return next();
       const replayToken = String(req.get('x-edge-replay-token') || '').trim();
-      if (replayToken && edgeSyncToken && isLocalDeviceRequest(req) && equalSecret(replayToken, edgeSyncToken)) {
+      const expectedEdgeToken = resolveEdgeSyncToken();
+      if (replayToken && expectedEdgeToken && isLocalDeviceRequest(req) && equalSecret(replayToken, expectedEdgeToken)) {
         req.authUser = 'edge-sync';
         req.authRole = 'admin';
         return next();
@@ -862,7 +880,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       const targetUrl = `http://127.0.0.1:${localPort}/api${op.path}`;
       const headers = {
         'Content-Type': 'application/json',
-        'x-edge-replay-token': edgeSyncToken,
+        'x-edge-replay-token': resolveEdgeSyncToken(),
       };
       const init = {
         method: op.method,
@@ -903,6 +921,20 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json({ ok: edgeHub.ackCommand(req.body?.id) });
   });
 
+  const safeSseWrite = (res, chunk, onFail) => {
+    if (res.writableEnded || res.destroyed) {
+      onFail?.();
+      return false;
+    }
+    try {
+      res.write(chunk);
+      return true;
+    } catch {
+      onFail?.();
+      return false;
+    }
+  };
+
   router.get('/edge/commands', requireEdgeToken, (req, res) => {
     res.set({
       'Content-Type': 'text/event-stream',
@@ -911,21 +943,31 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       'X-Accel-Buffering': 'no',
     });
     res.flushHeaders?.();
-    res.write(': connected\n\n');
 
-    const unsubscribe = edgeHub.subscribeCommands((cmd) => {
-      res.write(`event: command\ndata: ${JSON.stringify(cmd)}\n\n`);
+    let cleaned = false;
+    let keepAlive = null;
+    let unsubscribe = () => {};
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (keepAlive) clearInterval(keepAlive);
+      unsubscribe();
+    };
+
+    if (!safeSseWrite(res, ': connected\n\n', cleanup)) return;
+
+    unsubscribe = edgeHub.subscribeCommands((cmd) => {
+      safeSseWrite(res, `event: command\ndata: ${JSON.stringify(cmd)}\n\n`, cleanup);
     });
 
-    const keepAlive = setInterval(() => {
-      res.write(': ping\n\n');
+    keepAlive = setInterval(() => {
+      safeSseWrite(res, ': ping\n\n', cleanup);
     }, 25000);
     keepAlive.unref?.();
 
-    req.on('close', () => {
-      clearInterval(keepAlive);
-      unsubscribe();
-    });
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
   });
 
   const LOCAL_RELEASE_ORIGINS = new Set([
@@ -1002,44 +1044,57 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       'X-Accel-Buffering': 'no',
     });
     res.flushHeaders?.();
-    res.write(': connected\n\n');
 
-    const unsubscribe = typeof accessService.onTurnstileRelease === 'function'
-      ? accessService.onTurnstileRelease((event) => {
-          res.write(`event: release\ndata: ${JSON.stringify(event)}\n\n`);
-        })
-      : () => {};
-
-    const unsubscribeDenied = typeof accessService.onTurnstileDenied === 'function'
-      ? accessService.onTurnstileDenied((event) => {
-          res.write(`event: denied\ndata: ${JSON.stringify(event)}\n\n`);
-        })
-      : () => {};
-
-    const unsubscribeAccessLog = typeof accessService.onAccessLog === 'function'
-      ? accessService.onAccessLog((event) => {
-          res.write(`event: access_log\ndata: ${JSON.stringify(event)}\n\n`);
-        })
-      : () => {};
-
-    const unsubscribePartner = typeof accessService.onPartnerRequest === 'function'
-      ? accessService.onPartnerRequest((type, payload) => {
-          res.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);
-        })
-      : () => {};
-
-    const keepAlive = setInterval(() => {
-      res.write(': ping\n\n');
-    }, 25000);
-    keepAlive.unref?.();
-
-    req.on('close', () => {
-      clearInterval(keepAlive);
+    let cleaned = false;
+    let keepAlive = null;
+    let unsubscribe = () => {};
+    let unsubscribeDenied = () => {};
+    let unsubscribeAccessLog = () => {};
+    let unsubscribePartner = () => {};
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (keepAlive) clearInterval(keepAlive);
       unsubscribe();
       unsubscribeDenied();
       unsubscribeAccessLog();
       unsubscribePartner();
-    });
+    };
+
+    if (!safeSseWrite(res, ': connected\n\n', cleanup)) return;
+
+    unsubscribe = typeof accessService.onTurnstileRelease === 'function'
+      ? accessService.onTurnstileRelease((event) => {
+          safeSseWrite(res, `event: release\ndata: ${JSON.stringify(event)}\n\n`, cleanup);
+        })
+      : () => {};
+
+    unsubscribeDenied = typeof accessService.onTurnstileDenied === 'function'
+      ? accessService.onTurnstileDenied((event) => {
+          safeSseWrite(res, `event: denied\ndata: ${JSON.stringify(event)}\n\n`, cleanup);
+        })
+      : () => {};
+
+    unsubscribeAccessLog = typeof accessService.onAccessLog === 'function'
+      ? accessService.onAccessLog((event) => {
+          safeSseWrite(res, `event: access_log\ndata: ${JSON.stringify(event)}\n\n`, cleanup);
+        })
+      : () => {};
+
+    unsubscribePartner = typeof accessService.onPartnerRequest === 'function'
+      ? accessService.onPartnerRequest((type, payload) => {
+          safeSseWrite(res, `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`, cleanup);
+        })
+      : () => {};
+
+    keepAlive = setInterval(() => {
+      safeSseWrite(res, ': ping\n\n', cleanup);
+    }, 25000);
+    keepAlive.unref?.();
+
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
   });
 
   router.get('/partner-requests/pending', requireStaff, (_req, res) => {
@@ -3174,7 +3229,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
 
   router.post(
     '/student/auth/start',
-    limitLogin,
+    limitStudentAuthStart,
     handle(async (req, res) => {
       const info = portalService.startStudentLogin(req.body?.identifier);
       if (!info.found) {
@@ -3195,7 +3250,6 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         return res.set('Cache-Control', 'no-store').json({
           found: true,
           mode: 'code',
-          firstName: info.firstName,
           hasPhone: info.hasPhone,
           phoneLast4: info.phoneLast4,
           whatsappSent,
@@ -3204,7 +3258,6 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       return res.set('Cache-Control', 'no-store').json({
         found: true,
         mode: 'password',
-        firstName: info.firstName,
         hasPhone: info.hasPhone,
         phoneLast4: info.phoneLast4,
       });
@@ -3228,7 +3281,6 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       res.set('Cache-Control', 'no-store').json({
         ok: true,
         mode: 'code',
-        firstName: info.firstName,
         hasPhone: info.hasPhone,
         phoneLast4: info.phoneLast4,
         whatsappSent,
@@ -3250,7 +3302,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
 
   router.post(
     '/student/auth/first-access/check',
-    limitLogin,
+    limitStudentFirstAccessCheck,
     handle(async (req, res) => {
       res.set('Cache-Control', 'no-store').json(portalService.checkStudentFirstAccess(req.body?.identifier));
     }),

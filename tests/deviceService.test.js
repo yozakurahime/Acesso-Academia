@@ -367,3 +367,141 @@ test('AccessService: handles simultaneous entry and exit on independent readers 
     ],
   );
 });
+
+test('P1-4: ToletusClient enfileira _sendLiteNet3Json por ip:port, reconhece WS ativo em testConnection e rastreia status por catraca', async () => {
+  const toletus = new ToletusClient(() => ({
+    toletus_ip: '192.168.100.242',
+    toletus_port: '7878',
+    toletus_enabled: 'true',
+    controlid_mock_mode: 'false',
+  }));
+
+  const writeOrder = [];
+  let activeWrites = 0;
+  let maxConcurrentWrites = 0;
+  const fakeSocket = {
+    destroyed: false,
+    writable: true,
+    write(_frame, cb) {
+      activeWrites += 1;
+      maxConcurrentWrites = Math.max(maxConcurrentWrites, activeWrites);
+      const seq = writeOrder.length + 1;
+      setTimeout(() => {
+        writeOrder.push(seq);
+        activeWrites -= 1;
+        cb(null);
+      }, 15);
+    },
+    destroy() {
+      this.destroyed = true;
+      this.writable = false;
+    },
+  };
+
+  toletus._ipToSerial.set('192.168.100.31', 'LN3-SERIAL-1');
+  toletus._wsClients.set('LN3-SERIAL-1', { socket: fakeSocket, serial: 'LN3-SERIAL-1', ip: '192.168.100.31' });
+
+  // 1) testConnection reconhece WS LiteNet3 ativo imediatamente e atualiza status por catraca e propriedades legadas
+  const conn = await toletus.testConnection({ ip: '192.168.100.31', port: 7899, enabled: true });
+  assert.equal(conn.connected, true);
+  assert.equal(conn.protocol, 'litenet3-ws');
+  assert.equal(conn.serial, 'LN3-SERIAL-1');
+  assert.ok(toletus.lastSuccessAt > 0);
+  assert.equal(toletus.lastError, null);
+  assert.ok(toletus.getTurnstileStatus({ ip: '192.168.100.31', port: 7899 }).lastSuccessAt > 0);
+  assert.equal(toletus.getTurnstileStatus({ ip: '192.168.100.32', port: 7878 }).lastSuccessAt, 0);
+
+  // 2) _sendLiteNet3Json serializa envios concorrentes para o mesmo ip:port (maxConcurrentWrites === 1)
+  await Promise.all([
+    toletus._sendLiteNet3Json('192.168.100.31', 7899, { action: 'litenet3', data: { release: 'In' } }),
+    toletus._sendLiteNet3Json('192.168.100.31', 7899, { action: 'litenet3', data: { release: 'Out' } }),
+  ]);
+  assert.equal(maxConcurrentWrites, 1, '_sendLiteNet3Json deve enfileirar por ip:port');
+  assert.deepEqual(writeOrder, [1, 2]);
+  assert.equal(toletus._ipToPort.get('192.168.100.31'), 7899, 'deve memorizar porta customizada para reconexao');
+
+  // 3) Erro em outra catraca nao apaga lastSuccessAt da catraca saudavel
+  toletus._markError('192.168.100.32', 7878, 'Timeout catraca 2');
+  assert.equal(toletus.getTurnstileStatus({ ip: '192.168.100.32', port: 7878 }).lastError, 'Timeout catraca 2');
+  assert.equal(toletus.getTurnstileStatus({ ip: '192.168.100.31', port: 7899 }).lastError, null);
+});
+
+test('ToletusClient enfileira liberacoes LiteNet3 ate concluir giro (passage/timeout) e reenvia em rejeicao busy', async () => {
+  const sentFrames = [];
+  const fakeSocket = {
+    destroyed: false,
+    writable: true,
+    write(buf, cb) {
+      // Decode unmasked text WS frame sent from server -> LiteNet3 board
+      const lenByte = buf[1] & 0x7f;
+      const offset = lenByte === 126 ? 4 : 2;
+      sentFrames.push(JSON.parse(buf.subarray(offset).toString('utf8')));
+      if (cb) cb(null);
+    },
+    destroy() {
+      this.destroyed = true;
+    },
+  };
+
+  const toletus = new ToletusClient(() => ({
+    toletus_enabled: 'true',
+    controlid_mock_mode: 'false',
+    toletus_ip: '192.168.100.41',
+    toletus_port: 7878,
+  }));
+  toletus._liteNet3SettleMs = 20;
+  toletus._liteNet3FallbackMarginMs = 80;
+  toletus._ipToSerial.set('192.168.100.41', 'LN3-Q1');
+  toletus._wsClients.set('LN3-Q1', { socket: fakeSocket, serial: 'LN3-Q1', ip: '192.168.100.41' });
+
+  const overrideBase = { ip: '192.168.100.41', port: 7878, enabled: true, defaultDirection: 'exit' };
+
+  // 1) Pessoa A libera imediatamente
+  const rA = await toletus.releaseDirection('exit', 'JOAO', { ...overrideBase, memberId: 101 });
+  assert.equal(rA.queued, false);
+  assert.equal(sentFrames.length, 1);
+  assert.equal(sentFrames[0].data.bottomRow, 'JOAO');
+
+  // 2) Pessoa A re-escaneia durante o giro ativo -> deduplicada
+  const rADup = await toletus.releaseDirection('exit', 'JOAO', { ...overrideBase, memberId: 101 });
+  assert.equal(rADup.deduplicated, true);
+  assert.equal(sentFrames.length, 1);
+
+  // 3) Pessoa B libera antes de Pessoa A terminar o giro -> entra na fila sem interromper giro A
+  const rB = await toletus.releaseDirection('exit', 'MARIA', { ...overrideBase, memberId: 202 });
+  assert.equal(rB.queued, true);
+  assert.equal(rB.queueLength, 1);
+  assert.equal(sentFrames.length, 1);
+
+  // 4) Placa notifica passage -> apos settleMs, libera automaticamente Pessoa B
+  toletus._handleLiteNet3Message('192.168.100.41', 'LN3-Q1', JSON.stringify({
+    notification: 'passage',
+    data: { serial: 'LN3-Q1', out: 1 },
+  }));
+  assert.equal(sentFrames.length, 1, 'deve aguardar settleMs apos passage antes de enviar MARIA');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(sentFrames.length, 2);
+  assert.equal(sentFrames[1].data.bottomRow, 'MARIA');
+
+  // 5) Pessoa C entra na fila enquanto MARIA gira -> placa notifica timeout -> libera Pessoa C
+  const rC = await toletus.releaseDirection('exit', 'CARLOS', { ...overrideBase, memberId: 303 });
+  assert.equal(rC.queued, true);
+  toletus._handleLiteNet3Message('192.168.100.41', 'LN3-Q1', JSON.stringify({
+    notification: 'timeout',
+    data: { serial: 'LN3-Q1' },
+  }));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(sentFrames.length, 3);
+  assert.equal(sentFrames[2].data.bottomRow, 'CARLOS');
+
+  // 6) Se a placa responder erro na acao ativa (ex: busy), reenvia 1 vez automaticamente
+  toletus._handleLiteNet3Message('192.168.100.41', 'LN3-Q1', JSON.stringify({
+    action: 'litenet3',
+    data: { result: 'error', reason: 'busy' },
+  }));
+  await new Promise((r) => setTimeout(r, 420));
+  assert.equal(sentFrames.length, 4);
+  assert.equal(sentFrames[3].data.bottomRow, 'CARLOS');
+
+  toletus._clearLiteNet3ReleaseState('192.168.100.41');
+});

@@ -147,3 +147,30 @@ test('createDesktopNotifier fica inativo fora do Windows ou quando desabilitado'
   const disabledNotifier = createDesktopNotifier({ rootDir, platform: 'win32', enabled: false });
   assert.equal(disabledNotifier.isActive(), false);
 });
+
+test('P1-7: createDesktopNotifier envia hotkeyToken via variavel de ambiente e nao na linha de comando', () => {
+  let captured = null;
+  const fakeChild = new EventEmitter();
+  fakeChild.killed = false;
+  fakeChild.stderr = new EventEmitter();
+  fakeChild.stdin = { destroyed: false, write: () => true, end: () => {} };
+  fakeChild.kill = () => { fakeChild.killed = true; };
+
+  const notifier = createDesktopNotifier({
+    rootDir,
+    port: 3000,
+    hotkeyToken: 'super-secret-hotkey-token',
+    platform: 'win32',
+    enabled: true,
+    spawnFn: (cmd, args, opts) => {
+      captured = { cmd, args, opts };
+      return fakeChild;
+    },
+  });
+
+  assert.ok(captured);
+  assert.equal(captured.args.includes('-HotkeyToken'), false, 'HotkeyToken nao pode aparecer nos argumentos CLI');
+  assert.equal(captured.args.includes('super-secret-hotkey-token'), false, 'Token nao pode aparecer nos argumentos CLI');
+  assert.equal(captured.opts?.env?.OXIGENIO_HOTKEY_TOKEN, 'super-secret-hotkey-token');
+  notifier.stop();
+});

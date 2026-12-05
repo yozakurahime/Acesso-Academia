@@ -49,6 +49,8 @@ export class ToletusClient {
     this._queues = new Map();
     this.lastSuccessAt = 0;
     this.lastError = null;
+    this._statusByKey = new Map();
+    this._ipToPort = new Map();
     this._wsServer = null;
     this._wsPort = null;
     this._wsStartPromise = null;
@@ -57,6 +59,12 @@ export class ToletusClient {
     this._wsWaiters = new Map();
     this._wsConnectPromises = new Map();
     this._liteNet3State = new Map();
+    this._liteNet3Releases = new Map();
+    this._liteNet3SettleMs = 180;
+    this._liteNet3FallbackMarginMs = 500;
+    this._liteNet3QueueMax = 5;
+    this._liteNet3QueueTtlMs = 15000;
+    this._liteNet3DedupMs = 3000;
   }
 
   getConfig(override = null) {
@@ -100,12 +108,35 @@ export class ToletusClient {
     return buf;
   }
 
-  async sendPacket(packet, override = null) {
+  _markSuccess(ip, port) {
+    const now = Date.now();
+    this.lastSuccessAt = now;
+    this.lastError = null;
+    if (ip) {
+      const key = `${ip}:${Number(port || 7878)}`;
+      this._statusByKey.set(key, { lastSuccessAt: now, lastError: null });
+    }
+  }
+
+  _markError(ip, port, message) {
+    const msg = String(message || 'Erro TCP Toletus');
+    this.lastError = msg;
+    if (ip) {
+      const key = `${ip}:${Number(port || 7878)}`;
+      const prev = this._statusByKey.get(key) || { lastSuccessAt: 0, lastError: null };
+      this._statusByKey.set(key, { lastSuccessAt: prev.lastSuccessAt, lastError: msg });
+    }
+  }
+
+  getTurnstileStatus(override = null) {
     const cfg = this.getConfig(override);
     const key = `${cfg.ip}:${cfg.port}`;
+    return this._statusByKey.get(key) || { lastSuccessAt: 0, lastError: null };
+  }
+
+  async _enqueue(key, fn) {
     const prev = this._queues.get(key) || Promise.resolve();
-    const run = () => this._sendPacketWithRetry(packet, override);
-    const next = prev.then(run, run);
+    const next = prev.then(fn, fn);
     const tail = next.catch(() => {});
     this._queues.set(key, tail);
     try {
@@ -115,6 +146,12 @@ export class ToletusClient {
         this._queues.delete(key);
       }
     }
+  }
+
+  async sendPacket(packet, override = null) {
+    const cfg = this.getConfig(override);
+    const key = `${cfg.ip}:${cfg.port}`;
+    return this._enqueue(key, () => this._sendPacketWithRetry(packet, override));
   }
 
   _isTransientTcpError(err) {
@@ -232,6 +269,8 @@ export class ToletusClient {
             } else if (opcode === 0x8) {
               socket.destroy();
               break;
+            } else if (opcode === 0x1) {
+              this._handleLiteNet3Message(remoteIp, serial, payload.toString('utf8'));
             }
           }
         });
@@ -240,10 +279,13 @@ export class ToletusClient {
           clearInterval(keepAlive);
           if (this._wsClients.get(serial) === client) {
             this._wsClients.delete(serial);
+            const targetIp = remoteIp || this._findIpBySerial(serial);
+            if (targetIp) this._clearLiteNet3ReleaseState(targetIp);
             if (remoteIp && this._wsServer?.listening) {
               const t = setTimeout(() => {
                 if (!this._wsClients.has(serial) && this._wsServer?.listening) {
-                  this._ensureLiteNet3Connected(remoteIp, 7878).catch(() => {});
+                  const reconnectPort = this._ipToPort.get(remoteIp) || this.getConfig({ ip: remoteIp }).port || 7878;
+                  this._ensureLiteNet3Connected(remoteIp, reconnectPort).catch(() => {});
                 }
               }, 1000);
               t.unref?.();
@@ -306,6 +348,7 @@ export class ToletusClient {
   }
 
   async _ensureLiteNet3Connected(ip, port = 7878) {
+    if (ip) this._ipToPort.set(ip, Number(port) || 7878);
     const existingSerial = this._ipToSerial.get(ip);
     if (existingSerial) {
       const existingClient = this._wsClients.get(existingSerial);
@@ -334,12 +377,17 @@ export class ToletusClient {
 
       await new Promise((resolve, reject) => {
         const sock = dgram.createSocket('udp4');
-        const payload = Buffer.from(JSON.stringify({ update: 'server', data: { serial, uri: wsUri } }), 'utf8');
-        sock.send(payload, port, ip, (err) => {
+        let settled = false;
+        const finish = (err = null) => {
+          if (settled) return;
+          settled = true;
           try { sock.close(); } catch {}
           if (err) reject(err);
           else resolve();
-        });
+        };
+        sock.on('error', (err) => finish(err));
+        const payload = Buffer.from(JSON.stringify({ update: 'server', data: { serial, uri: wsUri } }), 'utf8');
+        sock.send(payload, port, ip, (err) => finish(err));
       });
 
       return new Promise((resolve, reject) => {
@@ -380,9 +428,202 @@ export class ToletusClient {
     this._liteNet3State.set(ip, prev);
   }
 
-  async _sendLiteNet3Json(ip, port, payloadObj, retry = true) {
-    this._rememberLiteNet3State(ip, payloadObj);
+  _findIpBySerial(serial) {
+    if (!serial) return null;
+    for (const [ip, mapped] of this._ipToSerial.entries()) {
+      if (mapped === serial) return ip;
+    }
+    return null;
+  }
+
+  _getLiteNet3ReleaseState(ip) {
+    let st = this._liteNet3Releases.get(ip);
+    if (!st) {
+      st = { busy: false, active: null, fallbackTimer: null, settleTimer: null, queue: [] };
+      this._liteNet3Releases.set(ip, st);
+    }
+    return st;
+  }
+
+  _clearLiteNet3ReleaseState(ip) {
+    const st = this._liteNet3Releases.get(ip);
+    if (!st) return;
+    if (st.fallbackTimer) { clearTimeout(st.fallbackTimer); st.fallbackTimer = null; }
+    if (st.settleTimer) { clearTimeout(st.settleTimer); st.settleTimer = null; }
+    st.busy = false;
+    st.active = null;
+    st.queue = [];
+  }
+
+  _getLiteNet3FallbackMs(ip) {
+    const configured = Number(this._liteNet3State.get(ip)?.releaseTime?.data?.releaseTime || 0);
+    const baseMs = configured >= 1000 && configured <= 10000 ? configured : 5000;
+    return baseMs + Math.max(50, Number(this._liteNet3FallbackMarginMs || 500));
+  }
+
+  _armLiteNet3FallbackTimer(ip, st) {
+    if (st.fallbackTimer) {
+      clearTimeout(st.fallbackTimer);
+      st.fallbackTimer = null;
+    }
+    const ms = this._getLiteNet3FallbackMs(ip);
+    st.fallbackTimer = setTimeout(() => {
+      st.fallbackTimer = null;
+      this._onLiteNet3ReleaseFinished(ip, 'fallback_timeout');
+    }, ms);
+    st.fallbackTimer.unref?.();
+  }
+
+  _handleLiteNet3Message(remoteIp, serial, rawText) {
+    let msg;
+    try {
+      msg = JSON.parse(rawText);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return;
+    const targetIp = this._findIpBySerial(serial) || remoteIp;
+    if (!targetIp) return;
+
+    const notif = String(msg.notification || '').trim().toLowerCase();
+    if (notif === 'passage' || notif === 'timeout') {
+      this._onLiteNet3ReleaseFinished(targetIp, notif);
+      return;
+    }
+
+    const action = String(msg.action || '').trim().toLowerCase();
+    if (action === 'litenet3') {
+      const result = String(msg.data?.result || '').trim().toLowerCase();
+      if (result && result !== 'ok' && result !== 'success') {
+        this._onLiteNet3ReleaseRejected(targetIp);
+      }
+    }
+  }
+
+  _onLiteNet3ReleaseRejected(ip) {
+    const st = this._liteNet3Releases.get(ip);
+    if (!st || !st.active) return;
+    if (st.active.retries >= 1) return;
+    const retryItem = { ...st.active, retries: st.active.retries + 1, enqueuedAt: Date.now() };
+    st.active = null;
+    st.queue.unshift(retryItem);
+    if (st.fallbackTimer) { clearTimeout(st.fallbackTimer); st.fallbackTimer = null; }
+    if (st.settleTimer) { clearTimeout(st.settleTimer); st.settleTimer = null; }
+    st.settleTimer = setTimeout(() => {
+      st.settleTimer = null;
+      this._drainNextLiteNet3Release(ip);
+    }, Math.max(250, Number(this._liteNet3SettleMs || 180) * 2));
+    st.settleTimer.unref?.();
+  }
+
+  _onLiteNet3ReleaseFinished(ip, reason = 'passage') {
+    const st = this._liteNet3Releases.get(ip);
+    if (!st || !st.busy) return;
+    if (st.fallbackTimer) { clearTimeout(st.fallbackTimer); st.fallbackTimer = null; }
+    if (st.settleTimer) { clearTimeout(st.settleTimer); st.settleTimer = null; }
+    st.active = null;
+    const delayMs = reason === 'fallback_timeout' ? 0 : Math.max(0, Number(this._liteNet3SettleMs ?? 180));
+    if (delayMs <= 0) {
+      this._drainNextLiteNet3Release(ip);
+      return;
+    }
+    st.settleTimer = setTimeout(() => {
+      st.settleTimer = null;
+      this._drainNextLiteNet3Release(ip);
+    }, delayMs);
+    st.settleTimer.unref?.();
+  }
+
+  _drainNextLiteNet3Release(ip) {
+    const st = this._liteNet3Releases.get(ip);
+    if (!st) return;
+    const now = Date.now();
+    const ttl = Math.max(1000, Number(this._liteNet3QueueTtlMs || 15000));
+    while (st.queue.length > 0 && now - st.queue[0].enqueuedAt > ttl) {
+      st.queue.shift();
+    }
+    if (st.queue.length === 0) {
+      st.busy = false;
+      st.active = null;
+      return;
+    }
+    const next = st.queue.shift();
+    st.busy = true;
+    st.active = { ...next, sentAt: now };
+    this._armLiteNet3FallbackTimer(ip, st);
+    this._sendLiteNet3Json(ip, next.port, next.payloadObj).catch(() => {
+      this._onLiteNet3ReleaseFinished(ip, 'send_error');
+    });
+  }
+
+  async _queueLiteNet3Release(ip, port, payloadObj, meta = {}) {
     const client = await this._ensureLiteNet3Connected(ip, port);
+    const st = this._getLiteNet3ReleaseState(ip);
+    const now = Date.now();
+    const memberId = meta.memberId != null && Number.isFinite(Number(meta.memberId)) ? Number(meta.memberId) : null;
+    const direction = String(meta.direction || payloadObj?.data?.release || '');
+
+    if (!st.busy) {
+      st.busy = true;
+      st.active = { payloadObj, port, memberId, direction, sentAt: now, retries: 0 };
+      this._armLiteNet3FallbackTimer(ip, st);
+      try {
+        const res = await this._sendLiteNet3Json(ip, port, payloadObj);
+        return { ...res, queued: false };
+      } catch (err) {
+        if (st.fallbackTimer) { clearTimeout(st.fallbackTimer); st.fallbackTimer = null; }
+        st.busy = false;
+        st.active = null;
+        throw err;
+      }
+    }
+
+    if (memberId != null) {
+      if (
+        st.active
+        && st.active.memberId === memberId
+        && st.active.direction === direction
+        && (now - st.active.sentAt) < this._liteNet3DedupMs
+      ) {
+        return { ok: true, mock: false, protocol: 'litenet3-ws', serial: client.serial, ip, port, queued: false, deduplicated: true };
+      }
+      if (st.queue.some((q) => q.memberId === memberId && q.direction === direction)) {
+        return { ok: true, mock: false, protocol: 'litenet3-ws', serial: client.serial, ip, port, queued: true, deduplicated: true };
+      }
+    }
+
+    const ttl = Math.max(1000, Number(this._liteNet3QueueTtlMs || 15000));
+    st.queue = st.queue.filter((item) => now - item.enqueuedAt <= ttl);
+    if (st.queue.length >= this._liteNet3QueueMax) {
+      st.queue.shift();
+    }
+    st.queue.push({ payloadObj, port, memberId, direction, enqueuedAt: now, retries: 0 });
+    return {
+      ok: true,
+      mock: false,
+      protocol: 'litenet3-ws',
+      serial: client.serial,
+      ip,
+      port,
+      queued: true,
+      queueLength: st.queue.length,
+    };
+  }
+
+  async _sendLiteNet3Json(ip, port, payloadObj, retry = true) {
+    const key = `${ip}:${Number(port || 7878)}`;
+    return this._enqueue(key, () => this._sendLiteNet3JsonNow(ip, port, payloadObj, retry));
+  }
+
+  async _sendLiteNet3JsonNow(ip, port, payloadObj, retry = true) {
+    this._rememberLiteNet3State(ip, payloadObj);
+    let client;
+    try {
+      client = await this._ensureLiteNet3Connected(ip, port);
+    } catch (err) {
+      this._markError(ip, port, err?.message || 'Erro ao conectar LiteNet3');
+      throw err;
+    }
     const frame = encodeWsFrame(0x1, Buffer.from(JSON.stringify(payloadObj), 'utf8'));
     try {
       await new Promise((resolve, reject) => {
@@ -394,12 +635,12 @@ export class ToletusClient {
         this._wsClients.delete(client.serial);
       }
       if (retry) {
-        return this._sendLiteNet3Json(ip, port, payloadObj, false);
+        return this._sendLiteNet3JsonNow(ip, port, payloadObj, false);
       }
+      this._markError(ip, port, err?.message || 'Erro WebSocket LiteNet3');
       throw err;
     }
-    this.lastSuccessAt = Date.now();
-    this.lastError = null;
+    this._markSuccess(ip, port);
     return { ok: true, mock: false, protocol: 'litenet3-ws', serial: client.serial, ip, port };
   }
 
@@ -439,11 +680,10 @@ export class ToletusClient {
         }
         socket.destroy();
         if (err) {
-          this.lastError = err.message || 'Erro TCP Toletus';
+          this._markError(cfg.ip, cfg.port, err.message || 'Erro TCP Toletus');
           reject(err);
         } else {
-          this.lastSuccessAt = Date.now();
-          this.lastError = null;
+          this._markSuccess(cfg.ip, cfg.port);
           resolve(data);
         }
       };
@@ -499,6 +739,35 @@ export class ToletusClient {
       };
     }
 
+    if (this._ipToSerial.has(cfg.ip)) {
+      const serial = this._ipToSerial.get(cfg.ip);
+      const existingClient = this._wsClients.get(serial);
+      if (existingClient && !existingClient.socket.destroyed && existingClient.socket.writable) {
+        this._markSuccess(cfg.ip, cfg.port);
+        return {
+          connected: true,
+          mock: false,
+          protocol: 'litenet3-ws',
+          serial: existingClient.serial,
+          message: `Catraca Toletus LiteNet3 (${existingClient.serial}) conectada em ${cfg.ip}:${cfg.port}!`,
+        };
+      }
+      try {
+        const client = await this._ensureLiteNet3Connected(cfg.ip, cfg.port);
+        this._markSuccess(cfg.ip, cfg.port);
+        return {
+          connected: true,
+          mock: false,
+          protocol: 'litenet3-ws',
+          serial: client.serial,
+          message: `Catraca Toletus LiteNet3 (${client.serial}) conectada em ${cfg.ip}:${cfg.port}!`,
+        };
+      } catch (err) {
+        this._markError(cfg.ip, cfg.port, err.message);
+        throw err;
+      }
+    }
+
     return new Promise((resolve, reject) => {
       const socket = new net.Socket();
       let settled = false;
@@ -507,11 +776,10 @@ export class ToletusClient {
         settled = true;
         socket.destroy();
         if (err) {
-          this.lastError = err.message || 'Erro TCP Toletus';
+          this._markError(cfg.ip, cfg.port, err.message || 'Erro TCP Toletus');
           reject(err);
         } else {
-          this.lastSuccessAt = Date.now();
-          this.lastError = null;
+          this._markSuccess(cfg.ip, cfg.port);
           resolve(res);
         }
       };
@@ -521,15 +789,18 @@ export class ToletusClient {
         settled = true;
         socket.destroy();
         this._ensureLiteNet3Connected(cfg.ip, cfg.port).then(
-          (client) => resolve({
-            connected: true,
-            mock: false,
-            protocol: 'litenet3-ws',
-            serial: client.serial,
-            message: `Catraca Toletus LiteNet3 (${client.serial}) conectada em ${cfg.ip}:${cfg.port}!`,
-          }),
+          (client) => {
+            this._markSuccess(cfg.ip, cfg.port);
+            resolve({
+              connected: true,
+              mock: false,
+              protocol: 'litenet3-ws',
+              serial: client.serial,
+              message: `Catraca Toletus LiteNet3 (${client.serial}) conectada em ${cfg.ip}:${cfg.port}!`,
+            });
+          },
           () => {
-            this.lastError = errMessage;
+            this._markError(cfg.ip, cfg.port, errMessage);
             reject(new Error(errMessage));
           },
         );
@@ -606,7 +877,7 @@ export class ToletusClient {
         }
         return this.releaseEntry(effectiveMsg, override);
       },
-      (cfg) => this._sendLiteNet3Json(cfg.ip, cfg.port, {
+      (cfg) => this._queueLiteNet3Release(cfg.ip, cfg.port, {
         action: 'litenet3',
         data: {
           release: releaseType,
@@ -617,7 +888,7 @@ export class ToletusClient {
               ? '    ATE LOGO    '
               : String(effectiveMsg).slice(0, 16),
         },
-      }),
+      }, { memberId: override?.memberId ?? null, direction }),
     );
   }
 

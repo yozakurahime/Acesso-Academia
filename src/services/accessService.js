@@ -270,7 +270,7 @@ export class AccessService {
         }
       }
       const members = Array.from(byMember.values())
-        .filter((entry) => !/^Sa[ií]da registrada\b/i.test(entry.lastLabel || ''))
+        .filter((entry) => !/^Sa[ií]da\b/i.test(entry.lastLabel || ''))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
         .map((entry) => ({ id: entry.id, name: entry.name, enteredAt: entry.enteredAt }));
       return {
@@ -299,6 +299,9 @@ export class AccessService {
       const label = String(row.event_label || '');
       if (/^Sa[ií]da\b/i.test(label)) {
         entry.inside = false;
+      } else if (/^Entrada\b(?!\s*\/\s*Sa[ií]da)/i.test(label)) {
+        if (!entry.inside) entry.enteredAt = row.occurred_at;
+        entry.inside = true;
       } else {
         entry.inside = !entry.inside;
         if (entry.inside) entry.enteredAt = row.occurred_at;
@@ -744,6 +747,7 @@ export class AccessService {
   }
 
   publishTurnstileDisplay(outcome, { member = null, reason = null, preview = false, progress = null, occupancy = null, source = null, direction = null, releaseSeconds = null } = {}) {
+    if (String(direction || '').trim().toLowerCase() === 'exit') return;
     const today = fitnessToday();
     const settings = this.store.getSettings() || {};
     const maxCap = Number(settings.max_capacity || 0);
@@ -2725,7 +2729,14 @@ export class AccessService {
          VALUES (?, ?, ?, datetime('now', 'localtime'))`,
         ['Recepção', 12, `Liberação manual Toletus (${turnstile?.name || 'Principal'} · ${dirLabel})`],
       );
-      this.publishTurnstileDisplay('allowed', { source: `Liberação manual (${dirLabel})` });
+      if (effectiveDir === 'exit') {
+        const latest = this.store.get(
+          'SELECT member_id, member_name, event_code, event_label, occurred_at FROM access_logs ORDER BY id DESC LIMIT 1',
+        );
+        this.emitAccessLog({ latest });
+      } else {
+        this.publishTurnstileDisplay('allowed', { source: `Liberação manual (${dirLabel})`, direction: effectiveDir });
+      }
       return { driver: 'toletus', turnstile_id: turnstile?.id || null, direction: effectiveDir, ...res };
     }
 
@@ -2738,7 +2749,14 @@ export class AccessService {
        VALUES (?, ?, ?, datetime('now', 'localtime'))`,
       ['Recepção', 12, `Liberação manual Control iD (${turnstile?.name || 'Principal'} · ${dirLabel})`],
     );
-    this.publishTurnstileDisplay('allowed', { source: `Liberação manual (${dirLabel})` });
+    if (effectiveDir === 'exit') {
+      const latest = this.store.get(
+        'SELECT member_id, member_name, event_code, event_label, occurred_at FROM access_logs ORDER BY id DESC LIMIT 1',
+      );
+      this.emitAccessLog({ latest });
+    } else {
+      this.publishTurnstileDisplay('allowed', { source: `Liberação manual (${dirLabel})`, direction: effectiveDir });
+    }
     return { driver: 'controlid', turnstile_id: turnstile?.id || null, direction: effectiveDir, ...res };
   }
 
@@ -2768,21 +2786,24 @@ export class AccessService {
       ? this.store.all('SELECT * FROM members WHERE controlid_user_id = ? LIMIT 2', [userId]) : [];
     const member = linked.length === 1 ? linked[0] : null;
 
+    const settings = this.store.getSettings();
+    const devices = new DeviceService(this.store, this.controlId, this.toletus);
+    const reader = devices.findReaderByRequest({ readerId: context.readerId, readerIp: context.readerIp });
+    const turnstile = reader?.turnstile_id ? devices.getTurnstile(reader.turnstile_id) : devices.getPrimaryTurnstile();
+    const direction = reader?.direction || turnstile?.default_direction || settings.turnstile_direction || 'entry';
+
     if (!member) {
       this.store.run(
         `INSERT INTO access_logs (controlid_user_id, member_name, event_code, event_label, occurred_at)
          VALUES (?, ?, 3, 'Não identificado', datetime('now', 'localtime'))`,
         [Number(controlIdUserId) || null, 'Desconhecido'],
       );
-      this.publishTurnstileDisplay('unrecognized');
+      if (direction !== 'exit') {
+        this.publishTurnstileDisplay('unrecognized', { direction });
+      }
       return { allowed: false, event: 6, message: 'Aluno nao cadastrado' };
     }
 
-    const settings = this.store.getSettings();
-    const devices = new DeviceService(this.store, this.controlId, this.toletus);
-    const reader = devices.findReaderByRequest({ readerId: context.readerId, readerIp: context.readerIp });
-    const turnstile = reader?.turnstile_id ? devices.getTurnstile(reader.turnstile_id) : devices.getPrimaryTurnstile();
-    const direction = reader?.direction || turnstile?.default_direction || settings.turnstile_direction || 'entry';
     const scopedClient = reader && typeof this.controlId?.forDevice === 'function'
       ? this.controlId.forDevice(reader)
       : null;
@@ -2827,23 +2848,27 @@ export class AccessService {
         this._verifiedDeviceUsers.delete(verifyKey);
         this.store.run(`INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
           VALUES (?, ?, ?, 6, 'Acesso negado (vínculo facial não confirmado)', datetime('now', 'localtime'))`, [userId, member.id, member.name]);
-        this.publishTurnstileDisplay('denied', { reason: 'Vínculo facial não confirmado' });
+        if (direction !== 'exit') {
+          this.publishTurnstileDisplay('denied', { reason: 'Vínculo facial não confirmado', direction });
+        }
         return { allowed: false, event: 6, message: 'Vínculo facial não confirmado' };
       }
     }
     const currentMember = this.getMember(member.id);
-    const reason = this.getAccessDenial(currentMember);
-    if (reason) {
-      this.store.run(
-        `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
-         VALUES (?, ?, ?, 6, ?, datetime('now', 'localtime'))`,
-        [member.controlid_user_id, member.id, member.name, `Acesso negado (${reason})`],
-      );
-      if (/^Aguarde a liberação na recepção/.test(reason) && currentMember.partner_provider) {
-        this.createOrTouchPartnerRequest(currentMember);
+    if (direction !== 'exit') {
+      const reason = this.getAccessDenial(currentMember);
+      if (reason) {
+        this.store.run(
+          `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
+           VALUES (?, ?, ?, 6, ?, datetime('now', 'localtime'))`,
+          [member.controlid_user_id, member.id, member.name, `Acesso negado (${reason})`],
+        );
+        if (/^Aguarde a liberação na recepção/.test(reason) && currentMember.partner_provider) {
+          this.createOrTouchPartnerRequest(currentMember);
+        }
+        this.publishTurnstileDisplay('denied', { reason, member: currentMember, direction });
+        return { allowed: false, event: 6, message: reason, member };
       }
-      this.publishTurnstileDisplay('denied', { reason, member: currentMember });
-      return { allowed: false, event: 6, message: reason, member };
     }
 
     const antipassbackMinutes = Math.max(0, Math.floor(Number(settings.antipassback_minutes || 0)));
@@ -2864,7 +2889,7 @@ export class AccessService {
            VALUES (?, ?, ?, 6, ?, datetime('now', 'localtime'))`,
           [member.controlid_user_id, member.id, member.name, `Acesso negado (${apReason})`],
         );
-        this.publishTurnstileDisplay('denied', { reason: apReason, member: currentMember });
+        this.publishTurnstileDisplay('denied', { reason: apReason, member: currentMember, direction });
         return { allowed: false, event: 6, message: apReason, member };
       }
     }
@@ -2883,34 +2908,53 @@ export class AccessService {
              VALUES (?, ?, ?, 6, ?, datetime('now', 'localtime'))`,
             [member.controlid_user_id, member.id, member.name, `Acesso negado (${capReason})`],
           );
-          this.publishTurnstileDisplay('denied', { reason: capReason, member: currentMember });
+          this.publishTurnstileDisplay('denied', { reason: capReason, member: currentMember, direction });
           return { allowed: false, event: 6, message: capReason, member };
         }
       }
 
       if (useToletus) {
         try {
-          const override = turnstile ? { ip: turnstile.ip, port: turnstile.port, enabled: true, defaultDirection: turnstile.default_direction } : null;
-          await this.toletus.releaseDirection(direction, member.name.split(' ')[0] || 'BEM VINDO', override);
+          const override = turnstile
+            ? { ip: turnstile.ip, port: turnstile.port, enabled: true, defaultDirection: turnstile.default_direction, memberId: member.id }
+            : { memberId: member.id };
+          const displayWord = member.name.split(' ')[0] || (direction === 'exit' ? 'ATE LOGO' : 'BEM VINDO');
+          await this.toletus.releaseDirection(direction, displayWord, override);
         } catch (err) {
           this.store.run(
             `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
              VALUES (?, ?, ?, 6, ?, datetime('now', 'localtime'))`,
             [member.controlid_user_id, member.id, member.name, `Falha ao acionar Toletus: ${err.message}`],
           );
-          this.publishTurnstileDisplay('error');
+          if (direction !== 'exit') {
+            this.publishTurnstileDisplay('error', { direction });
+          }
           throw err;
         }
       }
 
-      const date = fitnessToday();
-      const visits = currentMember.access_role === 'student' ? weeklyVisits(this.store, member.id, date) : null;
-      const progress = visits && !visits.includes(date) ? { visits: visits.length + 1, goal: weeklyGoal(this.store, member.id) } : null;
       const accessDirectionLabel = direction === 'exit'
         ? 'Saída autorizada (FaceID)'
         : direction === 'both'
           ? 'Entrada/Saída autorizada (FaceID)'
           : 'Entrada autorizada (FaceID)';
+      if (direction === 'exit') {
+        this.store.run(
+          `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
+           VALUES (?, ?, ?, 7, ?, datetime('now', 'localtime'))`,
+          [member.controlid_user_id, member.id, member.name, accessDirectionLabel],
+        );
+        const latest = this.store.get(
+          'SELECT member_id, member_name, event_code, event_label, occurred_at FROM access_logs WHERE member_id = ? ORDER BY id DESC LIMIT 1',
+          [member.id],
+        );
+        this.emitAccessLog({ latest });
+        return { allowed: true, event: 7, message: 'Até logo', member: currentMember };
+      }
+
+      const date = fitnessToday();
+      const visits = currentMember.access_role === 'student' ? weeklyVisits(this.store, member.id, date) : null;
+      const progress = visits && !visits.includes(date) ? { visits: visits.length + 1, goal: weeklyGoal(this.store, member.id) } : null;
       this.store.run(
         `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
          VALUES (?, ?, ?, 7, ?, datetime('now', 'localtime'))`,

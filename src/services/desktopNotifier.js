@@ -156,11 +156,13 @@ export function createDesktopNotifier({
   if (panelUrl && String(panelUrl).trim()) {
     args.push('-PanelUrl', String(panelUrl).trim());
   }
-  if (hotkeyToken && String(hotkeyToken).trim()) {
-    args.push('-HotkeyToken', String(hotkeyToken).trim());
-  }
   if (fs.existsSync(iconPath)) {
     args.push('-IconPath', iconPath);
+  }
+
+  const spawnEnv = { ...process.env };
+  if (hotkeyToken && String(hotkeyToken).trim()) {
+    spawnEnv.OXIGENIO_HOTKEY_TOKEN = String(hotkeyToken).trim();
   }
 
   let child = null;
@@ -170,6 +172,7 @@ export function createDesktopNotifier({
     child = spawnFn('powershell.exe', args, {
       stdio: ['pipe', 'ignore', 'pipe'],
       windowsHide: true,
+      env: spawnEnv,
     });
   } catch (err) {
     console.warn('[NOTIFICACAO WINDOWS] Falha ao iniciar notificador:', err.message);

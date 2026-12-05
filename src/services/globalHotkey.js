@@ -7,6 +7,7 @@ import path from 'node:path';
  */
 export function startGlobalHotkey(rootDir, port, token) {
   if (process.platform !== 'win32') return null;
+  if (process.env.NODE_ENV === 'test' || process.env.OXIGENIO_GLOBAL_HOTKEY === '0') return null;
 
   const scriptPath = path.join(rootDir, 'scripts', 'hotkey-listener.ps1');
   const child = spawn(
@@ -28,10 +29,6 @@ export function startGlobalHotkey(rootDir, port, token) {
   };
 
   process.on('exit', cleanup);
-  process.on('SIGINT', () => {
-    cleanup();
-    process.exit(0);
-  });
 
   child.on('exit', (code) => {
     if (code) console.warn(`[ATALHO GLOBAL] Listener encerrou com código ${code}.`);

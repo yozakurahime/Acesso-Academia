@@ -231,7 +231,6 @@ export class StudentPortalService {
       found: true,
       hasPassword: false,
       needsReceptionUpdate: false,
-      firstName: String(member.name || 'Aluno').trim().split(/\s+/)[0],
       verifyField: matchedByCpf ? 'phone' : 'document',
     };
   }

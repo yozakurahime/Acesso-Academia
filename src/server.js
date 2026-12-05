@@ -33,11 +33,22 @@ import { PushService } from './services/pushService.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
+let activeStore = null;
+process.on('unhandledRejection', (reason) => {
+  console.error('[UNHANDLED REJECTION]', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[UNCAUGHT EXCEPTION]', err);
+  try { activeStore?.save?.(); } catch {}
+  process.exit(1);
+});
+
 async function start() {
   const dataDir = path.resolve(rootDir, process.env.DATA_DIR || './data');
   const dbPath = path.join(dataDir, 'acesso.sqlite');
 
   const store = await DatabaseStore.create(dbPath);
+  activeStore = store;
   const controlId = new ControlIdClient(() => store.getSettings());
   const toletus = new ToletusClient(() => store.getSettings());
   const accessService = new AccessService(store, controlId, toletus);
@@ -106,7 +117,7 @@ async function start() {
     callbackOrigin(req, res, next);
   });
   const uploadJsonParser = express.json({ limit: '15mb' });
-  app.post(['/api/receipts/analyze', '/api/members/:id/face', '/api/import/sca'], uploadJsonParser);
+  app.post(['/api/receipts/analyze', '/api/members/:id/face', '/api/import/sca', '/api/public/face-upload'], uploadJsonParser);
   app.put('/api/student/me/photo', uploadJsonParser);
   app.post(
     ['/api/webhooks/wellhub', '/api/webhooks/totalpass', '/api/webhooks/mercadopago', '/api/webhooks/payment', '/api/whatsapp/webhook'],
@@ -136,7 +147,7 @@ async function start() {
     '/', '/aluno', '/aluno/', '/aluno.html', '/aluno.css', '/aluno.js',
     '/professor', '/professor/', '/professor.html', '/professor.css', '/professor.js',
     '/matricula', '/matricula/', '/matricula.html', '/matricula.js',
-    '/pagar.html',
+    '/pagar.html', '/foto-faceid.html',
     '/landing', '/landing/', '/landing.html',
     '/styles.css', '/exercises.js', '/exercise-catalog.js', '/js/name-autocorrect.js', '/oxigenio.jpg',
     '/manifest.json', '/sw.js', '/favicon.ico',
@@ -208,6 +219,10 @@ async function start() {
     if (req.method === 'POST') req.url = `/api${req.path}`;
     next();
   });
+  app.get('/favicon.ico', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(path.join(rootDir, 'public', 'oxigenio.jpg'));
+  });
   app.use('/api', createApiRouter({ store, controlId, toletus, accessService, gymService, importService, whatsappService, whatsappBotService, receiptService, gatewayService, authService, studentPortalService, googleDriveBackupService, pushService, hotkeyToken, exerciseVideos, dataDir, edgeCloudHub }));
   app.use(express.static(path.join(rootDir, 'public'), {
     setHeaders(res, filePath) {
@@ -247,51 +262,54 @@ async function start() {
   cron.schedule('0 0 * * *', () => {
     accessService.emitAccessLog({ midnightReset: true });
   }, { timezone: 'America/Sao_Paulo' });
-  cron.schedule('5 0 * * *', () => runExpirationCheck('CRON'));
-  runExpirationCheck('STARTUP');
 
-  cron.schedule('15 9-19 * * *', () => {
-    whatsappService.runScheduledCampaigns().catch((err) => {
-      console.error('[WHATSAPP CRON]', err.message);
+  if (edgeRole !== 'edge') {
+    cron.schedule('5 0 * * *', () => runExpirationCheck('CRON'));
+    runExpirationCheck('STARTUP');
+
+    cron.schedule('15 9-19 * * *', () => {
+      whatsappService.runScheduledCampaigns().catch((err) => {
+        console.error('[WHATSAPP CRON]', err.message);
+      });
     });
-  });
 
-  cron.schedule('30 * * * *', () => {
-    gatewayService?.syncActiveMpSubscriptions?.().catch((err) => {
-      console.error('[MP SUB SYNC]', err.message);
+    cron.schedule('30 * * * *', () => {
+      gatewayService?.syncActiveMpSubscriptions?.().catch((err) => {
+        console.error('[MP SUB SYNC]', err.message);
+      });
     });
-  });
 
-  cron.schedule('*/5 * * * *', () => {
-    gatewayService?.syncPendingCharges?.().catch((err) => {
-      console.error('[MP CHARGE SYNC]', err.message);
+    cron.schedule('*/5 * * * *', () => {
+      gatewayService?.syncPendingCharges?.().catch((err) => {
+        console.error('[MP CHARGE SYNC]', err.message);
+      });
     });
-  });
 
-  cron.schedule('0 9 * * *', () => {
-    if (store.getSettings().auto_collection_enabled === '1') {
-      financeService.runAutoCollection(whatsappService).catch((err) => {
-        console.error('[AUTO COLLECTION CRON]', err.message);
+    cron.schedule('0 9 * * *', () => {
+      if (store.getSettings().auto_collection_enabled === '1') {
+        financeService.runAutoCollection(whatsappService).catch((err) => {
+          console.error('[AUTO COLLECTION CRON]', err.message);
+        });
+      }
+    });
+
+    const runScheduledBackup = async () => {
+      try {
+        const backup = backupService.createBackup();
+        await googleDriveBackupService.syncBackup(backup).catch((err) => {
+          console.error('[GDRIVE BACKUP CRON]', err.message);
+        });
+      } catch (err) {
+        console.error('[BACKUP CRON]', err.message);
+      }
+    };
+    cron.schedule('0 12 * * *', runScheduledBackup);
+    cron.schedule('30 21 * * *', runScheduledBackup);
+    if (whatsappService.hasSavedSession() || whatsappService.isReadyToSend()) {
+      whatsappService.connect().catch((err) => {
+        console.error('[WHATSAPP STARTUP]', err.message);
       });
     }
-  });
-
-  const runScheduledBackup = async () => {
-    try {
-      const backup = backupService.createBackup();
-      await googleDriveBackupService.syncBackup(backup).catch((err) => {
-        console.error('[GDRIVE BACKUP CRON]', err.message);
-      });
-    } catch (err) {
-      console.error('[BACKUP CRON]', err.message);
-    }
-  };
-  cron.schedule('0 12 * * *', runScheduledBackup);
-  cron.schedule('30 21 * * *', runScheduledBackup);
-  if (whatsappService.hasSavedSession() || whatsappService.isReadyToSend()) {
-    whatsappService.connect().catch((err) => {
-      console.error('[WHATSAPP STARTUP]', err.message);
-    });
   }
 
   let tunnelHandle = { stop() {} };
@@ -299,6 +317,7 @@ async function start() {
   let unsubscribeDesktopNotifier = () => {};
   let unsubscribeDesktopDenied = () => {};
   let unsubscribeDesktopPartner = () => {};
+  let unsubscribeEdgeAccessLog = () => {};
   let edgeSyncClient = null;
   const bindHost = String(process.env.BIND_HOST || (edgeRole === 'cloud' ? '127.0.0.1' : '0.0.0.0')).trim();
   const mainServer = app.listen(port, bindHost, () => {
@@ -317,6 +336,11 @@ async function start() {
         desktopNotifier.notifyTurnstileDenied(event);
       }
       if (edgeSyncClient) {
+        edgeSyncClient.pushPendingLogs().catch(() => {});
+      }
+    });
+    unsubscribeEdgeAccessLog = accessService.onAccessLog((event) => {
+      if (edgeSyncClient && event?.latest) {
         edgeSyncClient.pushPendingLogs().catch(() => {});
       }
     });
@@ -389,36 +413,58 @@ async function start() {
           if (cfg.controlid_mock_mode === 'true') {
             watchdogState.readerConnected = true;
             watchdogState.readerError = null;
-          } else if (cfg.controlid_ip) {
-            try {
-              await controlId.ensureSession(cfg);
-              watchdogState.readerConnected = true;
-              watchdogState.readerError = null;
-            } catch (err) {
-              controlId.session = null;
-              watchdogState.readerConnected = false;
-              watchdogState.readerError = err.message;
+          } else {
+            const activeReaders = deviceService.listReaders().filter((r) => r.active && r.ip);
+            const readerTargets = activeReaders.length > 0
+              ? activeReaders
+              : (cfg.controlid_ip ? [{ id: null, name: 'Principal', ip: cfg.controlid_ip, port: cfg.controlid_port }] : []);
+            if (readerTargets.length > 0) {
+              const readerErrors = [];
+              for (const r of readerTargets) {
+                const client = r.id ? controlId.forDevice(r) : controlId;
+                try {
+                  await client.requestJson('/load_objects.fcgi', { object: 'groups' });
+                } catch (err) {
+                  client.session = null;
+                  readerErrors.push(readerTargets.length > 1 ? `${r.name || r.ip}: ${err.message}` : err.message);
+                }
+              }
+              watchdogState.readerConnected = readerErrors.length === 0;
+              watchdogState.readerError = readerErrors.length ? readerErrors.join(' | ') : null;
             }
           }
 
           if (cfg.controlid_mock_mode === 'true') {
             watchdogState.turnstileConnected = true;
             watchdogState.turnstileError = null;
-          } else if (cfg.toletus_ip) {
-            const recentToletusOk =
-              watchdogState.turnstileConnected &&
-              !toletus.lastError &&
-              toletus.lastSuccessAt &&
-              Date.now() - toletus.lastSuccessAt < 5 * 60 * 1000;
-            if (!recentToletusOk) {
-              try {
-                await toletus.testConnection(cfg);
-                watchdogState.turnstileConnected = true;
-                watchdogState.turnstileError = null;
-              } catch (err) {
-                watchdogState.turnstileConnected = false;
-                watchdogState.turnstileError = err.message;
+          } else {
+            const activeTurnstiles = deviceService.listTurnstiles().filter((t) => t.active && t.driver === 'toletus' && t.ip);
+            const turnstileTargets = activeTurnstiles.length > 0
+              ? activeTurnstiles
+              : (cfg.toletus_ip && cfg.toletus_enabled !== 'false'
+                  ? [{ id: null, name: 'Principal', ip: cfg.toletus_ip, port: Number(cfg.toletus_port || 7878) }]
+                  : []);
+            if (turnstileTargets.length > 0) {
+              const turnstileErrors = [];
+              for (const t of turnstileTargets) {
+                const override = { ip: t.ip, port: t.port, enabled: true };
+                const status = toletus.getTurnstileStatus(override);
+                const isKnownLiteNet3 = toletus._ipToSerial?.has?.(t.ip);
+                const recentOk =
+                  !isKnownLiteNet3 &&
+                  !status.lastError &&
+                  status.lastSuccessAt &&
+                  Date.now() - status.lastSuccessAt < 5 * 60 * 1000;
+                if (!recentOk) {
+                  try {
+                    await toletus.testConnection(override);
+                  } catch (err) {
+                    turnstileErrors.push(turnstileTargets.length > 1 ? `${t.name || t.ip}: ${err.message}` : err.message);
+                  }
+                }
               }
+              watchdogState.turnstileConnected = turnstileErrors.length === 0;
+              watchdogState.turnstileError = turnstileErrors.length ? turnstileErrors.join(' | ') : null;
             }
           }
           watchdogState.checkedAt = new Date().toISOString();
@@ -517,21 +563,47 @@ async function start() {
     warmupTimer.unref?.();
   }
 
+  let shuttingDown = false;
   const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     try { toletus._wsServer?.close?.(); } catch {}
     try { edgeSyncClient?.stop(); } catch {}
     try { unsubscribeDesktopNotifier(); } catch {}
     try { unsubscribeDesktopDenied(); } catch {}
     try { unsubscribeDesktopPartner(); } catch {}
+    try { unsubscribeEdgeAccessLog(); } catch {}
     try { desktopNotifier.stop(); } catch {}
     try { tunnelHandle.stop(); } catch {}
     try { store.save(); } catch {}
     whatsappService.disconnect({ clearSession: false }).catch(() => {});
-    mainServer.close();
-    if (callbackServer) callbackServer.close();
+    const forceExitTimer = setTimeout(() => process.exit(0), 2500);
+    forceExitTimer.unref?.();
+    let pendingCloses = 1 + (callbackServer ? 1 : 0);
+    const onClosed = () => {
+      pendingCloses -= 1;
+      if (pendingCloses <= 0) process.exit(0);
+    };
+    try {
+      mainServer.close(onClosed);
+      mainServer.closeIdleConnections?.();
+      mainServer.closeAllConnections?.();
+    } catch { onClosed(); }
+    if (callbackServer) {
+      try {
+        callbackServer.close(onClosed);
+        callbackServer.closeIdleConnections?.();
+        callbackServer.closeAllConnections?.();
+      } catch { onClosed(); }
+    }
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
+  process.on('message', (msg) => {
+    if (msg === 'shutdown' || msg?.type === 'shutdown') {
+      shutdown();
+    }
+  });
 }
 
 start().catch((err) => {

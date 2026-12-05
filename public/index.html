@@ -139,7 +139,7 @@
         </div>
         <div class="workspace-account">
           <div id="liveStatusPill" class="live-status-pill" title="Servidor e banco de dados ativos"><span class="live-status-dot"></span><span id="liveStatusText">Sistema Online</span></div>
-          <button id="offlineSyncBadge" type="button" class="badge badge-pending hidden" style="cursor:pointer;border:0;" title="Clique para sincronizar pendências offline"></button>
+          <button id="offlineSyncBadge" type="button" class="badge badge-pending hidden" style="cursor:pointer;border:0;" aria-label="Sincronizar pendências offline" title="Clique para sincronizar pendências offline"></button>
           <a class="workspace-portal-link" href="https://academiaoxigenio.com/aluno" target="_blank" rel="noopener">Portal do aluno <svg class="icon" aria-hidden="true"><use href="#i-up-right"/></svg></a>
           <button id="btnThemeToggle" type="button" class="btn btn-secondary theme-toggle" aria-pressed="false">Tema escuro</button>
           <button id="btnSwitchOperator" type="button" class="btn btn-secondary hidden" title="Trocar operador sem sair da tela"><span id="activeOperatorLabel">admin</span> · Trocar</button>
@@ -309,7 +309,7 @@
             <label>CPF (opcional) <input type="text" id="visDoc" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" /></label>
             <label>Telefone (opcional) <input type="tel" id="visPhone" placeholder="(11) 99999-9999" /></label>
             <label>Válido até <input type="date" id="visValidUntil" /></label>
-            <div><button type="submit" class="btn btn-primary">Liberar visitante</button></div>
+            <div><button type="submit" class="btn btn-primary" aria-label="Liberar visitante">Liberar visitante</button></div>
           </form>
         </details>
       </section>

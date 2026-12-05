@@ -5627,7 +5627,7 @@ function renderTeamDirectory() {
   document.getElementById('staffBody').innerHTML = entries.map((person) => `<tr>
     <td>#${person.id}</td><td>${escapeHtml(person.name)}</td><td>${escapeHtml(person.label)}</td>
     <td>${escapeHtml(person.phone || '—')}</td>
-    <td><button class="btn btn-secondary btn-sm" type="button" data-id="${person.id}" data-type="${person.type}">Preparar cadastro</button></td>
+    <td><button class="btn btn-secondary btn-sm" type="button" data-id="${person.id}" data-type="${person.type}" aria-label="Preparar cadastro de ${escapeHtml(person.name)}">Preparar cadastro</button></td>
   </tr>`).join('') || '<tr><td colspan="5" class="empty-cell">Nenhum operador ou professor cadastrado.</td></tr>';
 }
 
@@ -9762,6 +9762,7 @@ function scheduleIdleLockTimer() {
   const ms = authUiState.idleTimeoutMinutes * 60 * 1000;
   authUiState.idleTimerId = setTimeout(async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    clearServiceWorkerStudentCache();
     showLoginOverlay({
       mode: 'lock',
       subtitle: 'Sessão bloqueada por inatividade. Digite a senha para continuar.',
@@ -10003,7 +10004,20 @@ document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
   });
 });
 
+function clearServiceWorkerStudentCache() {
+  try {
+    if (navigator.serviceWorker?.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_STUDENT_CACHE' });
+    } else if (navigator.serviceWorker?.ready) {
+      navigator.serviceWorker.ready.then((reg) => {
+        reg?.active?.postMessage({ type: 'CLEAR_STUDENT_CACHE' });
+      }).catch(() => {});
+    }
+  } catch {}
+}
+
 function clearSessionState() {
+  clearServiceWorkerStudentCache();
   stopTurnstileEventsStream();
   stopPaymentAutoPoll();
   clearTimeout(state.logsTimer);
@@ -10055,6 +10069,7 @@ function clearSessionState() {
 document.getElementById('btnLogout')?.addEventListener('click', async () => {
   stopIdleLockMonitor();
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  clearServiceWorkerStudentCache();
   clearSessionState();
   showLoginOverlay();
 });

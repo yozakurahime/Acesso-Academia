@@ -254,3 +254,82 @@ test('DatabaseStore.flush limpa timer pendente e persiste imediatamente, e saveA
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('P0-1: saveAsync lento nao sobrescreve save sincrono mais recente e remove .async.tmp obsoleto', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'db-saveasync-race-'));
+  const filePath = path.join(dir, 'acesso.sqlite');
+  const origOpen = fs.promises.open;
+  let releaseSlowSync;
+  const slowSyncEntered = new Promise((resolve) => { releaseSlowSync = resolve; });
+  let unblockSlowSync;
+  const slowSyncWait = new Promise((resolve) => { unblockSlowSync = resolve; });
+
+  try {
+    const store = await DatabaseStore.create(filePath);
+    store.runDeferred("INSERT INTO audit_logs (actor_user, actor_role, action, entity) VALUES ('adm', 'admin', 'old.async', 'test')", [], 5000);
+
+    let intercepted = false;
+    fs.promises.open = async (target, flags, mode) => {
+      const fh = await origOpen(target, flags, mode);
+      if (!intercepted && String(target).endsWith('.async.tmp')) {
+        intercepted = true;
+        const origSync = fh.sync.bind(fh);
+        fh.sync = async () => {
+          await origSync();
+          releaseSlowSync();
+          await slowSyncWait;
+        };
+      }
+      return fh;
+    };
+
+    const slowPromise = store.saveAsync();
+    await slowSyncEntered;
+
+    // Enquanto saveAsync esta no meio do fsync, ocorre uma gravacao sincrona mais nova
+    store.run("INSERT INTO audit_logs (actor_user, actor_role, action, entity) VALUES ('adm', 'admin', 'newer.sync', 'test')");
+
+    unblockSlowSync();
+    await slowPromise;
+
+    assert.equal(fs.existsSync(`${filePath}.async.tmp`), false, '.async.tmp obsoleto deve ser removido');
+    const reopened = await DatabaseStore.create(filePath);
+    assert.equal(reopened.get("SELECT action FROM audit_logs WHERE action = 'newer.sync'")?.action, 'newer.sync');
+    assert.equal(reopened.get("SELECT action FROM audit_logs WHERE action = 'old.async'")?.action, 'old.async');
+  } finally {
+    fs.promises.open = origOpen;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P1-6: recordError usa runDeferred em vez de dois saves sincronos em disco', async () => {
+  const { recordError } = await import('../src/services/errorLogService.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'db-errorlog-deferred-'));
+  const filePath = path.join(dir, 'acesso.sqlite');
+  try {
+    const store = await DatabaseStore.create(filePath);
+    let syncSaves = 0;
+    const origSave = store.save.bind(store);
+    store.save = () => {
+      syncSaves += 1;
+      return origSave();
+    };
+
+    recordError(store, {
+      source: 'api',
+      method: 'POST',
+      path: '/api/payments',
+      statusCode: 400,
+      actor: 'admin',
+      err: new Error('Valor inválido'),
+    });
+
+    assert.equal(syncSaves, 0, 'recordError nao deve chamar save() sincrono');
+    assert.ok(store._saveTimer, 'recordError deve agendar save diferido');
+    const row = store.get("SELECT message FROM error_logs WHERE path = '/api/payments' ORDER BY id DESC LIMIT 1");
+    assert.equal(row?.message, 'Valor inválido');
+    store.flush();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

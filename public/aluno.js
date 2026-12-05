@@ -1404,17 +1404,16 @@ function applyStudentLoginStep2(info, identifier) {
     secretLabel.textContent = info.mode === 'code' ? 'Código de acesso (6 dígitos)' : 'Senha';
   }
   if (statusEl) {
-    const nome = info.firstName || 'Aluno';
     if (info.mode === 'code') {
       if (info.whatsappSent) {
-        statusEl.textContent = `Olá, ${nome}! Enviamos seu código de 6 dígitos no WhatsApp${info.phoneLast4 ? ` (final ${info.phoneLast4})` : ''}. Digite abaixo para entrar:`;
+        statusEl.textContent = `Enviamos seu código de 6 dígitos no WhatsApp${info.phoneLast4 ? ` (final ${info.phoneLast4})` : ''}. Digite abaixo para entrar:`;
         statusEl.style.color = '#10b981';
       } else {
-        statusEl.textContent = `Olá, ${nome}! Peça seu código de 6 dígitos na recepção e digite abaixo para entrar:`;
+        statusEl.textContent = 'Peça seu código de 6 dígitos na recepção e digite abaixo para entrar:';
         statusEl.style.color = '#f59e0b';
       }
     } else {
-      statusEl.textContent = `Olá, ${nome}! Digite sua senha para entrar no portal.`;
+      statusEl.textContent = 'Digite sua senha para entrar no portal.';
       statusEl.style.color = '';
     }
     statusEl.classList.remove('hidden');

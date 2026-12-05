@@ -58,10 +58,14 @@ test('getCurrentOccupancy, antipassback_minutes and max_capacity enforce entry r
   assert.equal(resCap.allowed, false);
   assert.match(resCap.message, /Lotação máxima/i);
 
-  // Disable antipassback and simulate m1 exiting (2nd pass) -> occupancy drops to 0, m2 can enter
+  // Disable antipassback: a 2nd entry pass with free_side=none keeps member inside (does NOT flip to false)
   store.updateSettings({ antipassback_minutes: '0' });
-  const res1Exit = await service.handleFaceIdentified(m1.controlid_user_id);
-  assert.equal(res1Exit.allowed, true);
+  const res1Again = await service.handleFaceIdentified(m1.controlid_user_id);
+  assert.equal(res1Again.allowed, true);
+  assert.equal(service.getCurrentOccupancy().count, 1);
+
+  // Explicit exit (markMemberExited) drops occupancy to 0 so m2 can enter
+  service.markMemberExited(m1.id);
   assert.equal(service.getCurrentOccupancy().count, 0);
 
   const res2 = await service.handleFaceIdentified(m2.controlid_user_id);
@@ -69,14 +73,16 @@ test('getCurrentOccupancy, antipassback_minutes and max_capacity enforce entry r
   assert.equal(service.getCurrentOccupancy().count, 1);
 });
 
-test('antipassback nao bloqueia saida (direction=exit) e lotacao com free_side=exit usa janela de 90 min', async () => {
+test('antipassback nao bloqueia saida (direction=exit) e lotacao com free_side=exit usa janela de 90 min e reconhece saida FaceID', async () => {
   const { store, service } = await createTestEnv();
   const mensal = service.listPlans().find((p) => p.name === 'Mensal');
 
   const m1 = await service.createMember({ name: 'Carlos Saida', document: nextCpf(), plan_id: mensal.id });
   const m2 = await service.createMember({ name: 'Diana Antiga', document: nextCpf(), plan_id: mensal.id });
+  const m3 = await service.createMember({ name: 'Eduardo Dentro', document: nextCpf(), plan_id: mensal.id });
   await service.recordPayment({ member_id: m1.id, plan_id: mensal.id, amount_cents: mensal.price_cents });
   await service.recordPayment({ member_id: m2.id, plan_id: mensal.id, amount_cents: mensal.price_cents });
+  await service.recordPayment({ member_id: m3.id, plan_id: mensal.id, amount_cents: mensal.price_cents });
 
   // Cria catraca e leitor de saida
   const primary = store.get('SELECT id FROM turnstiles ORDER BY id ASC LIMIT 1');
@@ -95,12 +101,16 @@ test('antipassback nao bloqueia saida (direction=exit) e lotacao com free_side=e
   // Entrada de m1 -> permitida
   const entryRes = await service.handleFaceIdentified(m1.controlid_user_id);
   assert.equal(entryRes.allowed, true);
+  assert.equal(service.getCurrentOccupancy().count, 1);
 
-  // Saida imediata pelo leitor de saida NAO deve ser bloqueada pelo antipassback
+  // Saida imediata pelo leitor de saida NAO deve ser bloqueada pelo antipassback, retorna 'Até logo' e remove m1 da lotacao
   const exitRes = await service.handleFaceIdentified(m1.controlid_user_id, { readerIp: '192.168.0.130' });
   assert.equal(exitRes.allowed, true);
+  assert.equal(exitRes.message, 'Até logo');
+  assert.equal(service.getCurrentOccupancy().count, 0);
 
-  // Insere log antigo (> 90 min) para m2 -> nao deve contar na lotacao com free_side='exit'
+  // Entrada recente de m3 conta na lotacao; log antigo (> 90 min) para m2 nao conta com free_side='exit'
+  await service.handleFaceIdentified(m3.controlid_user_id);
   store.run(
     `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
      VALUES (?, ?, ?, 7, 'Acesso liberado', datetime('now', 'localtime', '-120 minutes'))`,
@@ -108,7 +118,83 @@ test('antipassback nao bloqueia saida (direction=exit) e lotacao com free_side=e
   );
   const occ = service.getCurrentOccupancy();
   assert.equal(occ.count, 1);
-  assert.deepEqual(occ.members.map((m) => m.id), [m1.id]);
+  assert.deepEqual(occ.members.map((m) => m.id), [m3.id]);
+});
+
+test('P0-2: saida via FaceID sempre libera rosto cadastrado (mesmo vencido/bloqueado/convenio), bloqueia vinculo invalido e nunca sobrescreve TV /catraca', async () => {
+  const { store, controlId, service } = await createTestEnv();
+  const mensal = service.listPlans().find((p) => p.name === 'Mensal');
+
+  const activeMember = await service.createMember({ name: 'Alice Entrada', document: nextCpf(), plan_id: mensal.id });
+  await service.recordPayment({ member_id: activeMember.id, plan_id: mensal.id, amount_cents: mensal.price_cents });
+
+  const overdueMember = await service.createMember({ name: 'Bruno Vencido', document: nextCpf(), plan_id: mensal.id });
+  store.run("UPDATE members SET status = 'active', valid_until = '2020-01-01' WHERE id = ?", [overdueMember.id]);
+
+  const blockedMember = await service.createMember({ name: 'Carla Bloqueada', document: nextCpf(), plan_id: mensal.id });
+  store.run("UPDATE members SET status = 'blocked' WHERE id = ?", [blockedMember.id]);
+
+  const partnerMember = await service.createMember({
+    name: 'Diego Wellhub',
+    document: nextCpf(),
+    partner_provider: 'wellhub',
+    wellhub_id: 'WH-EXIT-99',
+  });
+  store.updateSettings({ wellhub_enabled: 'true', wellhub_require_checkin: 'true' });
+
+  const primary = store.get('SELECT id FROM turnstiles ORDER BY id ASC LIMIT 1');
+  const turnstileId = primary
+    ? primary.id
+    : store.run(
+        "INSERT INTO turnstiles (name, driver, ip, port, default_direction, free_side, active) VALUES ('Principal', 'toletus', '192.168.0.200', 7878, 'entry', 'none', 1)",
+      ).lastInsertRowid;
+  store.run(
+    "INSERT INTO readers (name, ip, turnstile_id, direction, active) VALUES ('Leitor Saida', '192.168.0.131', ?, 'exit', 1)",
+    [turnstileId],
+  );
+
+  // Entrada de Alice publica na TV /catraca
+  const entry = await service.handleFaceIdentified(activeMember.controlid_user_id);
+  assert.equal(entry.allowed, true);
+  assert.equal(entry.message, 'Bem vindo');
+  assert.equal(service.getTurnstileDisplay()?.firstName, 'Alice');
+
+  // Saida de vencido, bloqueado e Wellhub sem check-in sao sempre liberadas com 'Até logo' e NAO sobrescrevem TV
+  for (const m of [overdueMember, blockedMember, partnerMember]) {
+    const res = await service.handleFaceIdentified(m.controlid_user_id, { readerIp: '192.168.0.131' });
+    assert.equal(res.allowed, true, `Saida deve liberar ${m.name}`);
+    assert.equal(res.message, 'Até logo');
+    assert.equal(service.getTurnstileDisplay()?.firstName, 'Alice', 'Saida nao pode sobrescrever TV /catraca');
+  }
+
+  // releaseTurnstile('exit') tambem NAO sobrescreve TV /catraca, mas emite access_log para recepcao/edge
+  let manualExitLogEvent = null;
+  const unsubManualExit = service.onAccessLog((evt) => { manualExitLogEvent = evt; });
+  try {
+    await service.releaseTurnstile('exit');
+  } finally {
+    unsubManualExit();
+  }
+  assert.equal(service.getTurnstileDisplay()?.firstName, 'Alice');
+  assert.ok(manualExitLogEvent?.latest, 'releaseTurnstile(exit) deve emitir access_log');
+  assert.match(String(manualExitLogEvent.latest.event_label || ''), /Saída/i);
+
+  // publishTurnstileDisplay com direction='exit' tambem ignora TV
+  service.publishTurnstileDisplay('allowed', { member: overdueMember, direction: 'exit' });
+  assert.equal(service.getTurnstileDisplay()?.firstName, 'Alice');
+
+  // Seguranca de vinculo facial continua valendo na saida (modo nao-mock com divergencia)
+  store.updateSettings({ controlid_mock_mode: 'false' });
+  const exitReader = store.get("SELECT * FROM readers WHERE ip = '192.168.0.131'");
+  controlId.forDevice(exitReader).getDeviceUser = async () => ({
+    id: overdueMember.controlid_user_id,
+    name: 'Outra Pessoa Totalmente Diferente',
+    registration: '00000000000',
+  });
+  const mismatch = await service.handleFaceIdentified(overdueMember.controlid_user_id, { readerIp: '192.168.0.131' });
+  assert.equal(mismatch.allowed, false);
+  assert.match(mismatch.message, /Vínculo facial não confirmado/);
+  assert.equal(service.getTurnstileDisplay()?.firstName, 'Alice', 'Negacao na saida tambem nao sobrescreve TV');
 });
 
 test('getCurrentOccupancy zera a partir de 00:00 (ignora acessos de ontem mesmo em free_side=exit) e ignora saída isolada', async () => {

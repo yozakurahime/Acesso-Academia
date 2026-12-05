@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import express from 'express';
 import { DatabaseStore } from '../src/db.js';
+import { createApiRouter } from '../src/routes/api.js';
+import { AccessService } from '../src/services/accessService.js';
 import { EdgeCloudHub, EdgeSyncClient, enqueueOfflineOperation } from '../src/services/edgeSyncService.js';
 
 test('EdgeCloudHub gera snapshot seguro e EdgeSyncClient aplica no banco local', async () => {
@@ -244,5 +247,272 @@ test('EdgeSyncClient e EdgeCloudHub: enfileiram operacoes offline, bloqueiam sna
   assert.equal(dup.results[0].duplicate, true);
   assert.equal(replayedCount, 1);
 });
+
+test('P0-4 & P1-3: /partners/ entra no outbox, partner_checkins faz reconcile sem apagar locais nem queimar AUTOINCREMENT, e applySnapshot preserva birth_date/phone/document', async () => {
+  const { isSyncableOutboxRequest } = await import('../src/services/edgeSyncService.js');
+  assert.equal(isSyncableOutboxRequest('POST', '/partners/wellhub/extension-sync'), true);
+  assert.equal(isSyncableOutboxRequest('POST', '/partners/checkin'), true);
+
+  const edgeStore = await DatabaseStore.create(null);
+  const today = edgeStore.get("SELECT date('now', 'localtime') AS d").d;
+  edgeStore.run(
+    `INSERT INTO members (id, name, document, phone, birth_date, status)
+     VALUES (1, 'Maria Local', '12345678901', '62999990000', '1995-05-10', 'active')`,
+  );
+  // Check-in sincronizado + check-in local ainda nao enviado para a nuvem
+  const syncedId = edgeStore.run(
+    `INSERT INTO partner_checkins (provider, member_id, identifier, checkin_date, source, status, external_id)
+     VALUES ('wellhub', 1, 'WH-1', ?, 'sync', 'validated', 'ext-1')`,
+    [today],
+  ).lastInsertRowid;
+  const localOnlyId = edgeStore.run(
+    `INSERT INTO partner_checkins (provider, member_id, identifier, checkin_date, source, status)
+     VALUES ('totalpass', NULL, 'TP-LOCAL-1', ?, 'extension', 'validated')`,
+    [today],
+  ).lastInsertRowid;
+
+  const client = new EdgeSyncClient({
+    store: edgeStore,
+    cloudUrl: 'https://cloud.example',
+    token: 'tok',
+  });
+
+  const snapshot = {
+    today,
+    plans: [],
+    members: [{ id: 1, name: 'Maria Atualizada', status: 'active' }],
+    partnerCheckins: [
+      { provider: 'wellhub', member_id: 1, identifier: 'WH-1', checkin_date: today, source: 'sync', status: 'validated', external_id: 'ext-1' },
+      { provider: 'wellhub', member_id: null, identifier: 'WH-NOVO', checkin_date: today, source: 'webhook', status: 'validated', external_id: 'ext-2' },
+    ],
+  };
+
+  client.applySnapshot(snapshot);
+  client.applySnapshot(snapshot);
+
+  // Preserva birth_date, phone e document locais quando snapshot omite PII
+  const memberAfter = edgeStore.get('SELECT name, document, phone, birth_date FROM members WHERE id = 1');
+  assert.equal(memberAfter.name, 'Maria Atualizada');
+  assert.equal(memberAfter.document, '12345678901');
+  assert.equal(memberAfter.phone, '62999990000');
+  assert.equal(memberAfter.birth_date, '1995-05-10');
+
+  // partner_checkins manteve o mesmo ID sem DELETE+INSERT e preservou o check-in local
+  const rows = edgeStore.all('SELECT * FROM partner_checkins ORDER BY id ASC');
+  assert.equal(rows.length, 3);
+  assert.equal(rows.find((r) => r.external_id === 'ext-1')?.id, syncedId, 'ID do check-in existente nao pode mudar (sem burn de AUTOINCREMENT)');
+  assert.equal(rows.find((r) => r.identifier === 'TP-LOCAL-1')?.id, localOnlyId, 'Check-in local nao sincronizado deve ser preservado');
+});
+
+test('P0-5: ACKs em apply_reader_distance e sync_all_readers, sem mark_exited orfao, pruning de outbox antigo e edge_sync_token via settings', async () => {
+  const express = (await import('express')).default;
+  const { AccessService } = await import('../src/services/accessService.js');
+  const { AuthService } = await import('../src/services/authService.js');
+  const { createApiRouter } = await import('../src/routes/api.js');
+
+  const cloudStore = await DatabaseStore.create(null);
+  const edgeStore = await DatabaseStore.create(null);
+  edgeStore.run("INSERT INTO readers (name, ip, port, direction, active) VALUES ('L1', '192.168.0.10', 80, 'entry', 1)");
+  const hub = new EdgeCloudHub(cloudStore);
+
+  // mark_exited nao deve ficar preso em _pendingCommands
+  hub.enqueueCommand('mark_exited', { memberId: 1 });
+  assert.equal(hub.getStatus().pendingCommands, 0);
+
+  const cmdDist = hub.enqueueCommand('apply_reader_distance', { distanceCm: 120 });
+  const cmdSync = hub.enqueueCommand('sync_all_readers', {});
+  assert.equal(hub.getStatus().pendingCommands, 2);
+
+  const acked = [];
+  let syncedReaders = false;
+  let distanceApplied = null;
+  const client = new EdgeSyncClient({
+    store: edgeStore,
+    accessService: {
+      controlId: { setFaceDetectionDistanceCm: async (cm) => { distanceApplied = cm; } },
+      syncAllReaders: async () => { syncedReaders = true; },
+    },
+    cloudUrl: 'https://cloud.example',
+    token: 'tok',
+    fetchFn: async (url, init = {}) => {
+      if (url.endsWith('/api/edge/commands/ack')) {
+        const { id } = JSON.parse(init.body);
+        acked.push(id);
+        hub.ackCommand(id);
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return { ok: true, json: async () => ({ plans: [], members: [], results: [] }) };
+    },
+  });
+
+  await client._handleCommand(cmdDist);
+  await client._handleCommand(cmdSync);
+  assert.equal(distanceApplied, 120);
+  assert.equal(syncedReaders, true);
+  assert.deepEqual(acked.sort(), [cmdDist.id, cmdSync.id].sort());
+  assert.equal(hub.getStatus().pendingCommands, 0);
+
+  // Pruning de edge_outbox antigo (>7 dias) mantem recentes e pendentes
+  edgeStore.run(
+    `INSERT INTO edge_outbox (op_id, method, path, synced_at) VALUES ('old-1', 'POST', '/members', datetime('now', 'localtime', '-10 days'))`,
+  );
+  edgeStore.run(
+    `INSERT INTO edge_outbox (op_id, method, path, synced_at) VALUES ('recent-1', 'POST', '/members', datetime('now', 'localtime', '-1 days'))`,
+  );
+  edgeStore.run(
+    `INSERT INTO edge_outbox (op_id, method, path, synced_at) VALUES ('pending-1', 'POST', '/members', NULL)`,
+  );
+  const pruned = client.pruneSyncedOutbox(7);
+  assert.equal(pruned, 1);
+  const remainingOps = edgeStore.all('SELECT op_id FROM edge_outbox ORDER BY id ASC').map((r) => r.op_id);
+  assert.deepEqual(remainingOps, ['recent-1', 'pending-1']);
+
+  // edge_sync_token salvo apenas em settings funciona no /api/edge/outbox e x-edge-replay-token
+  const prevEnvToken = process.env.EDGE_SYNC_TOKEN;
+  delete process.env.EDGE_SYNC_TOKEN;
+  try {
+    cloudStore.updateSettings({ edge_sync_token: 'settings-edge-secret-999' });
+    const authService = new AuthService(cloudStore);
+    authService.configure({ enabled: true, username: 'admin', password: 'secret-password' });
+    const accessService = new AccessService(cloudStore);
+    const app = express();
+    app.use(express.json());
+    app.use('/api', createApiRouter({ store: cloudStore, accessService, authService, edgeCloudHub: hub }));
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    try {
+      const outboxRes = await fetch(`${baseUrl}/api/edge/outbox`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-edge-token': 'settings-edge-secret-999' },
+        body: JSON.stringify({
+          operations: [{ op_id: 'op-settings-tok', method: 'POST', path: '/plans', body_json: JSON.stringify({ name: 'Plano Edge Tok', duration_days: 30, price_cents: 9900 }) }],
+        }),
+      });
+      assert.equal(outboxRes.status, 200);
+      const outboxJson = await outboxRes.json();
+      assert.equal(outboxJson.results[0].ok, true);
+      assert.ok(cloudStore.get("SELECT id FROM plans WHERE name = 'Plano Edge Tok'"));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  } finally {
+    if (prevEnvToken !== undefined) process.env.EDGE_SYNC_TOKEN = prevEnvToken;
+  }
+});
+
+test('EdgeSyncClient: partner_checkins sem member_id nao duplica linha local vinculada, pruneSyncedOutbox nao escreve em disco sem linhas antigas e token com espacos usa settings', async () => {
+  const edgeStore = await DatabaseStore.create(null);
+  const plan = edgeStore.get('SELECT id FROM plans ORDER BY id ASC LIMIT 1');
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const mId = edgeStore.run(
+    "INSERT INTO members (name, access_role, plan_id, status, partner_provider) VALUES ('Julia Wellhub', 'student', ?, 'active', 'wellhub')",
+    [plan.id],
+  ).lastInsertRowid;
+
+  // Check-in local ja vinculado ao member_id sem external_id
+  const localCheckinId = edgeStore.run(
+    `INSERT INTO partner_checkins (provider, member_id, identifier, checkin_date, source, status)
+     VALUES ('wellhub', ?, 'Julia Wellhub', ?, 'extension', 'validated')`,
+    [mId, today],
+  ).lastInsertRowid;
+
+  const client = new EdgeSyncClient({
+    store: edgeStore,
+    accessService: { getMember: () => null },
+    cloudUrl: 'https://cloud.example',
+    token: 'tok',
+  });
+
+  // Snapshot da nuvem chega com member_id = null e mesmo identifier -> deve reconciliar sem duplicar e preservar member_id local
+  client.applySnapshot({
+    today,
+    plans: [],
+    members: [],
+    partnerCheckins: [
+      { provider: 'wellhub', member_id: null, identifier: '  julia wellhub ', checkin_date: today, source: 'webhook', status: 'validated', external_id: 'ext-julia-1' },
+    ],
+    settings: {},
+  });
+
+  const rows = edgeStore.all('SELECT * FROM partner_checkins WHERE checkin_date = ? ORDER BY id ASC', [today]);
+  assert.equal(rows.length, 1, 'Nao deve duplicar check-in local vinculado quando nuvem envia member_id null');
+  assert.equal(rows[0].id, localCheckinId);
+  assert.equal(rows[0].member_id, mId);
+  assert.equal(rows[0].external_id, 'ext-julia-1');
+
+  // pruneSyncedOutbox nao deve invocar store.run nem store.runDeferred quando nao ha linhas antigas
+  let writeCalls = 0;
+  const origRun = edgeStore.run.bind(edgeStore);
+  const origRunDeferred = edgeStore.runDeferred.bind(edgeStore);
+  edgeStore.run = (...args) => { writeCalls += 1; return origRun(...args); };
+  edgeStore.runDeferred = (...args) => { writeCalls += 1; return origRunDeferred(...args); };
+  try {
+    const removed = client.pruneSyncedOutbox(7);
+    assert.equal(removed, 0);
+    assert.equal(writeCalls, 0, 'pruneSyncedOutbox com 0 linhas antigas nao deve disparar escrita/fsync');
+  } finally {
+    edgeStore.run = origRun;
+    edgeStore.runDeferred = origRunDeferred;
+  }
+
+  // edgeSyncToken com apenas espacos deve cair no fallback de settings.edge_sync_token
+  edgeStore.updateSettings({ edge_sync_token: 'fallback-secret-123' });
+  const hub = new EdgeCloudHub(edgeStore);
+  const app = express();
+  app.use(express.json());
+  app.use('/api', createApiRouter({ store: edgeStore, accessService: new AccessService(edgeStore), edgeCloudHub: hub, edgeSyncToken: '   ' }));
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const snapRes = await fetch(`${baseUrl}/api/edge/snapshot`, {
+      headers: { 'x-edge-token': 'fallback-secret-123' },
+    });
+    assert.equal(snapRes.status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('P1-2: SSE /api/edge/commands trata falha em res.write sem derrubar o servidor e limpa assinatura', async () => {
+  const store = await DatabaseStore.create(null);
+  const hub = new EdgeCloudHub(store);
+  const router = createApiRouter({ store, accessService: new AccessService(store), edgeCloudHub: hub, edgeSyncToken: 'sse-tok' });
+
+  const layer = router.stack.find((l) => l.route?.path === '/edge/commands');
+  assert.ok(layer, 'Rota /edge/commands deve existir');
+  const sseHandler = layer.route.stack[layer.route.stack.length - 1].handle;
+
+  const reqListeners = new Map();
+  const resListeners = new Map();
+  let writes = 0;
+  const fakeReq = {
+    on(ev, fn) { reqListeners.set(ev, fn); },
+  };
+  const fakeRes = {
+    writableEnded: false,
+    destroyed: false,
+    set() {},
+    flushHeaders() {},
+    on(ev, fn) { resListeners.set(ev, fn); },
+    write() {
+      writes += 1;
+      if (writes >= 2) throw new Error('EPIPE broken pipe');
+    },
+  };
+
+  sseHandler(fakeReq, fakeRes);
+  assert.equal(hub.getStatus().connectedClients, 1);
+
+  // Enfileirar comando dispara res.write que lanca EPIPE -> safeSseWrite captura e limpa assinatura
+  assert.doesNotThrow(() => {
+    hub.enqueueCommand('sync_needed', {});
+  });
+  assert.equal(hub.getStatus().connectedClients, 0);
+});
+
 
 

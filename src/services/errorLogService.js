@@ -103,7 +103,10 @@ export function recordError(store, {
     const explanation = explainError(message, category).slice(0, 600);
     const stack = err?.stack ? String(err.stack).slice(0, 1500) : null;
     const contextJson = sanitizeContext(body);
-    store.run(
+    const runWrite = typeof store.runDeferred === 'function'
+      ? (sql, params) => store.runDeferred(sql, params)
+      : (sql, params) => store.run(sql, params);
+    runWrite(
       `INSERT INTO error_logs (source, category, method, path, status_code, actor, message, explanation, context_json, stack)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -119,7 +122,7 @@ export function recordError(store, {
         stack,
       ],
     );
-    store.run(
+    runWrite(
       'DELETE FROM error_logs WHERE id NOT IN (SELECT id FROM error_logs ORDER BY id DESC LIMIT 500)',
     );
   } catch {

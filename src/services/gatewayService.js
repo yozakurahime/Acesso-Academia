@@ -238,7 +238,7 @@ export class GatewayService {
 
   async createPixCharge({ member_id, plan_id = null, amount_cents = null }) {
     const memberId = Number(member_id);
-    const reqKey = `${memberId}:${Number(amount_cents) || 0}`;
+    const reqKey = `${memberId}:${Number(plan_id) || 0}:${Number(amount_cents) || 0}`;
     if (this.pixRequests.has(reqKey)) return this.pixRequests.get(reqKey);
     const request = this._createPixChargeOnce({ member_id: memberId, plan_id, amount_cents });
     this.pixRequests.set(reqKey, request);
@@ -254,7 +254,7 @@ export class GatewayService {
     const member = this.store.get('SELECT * FROM members WHERE id = ?', [Number(member_id)]);
     if (!member) throw new Error('Aluno não encontrado.');
 
-    const { plan, cents: finalAmount, charge } = this.resolveBillableMember(member, plan_id, amount_cents);
+    const { plan, cents: finalAmount, charge } = this.resolveBillableMember(member, plan_id, amount_cents, { allowPlanChange: true });
 
     if (charge?.id) {
       const existingPending = this.store.get(
@@ -262,16 +262,16 @@ export class GatewayService {
          FROM gateway_charges gc
          JOIN members m ON m.id = gc.member_id
          LEFT JOIN plans p ON p.id = gc.plan_id
-         WHERE gc.provider = 'mercadopago' AND gc.checkout_ref IS NULL AND gc.member_id = ? AND gc.membership_charge_id = ? AND gc.amount_cents = ? AND gc.status = 'pending'
+         WHERE gc.provider = 'mercadopago' AND gc.checkout_ref IS NULL AND gc.member_id = ? AND gc.membership_charge_id = ? AND COALESCE(gc.plan_id, 0) = ? AND gc.amount_cents = ? AND gc.status = 'pending'
          ORDER BY gc.id DESC LIMIT 1`,
-        [member.id, charge.id, finalAmount],
+        [member.id, charge.id, Number(plan?.id || 0), finalAmount],
       );
       if (existingPending) return existingPending;
     }
 
     const description = `${settings.gym_name || 'Academia'} - ${plan?.name || 'Mensalidade'} (${member.name})`;
     const windowBucket = Math.floor(Date.now() / (5 * 60 * 1000));
-    const idempotencyKey = `mp_pix:${member.id}:${charge?.id || 'adhoc'}:${finalAmount}:${windowBucket}`;
+    const idempotencyKey = `mp_pix:${member.id}:${charge?.id || 'adhoc'}:${plan?.id || 0}:${finalAmount}:${windowBucket}`;
     const created = await this.createMercadoPagoPix({ member, amountCents: finalAmount, description, settings, idempotencyKey });
 
     const res = this.store.run(
@@ -1301,7 +1301,12 @@ export class GatewayService {
       ? this.store.get('SELECT * FROM membership_charges WHERE id = ? AND payment_id IS NULL', [order.membership_charge_id])
       : this.store.get('SELECT * FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due ASC, id ASC LIMIT 1', [order.member_id]);
 
-    if (openCharge && Number(order.amount_cents) > 0 && Number(order.amount_cents) < Number(openCharge.amount)) {
+    const currentMember = this.store.get('SELECT plan_id FROM members WHERE id = ?', [order.member_id]);
+    const isIntentionalPlanChange = Boolean(
+      order.plan_id && Number(order.plan_id) !== Number(currentMember?.plan_id || 0),
+    );
+
+    if (openCharge && !isIntentionalPlanChange && Number(order.amount_cents) > 0 && Number(order.amount_cents) < Number(openCharge.amount)) {
       const existingPartial = externalId
         ? this.store.get('SELECT * FROM payments WHERE external_id = ?', [externalId])
         : null;
@@ -1460,7 +1465,7 @@ export class GatewayService {
 
       if (primaryCharge?.id) {
         const existingPending = this.store.get(
-          `SELECT id, order_id, terminal_id, amount_cents, payment_method FROM point_orders
+          `SELECT id, order_id, terminal_id, plan_id, amount_cents, payment_method FROM point_orders
            WHERE member_id = ? AND membership_charge_id = ? AND status = 'pending' AND provider = 'mercadopago'
            ORDER BY id DESC LIMIT 1`,
           [primaryMember.id, primaryCharge.id],
@@ -1479,6 +1484,7 @@ export class GatewayService {
               this.store.run(`UPDATE point_orders SET status = ? WHERE id = ? AND status <> 'paid'`, [norm, existingPending.id]);
             } else if (
               existingPending.amount_cents === finalAmount &&
+              Number(existingPending.plan_id || 0) === Number(primaryPlan?.id || 0) &&
               existingPending.terminal_id === chosenTerminal &&
               existingPending.payment_method === String(payment_method || 'credit')
             ) {
@@ -1580,16 +1586,17 @@ export class GatewayService {
     const member = this.store.get('SELECT * FROM members WHERE id = ?', [Number(member_id)]);
     if (!member) throw this._badRequest('Aluno não encontrado.');
 
-    const { plan, cents: finalAmount, charge } = this.resolveBillableMember(member, plan_id, amount_cents);
+    const { plan, cents: finalAmount, charge } = this.resolveBillableMember(member, plan_id, amount_cents, { allowPlanChange: true });
     const stoneType = payment_method === 'debit' ? 'debit' : payment_method === 'pix' ? 'pix' : 'credit';
     if (charge?.id) {
       const existingPending = this.store.get(
-        `SELECT id, amount_cents, terminal_id, payment_method FROM point_orders WHERE member_id = ? AND membership_charge_id = ? AND status = 'pending' AND COALESCE(provider, 'mercadopago') = 'stone' ORDER BY id DESC LIMIT 1`,
+        `SELECT id, plan_id, amount_cents, terminal_id, payment_method FROM point_orders WHERE member_id = ? AND membership_charge_id = ? AND status = 'pending' AND COALESCE(provider, 'mercadopago') = 'stone' ORDER BY id DESC LIMIT 1`,
         [member.id, charge.id],
       );
       if (
         existingPending &&
         Number(existingPending.amount_cents) === Number(finalAmount) &&
+        Number(existingPending.plan_id || 0) === Number(plan?.id || 0) &&
         existingPending.terminal_id === chosenSerial &&
         existingPending.payment_method === stoneType
       ) {

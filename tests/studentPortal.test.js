@@ -850,5 +850,72 @@ test('portal do aluno: tela unica inteligente gera codigo de 6 digitos como 1a s
   assert.equal(portal.authenticateStudent('99988877766', resetRes.code).id, alunoId);
 });
 
+test('P1-1: POST /api/student/auth/first-access/check omite firstName e aplica rate limit real (15 req / 10 min sem decrementar no 200)', async () => {
+  const store = await DatabaseStore.create(null);
+  const gymService = new GymService(store);
+  const authService = new AuthService(store);
+  const studentPortalService = new StudentPortalService(store, gymService);
+
+  store.run(
+    "INSERT INTO members (name, document, phone, access_role, status) VALUES ('Fernanda Sigilo', '12345678909', '62998765432', 'student', 'active')",
+  );
+
+  // checkStudentFirstAccess nao retorna firstName
+  const checkDirect = studentPortalService.checkStudentFirstAccess('12345678909');
+  assert.equal(checkDirect.found, true);
+  assert.equal(checkDirect.verifyField, 'phone');
+  assert.equal(checkDirect.firstName, undefined);
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api', createApiRouter({ store, gymService, authService, studentPortalService }));
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    // /student/auth/start tambem omite firstName
+    const startRes = await fetch(`${baseUrl}/api/student/auth/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.10' },
+      body: JSON.stringify({ identifier: '12345678909' }),
+    });
+    assert.equal(startRes.status, 200);
+    const startJson = await startRes.json();
+    assert.equal(startJson.found, true);
+    assert.equal(startJson.firstName, undefined);
+
+    // 15 requisicoes no /first-access/check retornam 200 e nunca expoem firstName; a 16a retorna 429
+    for (let i = 1; i <= 15; i += 1) {
+      const res = await fetch(`${baseUrl}/api/student/auth/first-access/check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.20' },
+        body: JSON.stringify({ identifier: '12345678909' }),
+      });
+      assert.equal(res.status, 200, `Requisicao ${i} deveria passar`);
+      const body = await res.json();
+      assert.equal(body.firstName, undefined);
+    }
+
+    const blocked = await fetch(`${baseUrl}/api/student/auth/first-access/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.20' },
+      body: JSON.stringify({ identifier: '12345678909' }),
+    });
+    assert.equal(blocked.status, 429);
+
+    // /student/auth/start usa bucket independente e nao bloqueia alunos no mesmo IP
+    const startAfterCheckLimit = await fetch(`${baseUrl}/api/student/auth/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.20' },
+      body: JSON.stringify({ identifier: '12345678909' }),
+    });
+    assert.equal(startAfterCheckLimit.status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 
 

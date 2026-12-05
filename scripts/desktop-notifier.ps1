@@ -6,6 +6,10 @@
   [string]$HotkeyToken = ''
 )
 
+if (-not $HotkeyToken -and $env:OXIGENIO_HOTKEY_TOKEN) {
+  $HotkeyToken = $env:OXIGENIO_HOTKEY_TOKEN
+}
+
 $ErrorActionPreference = 'Stop'
 
 Add-Type -AssemblyName System.Windows.Forms

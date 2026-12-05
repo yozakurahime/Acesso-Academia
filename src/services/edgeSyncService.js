@@ -14,7 +14,7 @@ const EDGE_SAFE_SETTINGS = [
   'ranking_holidays',
 ];
 
-export const SYNCABLE_OUTBOX_PREFIX = /^\/(members|payments|sales|partner-checkins|partner-requests|cash|expenses|classes|workouts|plans|modalities|products|enrollments)(\/|$|\?)/;
+export const SYNCABLE_OUTBOX_PREFIX = /^\/(members|payments|sales|partners|partner-checkins|partner-requests|cash|expenses|classes|workouts|plans|modalities|products|enrollments)(\/|$|\?)/;
 
 export function isSyncableOutboxRequest(method, apiPath) {
   const upper = String(method || '').toUpperCase();
@@ -274,7 +274,7 @@ export class EdgeCloudHub {
       payload,
       createdAt: new Date().toISOString(),
     };
-    if (['release', 'apply_reader_distance', 'sync_all_readers', 'mark_exited'].includes(type)) {
+    if (['release', 'apply_reader_distance', 'sync_all_readers'].includes(type)) {
       this._pendingCommands.push(cmd);
       if (this._pendingCommands.length > 50) {
         this._pendingCommands.shift();
@@ -397,9 +397,9 @@ export class EdgeSyncClient {
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', 'localtime')))
           ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
-            document = excluded.document,
-            phone = excluded.phone,
-            birth_date = excluded.birth_date,
+            document = COALESCE(excluded.document, members.document),
+            phone = COALESCE(excluded.phone, members.phone),
+            birth_date = COALESCE(excluded.birth_date, members.birth_date),
             manual_access = excluded.manual_access,
             access_role = excluded.access_role,
             plan_id = excluded.plan_id,
@@ -439,22 +439,78 @@ export class EdgeSyncClient {
       }
 
       if (snapshot.today && Array.isArray(snapshot.partnerCheckins)) {
-        this.store.run('DELETE FROM partner_checkins WHERE checkin_date = ?', [snapshot.today]);
         for (const c of snapshot.partnerCheckins) {
-          this.store.run(
-            `INSERT OR IGNORE INTO partner_checkins (provider, member_id, identifier, checkin_date, source, status, external_id, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', 'localtime')))`,
-            [
-              String(c.provider),
-              c.member_id != null ? Number(c.member_id) : null,
-              String(c.identifier || ''),
-              String(c.checkin_date),
-              String(c.source || 'sync'),
-              String(c.status || 'validated'),
-              c.external_id || null,
-              c.created_at || null,
-            ],
-          );
+          const provider = String(c.provider || '').trim();
+          const checkinDate = String(c.checkin_date || snapshot.today).trim();
+          if (!provider || !checkinDate) continue;
+          const memberId = c.member_id != null ? Number(c.member_id) : null;
+          const identifier = String(c.identifier || '').trim();
+          const source = String(c.source || 'sync');
+          const status = String(c.status || 'validated');
+          const externalId = c.external_id ? String(c.external_id).trim() : null;
+
+          let existing = null;
+          if (externalId) {
+            existing = this.store.get(
+              'SELECT id, member_id, identifier, source, status, external_id FROM partner_checkins WHERE provider = ? AND external_id = ? LIMIT 1',
+              [provider, externalId],
+            );
+          }
+          if (!existing && memberId != null) {
+            existing = this.store.get(
+              'SELECT id, member_id, identifier, source, status, external_id FROM partner_checkins WHERE provider = ? AND member_id = ? AND checkin_date = ? LIMIT 1',
+              [provider, memberId, checkinDate],
+            );
+          }
+          if (!existing && identifier) {
+            if (memberId != null) {
+              existing = this.store.get(
+                'SELECT id, member_id, identifier, source, status, external_id FROM partner_checkins WHERE provider = ? AND member_id IS NULL AND lower(trim(identifier)) = lower(?) AND checkin_date = ? LIMIT 1',
+                [provider, identifier, checkinDate],
+              );
+            } else {
+              existing = this.store.get(
+                'SELECT id, member_id, identifier, source, status, external_id FROM partner_checkins WHERE provider = ? AND lower(trim(identifier)) = lower(?) AND checkin_date = ? ORDER BY CASE WHEN member_id IS NOT NULL THEN 0 ELSE 1 END, id ASC LIMIT 1',
+                [provider, identifier, checkinDate],
+              );
+            }
+          }
+
+          if (existing) {
+            const changed =
+              (memberId != null && existing.member_id !== memberId) ||
+              existing.status !== status ||
+              existing.source !== source ||
+              (identifier && existing.identifier !== identifier) ||
+              (externalId && existing.external_id !== externalId);
+            if (changed) {
+              this.store.run(
+                `UPDATE partner_checkins
+                 SET member_id = COALESCE(?, member_id),
+                     identifier = COALESCE(NULLIF(?, ''), identifier),
+                     source = ?,
+                     status = ?,
+                     external_id = COALESCE(?, external_id)
+                 WHERE id = ?`,
+                [memberId, identifier, source, status, externalId, existing.id],
+              );
+            }
+          } else {
+            this.store.run(
+              `INSERT INTO partner_checkins (provider, member_id, identifier, checkin_date, source, status, external_id, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', 'localtime')))`,
+              [
+                provider,
+                memberId,
+                identifier,
+                checkinDate,
+                source,
+                status,
+                externalId,
+                c.created_at || null,
+              ],
+            );
+          }
         }
       }
     });
@@ -561,7 +617,34 @@ export class EdgeSyncClient {
       }
       if (pending.length < 50) break;
     }
+    this.pruneSyncedOutbox();
     return { pushed: totalPushed, remaining: this.getPendingOutboxCount() };
+  }
+
+  pruneSyncedOutbox(retentionDays = 7) {
+    const days = Math.max(1, Math.floor(Number(retentionDays) || 7));
+    try {
+      const hasOld = this.store.get(
+        `SELECT 1 AS found FROM edge_outbox
+         WHERE synced_at IS NOT NULL
+           AND synced_at < datetime('now', 'localtime', ?)
+         LIMIT 1`,
+        [`-${days} days`],
+      );
+      if (!hasOld) return 0;
+      const runDelete = typeof this.store.runDeferred === 'function'
+        ? (sql, params) => this.store.runDeferred(sql, params)
+        : (sql, params) => this.store.run(sql, params);
+      const res = runDelete(
+        `DELETE FROM edge_outbox
+         WHERE synced_at IS NOT NULL
+           AND synced_at < datetime('now', 'localtime', ?)`,
+        [`-${days} days`],
+      );
+      return Number(res?.changes || 0);
+    } catch {
+      return 0;
+    }
   }
 
   async pushPendingLogs() {
@@ -658,6 +741,16 @@ export class EdgeSyncClient {
     }
   }
 
+  async _ackCommand(commandId) {
+    if (!commandId || !this.cloudUrl || !this.token) return;
+    await this.fetchFn(`${this.cloudUrl}/api/edge/commands/ack`, {
+      method: 'POST',
+      headers: this._headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ id: commandId }),
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => {});
+  }
+
   async _handleCommand(cmd) {
     if (!cmd || !cmd.type) return;
     if (cmd.type === 'release') {
@@ -665,14 +758,7 @@ export class EdgeSyncClient {
       const turnstileId = cmd.payload?.turnstileId || null;
       try {
         await this.accessService.releaseTurnstile(direction, 'LIBERADO', { turnstileId });
-        if (cmd.id) {
-          await this.fetchFn(`${this.cloudUrl}/api/edge/commands/ack`, {
-            method: 'POST',
-            headers: this._headers({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ id: cmd.id }),
-            signal: AbortSignal.timeout(5000),
-          }).catch(() => {});
-        }
+        await this._ackCommand(cmd.id);
       } catch (err) {
         this.lastError = `Erro ao executar liberação remota: ${err.message}`;
       }
@@ -695,6 +781,7 @@ export class EdgeSyncClient {
       if (typeof this.accessService?.syncAllReaders === 'function') {
         await this.accessService.syncAllReaders().catch(() => {});
       }
+      await this._ackCommand(cmd.id);
       return;
     }
     if (cmd.type === 'print_receipt') {
@@ -747,6 +834,7 @@ export class EdgeSyncClient {
           });
         }
       }
+      await this._ackCommand(cmd.id);
       return;
     }
     if (cmd.type === 'import_controlid') {

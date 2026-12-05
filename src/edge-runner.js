@@ -69,6 +69,9 @@ export async function checkAndApplyGitUpdate({
 
   await runCmd('git', ['pull', '--ff-only', 'origin', branch], { timeout: 30_000 });
   const { stdout: newHead } = await runCmd('git', ['rev-parse', 'HEAD']);
+  if (!newHead || newHead === localHead) {
+    return { updated: false, reason: 'no_change', localHead, remoteHead, newHead };
+  }
   const { stdout: changedRaw } = await runCmd('git', ['diff', '--name-only', localHead, newHead]);
   const changedFiles = changedRaw
     ? changedRaw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
@@ -127,7 +130,7 @@ export class EdgeRunner {
     const startedAt = Date.now();
     const child = spawn(process.execPath, ['src/server.js'], {
       cwd: ROOT_DIR,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env: process.env
     });
     this.child = child;
@@ -177,13 +180,24 @@ export class EdgeRunner {
       };
 
       child.once('exit', done);
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        // ignore
+      let requestedGraceful = false;
+      if (child.connected && typeof child.send === 'function') {
+        try {
+          child.send({ type: 'shutdown' });
+          requestedGraceful = true;
+        } catch {
+          // ignore
+        }
+      }
+      if (process.platform !== 'win32' || !requestedGraceful) {
+        try {
+          child.kill('SIGTERM');
+        } catch {
+          // ignore
+        }
       }
 
-      setTimeout(() => {
+      const killTimer = setTimeout(() => {
         if (settled) return;
         if (process.platform === 'win32' && child.pid) {
           execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => done());
@@ -196,6 +210,8 @@ export class EdgeRunner {
           done();
         }
       }, STOP_TIMEOUT_MS);
+      killTimer.unref?.();
+      child.once('exit', () => clearTimeout(killTimer));
     });
 
     this.child = null;

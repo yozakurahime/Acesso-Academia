@@ -995,3 +995,128 @@ test('Carrinho Point Smart: trocar plano na tela de pagamento com cobranca abert
   assert.ok(settledCharge.payment_id);
   assert.equal(settledCharge.amount, newPlan.price_cents);
 });
+
+test('P0-3: _markPointOrderPaid trata troca intencional para plano mais barato como troca (nao parcial), mantem parcial no mesmo plano e createPointOrder/Pix/Stone respeitam plan_id', async () => {
+  const store = await DatabaseStore.create(null);
+  store.updateSettings({
+    mp_access_token: 'TEST-123456',
+    mp_point_access_token: 'TEST-POINT-123',
+    mp_point_terminal_id: 'TERM-P03',
+    stone_api_key: 'sk_test_stone',
+    stone_terminal_serial: 'STN-001',
+    controlid_mock_mode: 'true',
+  });
+  const access = new AccessService(store);
+  const expensivePlan = access.createPlan({ name: 'Plano Caro', duration_days: 30, price_cents: 15000 });
+  const cheapPlanA = access.createPlan({ name: 'Plano Barato A', duration_days: 30, price_cents: 9000 });
+  const cheapPlanB = access.createPlan({ name: 'Plano Barato B', duration_days: 30, price_cents: 9000 });
+
+  const m1 = await access.createMember({ name: 'Troca Plano', document: '52998224725', plan_id: expensivePlan.id });
+  const openCharge1 = store.get('SELECT id FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY id ASC LIMIT 1', [m1.id])?.id
+    || store.run(
+      "INSERT INTO membership_charges (member_id, due, amount) VALUES (?, date('now', 'localtime'), ?)",
+      [m1.id, expensivePlan.price_cents],
+    ).lastInsertRowid;
+
+  let orderCounter = 0;
+  let canceledOrders = [];
+  const gw = new GatewayService(store, access, {
+    fetchFn: async (url, init = {}) => {
+      if (url === 'https://api.mercadopago.com/v1/orders' && init.method === 'POST') {
+        orderCounter += 1;
+        return { ok: true, status: 201, json: async () => ({ id: `ORD_P03_${orderCounter}`, status: 'created' }) };
+      }
+      if (url.startsWith('https://api.mercadopago.com/v1/orders/') && url.endsWith('/cancel')) {
+        canceledOrders.push(url);
+        return { ok: true, status: 200, json: async () => ({ status: 'canceled' }) };
+      }
+      if (url === 'https://api.mercadopago.com/v1/orders/ORD_P03_1') {
+        return { ok: true, status: 200, json: async () => ({ id: 'ORD_P03_1', status: 'created' }) };
+      }
+      if (url === 'https://api.mercadopago.com/v1/orders/ORD_P03_2') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'ORD_P03_2',
+            status: 'processed',
+            transactions: { payments: [{ status: 'processed', amount: '90.00', payment_method: { type: 'credit_card' } }] },
+          }),
+        };
+      }
+      if (url === 'https://api.mercadopago.com/v1/payments') {
+        const body = JSON.parse(init.body);
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({
+            id: `PIX_${Date.now()}_${Math.random()}`,
+            status: 'pending',
+            transaction_amount: body.transaction_amount,
+            point_of_interaction: { transaction_data: { qr_code: '000201PIX', qr_code_base64: 'AAA', ticket_url: 'https://mercadopago.com.br/pix' } },
+          }),
+        };
+      }
+      if (url === 'https://api.pagar.me/core/v5/orders') {
+        const body = JSON.parse(init.body);
+        return { ok: true, status: 200, json: async () => ({ id: `STN_ORD_${body.items[0].amount}`, status: 'pending' }) };
+      }
+      if (url === 'https://api.mercadopago.com/checkout/preferences') {
+        const body = JSON.parse(init.body);
+        return { ok: true, status: 201, json: async () => ({ id: `PREF_${body.items[0].id}`, init_point: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=1' }) };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  // 1) createPointOrder com cheapPlanA, depois troca para cheapPlanB (mesmo preco!) -> cancela ordem antiga e cria nova
+  const ordA = await gw.createPointOrder({ member_id: m1.id, plan_id: cheapPlanA.id, payment_method: 'credit' });
+  assert.equal(ordA.plan_id, cheapPlanA.id);
+  const ordB = await gw.createPointOrder({ member_id: m1.id, plan_id: cheapPlanB.id, payment_method: 'credit' });
+  assert.equal(ordB.plan_id, cheapPlanB.id);
+  assert.notEqual(ordB.id, ordA.id, 'Trocar para outro plano de mesmo preco deve criar nova ordem');
+  assert.equal(canceledOrders.length, 1);
+
+  // 2) Ao pagar ordB (9000 < 15000, mas plan_id mudou!), NAO cai no ramo de parcela parcial e troca o plano do aluno
+  const paidB = await gw.checkPointOrder(ordB.id);
+  assert.equal(paidB.paid, true);
+  assert.ok(!paidB.partial, 'Troca intencional para plano mais barato nao pode virar parcela parcial');
+  assert.equal(access.getMember(m1.id).plan_id, cheapPlanB.id);
+  assert.ok(store.get('SELECT payment_id FROM membership_charges WHERE id = ?', [openCharge1])?.payment_id);
+
+  // 3) Pagamento parcial no MESMO plano continua funcionando normalmente
+  const m2 = await access.createMember({ name: 'Parcial Mesmo Plano', document: '11144477735', plan_id: expensivePlan.id });
+  const openCharge2 = store.get('SELECT id FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY id ASC LIMIT 1', [m2.id])?.id
+    || store.run(
+      "INSERT INTO membership_charges (member_id, due, amount) VALUES (?, date('now', 'localtime'), ?)",
+      [m2.id, 15000],
+    ).lastInsertRowid;
+  const partialOrderId = store.run(
+    `INSERT INTO point_orders (order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status, membership_charge_id, provider)
+     VALUES ('ORD_PARTIAL_SAME', 'TERM-P03', ?, ?, 5000, 'credit', 'pending', ?, 'mercadopago')`,
+    [m2.id, expensivePlan.id, openCharge2],
+  ).lastInsertRowid;
+  const partialRes = await gw._markPointOrderPaid(gw.getPointOrderById(partialOrderId), 'cartao_credito', 'mp_point:ORD_PARTIAL_SAME', 'Point Smart');
+  assert.equal(partialRes.partial, true);
+  assert.equal(partialRes.remaining_cents, 10000);
+
+  // 4) Pix e Stone permitem troca de plano (allowPlanChange: true), enquanto Checkout (Portal/WhatsApp) mantem allowPlanChange: false
+  const m3 = await access.createMember({ name: 'Pix Stone Checkout', document: '98765432100', plan_id: expensivePlan.id });
+  if (!store.get('SELECT id FROM membership_charges WHERE member_id = ? AND payment_id IS NULL LIMIT 1', [m3.id])) {
+    store.run(
+      "INSERT INTO membership_charges (member_id, due, amount) VALUES (?, date('now', 'localtime'), ?)",
+      [m3.id, 15000],
+    );
+  }
+  const pixCharge = await gw.createPixCharge({ member_id: m3.id, plan_id: cheapPlanA.id });
+  assert.equal(pixCharge.plan_id, cheapPlanA.id);
+  assert.equal(pixCharge.amount_cents, cheapPlanA.price_cents);
+
+  const stoneOrder = await gw.createPointOrder({ member_id: m3.id, plan_id: cheapPlanA.id, provider: 'stone', payment_method: 'credit' });
+  assert.equal(stoneOrder.plan_id, cheapPlanA.id);
+  assert.equal(stoneOrder.amount_cents, cheapPlanA.price_cents);
+
+  const checkoutCharge = await gw.createCheckoutCharge({ member_id: m3.id, plan_id: cheapPlanA.id });
+  assert.equal(checkoutCharge.plan_id, expensivePlan.id, 'Checkout do portal/WhatsApp deve manter allowPlanChange=false');
+  assert.equal(checkoutCharge.amount_cents, expensivePlan.price_cents);
+});
