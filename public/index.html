@@ -1380,6 +1380,39 @@
         <div class="panel">
           <div class="panel-header">
             <div>
+              <h2>Mapa de Calor — Horários de Pico (30 dias)</h2>
+              <p class="muted" id="repPeakHoursMeta" style="margin:4px 0 0;">Distribuição de passagens nas catracas por dia da semana e faixa horária.</p>
+            </div>
+          </div>
+          <div id="repPeakHoursHeatmap" style="overflow-x:auto;"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Campanhas Segmentadas (Reativação WhatsApp)</h2>
+              <p class="muted" style="margin:4px 0 0;">Selecione um público e envie mensagens personalizadas (respeitando opt-out).</p>
+            </div>
+          </div>
+          <div id="repCampaignSegmentPills" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+            <button type="button" class="btn btn-primary btn-sm" data-camp-segment="absent_10d">Ausentes 10+ dias</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-camp-segment="expired_recent">Vencidos (últimos 30d)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-camp-segment="birthdays_month">Aniversariantes do mês</button>
+          </div>
+          <div id="repCampaignPreviewList" class="billing-queue" style="max-height:220px;overflow-y:auto;margin-bottom:10px;"></div>
+          <form id="repCampaignForm" class="form-stack">
+            <label>Mensagem personalizada (use <code>{nome}</code> para primeiro nome)
+              <textarea id="repCampaignMessage" rows="2" required>Olá {nome}! Sentimos sua falta nos treinos na Academia Oxigênio 💪 Que tal voltar esta semana? Qualquer dúvida responda por aqui!</textarea>
+            </label>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="submit" id="btnSendCampaign" class="btn btn-primary btn-sm">Disparar para este segmento</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
               <h2>Alerta Inteligente de Risco de Evasão</h2>
               <p class="muted" style="margin:4px 0 0;">Alunos ativos com queda brusca de frequência nos últimos 14 dias ou ausentes há 10+ dias.</p>
             </div>
@@ -3102,7 +3135,7 @@
   <script src="/exercises.js?v=20261130.3" defer></script>
   <script src="/exercise-catalog.js?v=20261114.5" defer></script>
   <script src="/receipt-print.js?v=20261121.2" defer></script>
-  <script src="/app.js?v=20261205.1" defer></script>
+  <script src="/app.js?v=20261205.2" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
   <script src="/js/finance-reports.js?v=20261125.1" defer></script>
   <script src="/js/settings-ux.js?v=20261205.1" defer></script>

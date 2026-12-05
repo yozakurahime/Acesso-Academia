@@ -9578,6 +9578,101 @@ function renderRevenueSvgChart(series) {
     </svg>`;
 }
 
+let repCampaignSegmentsCache = null;
+let repActiveCampaignSegment = 'absent_10d';
+
+const CAMPAIGN_TEMPLATES = {
+  absent_10d: 'Olá {nome}! Sentimos sua falta nos treinos na Academia Oxigênio 💪 Que tal voltar esta semana? Qualquer dúvida responda por aqui!',
+  expired_recent: 'Olá {nome}! Notamos que seu plano ({plano}) venceu recentemente. Quer que eu gere um Pix rápido para reativar seu acesso na catraca?',
+  birthdays_month: 'Feliz aniversário, {nome}! 🎉 A equipe da Academia Oxigênio deseja um ciclo incrível de saúde e energia pra você!',
+};
+
+function renderPeakHoursHeatmap(data) {
+  const el = document.getElementById('repPeakHoursHeatmap');
+  const meta = document.getElementById('repPeakHoursMeta');
+  if (!el) return;
+  if (!data || !Array.isArray(data.matrix) || !data.hours?.length) {
+    el.innerHTML = '<div class="muted">Sem passagens suficientes nos últimos 30 dias.</div>';
+    return;
+  }
+  if (meta) {
+    const peakTxt = data.peakWeekday
+      ? `Pico semanal: ${data.peakWeekday.label} às ${String(data.peakWeekday.hour).padStart(2, '0')}h (${data.peakWeekday.visits} acessos) · Total: ${data.totalVisits} acessos.`
+      : `Total nos últimos ${data.days} dias: ${data.totalVisits} acessos.`;
+    meta.textContent = peakTxt;
+  }
+  const maxCell = Math.max(1, Number(data.maxCell || 0));
+  const headCells = data.hours.map((h) => `<th style="font-size:11px;padding:3px 4px;text-align:center;">${String(h).padStart(2, '0')}</th>`).join('');
+  const bodyRows = data.matrix.map((row, wd) => {
+    const cells = row.map((cnt, hi) => {
+      const ratio = cnt / maxCell;
+      const alpha = cnt === 0 ? 0.05 : Number((0.16 + ratio * 0.78).toFixed(2));
+      const label = `${data.weekdayLabels[wd]} ${String(data.hours[hi]).padStart(2, '0')}h: ${cnt} acesso(s)`;
+      return `<td title="${escapeHtml(label)}" style="text-align:center;font-size:11px;padding:4px 3px;border-radius:4px;background:rgba(249,115,22,${alpha});color:${ratio > 0.55 ? '#fff' : 'inherit'};">${cnt || ''}</td>`;
+    }).join('');
+    return `<tr><th style="font-size:11px;text-align:left;padding:3px 6px;white-space:nowrap;">${escapeHtml(data.weekdayLabels[wd])}</th>${cells}</tr>`;
+  }).join('');
+  el.innerHTML = `<table style="border-collapse:separate;border-spacing:2px;width:100%;min-width:520px;"><thead><tr><th></th>${headCells}</tr></thead><tbody>${bodyRows}</tbody></table>`;
+}
+
+function renderCampaignSegmentPreview() {
+  const listEl = document.getElementById('repCampaignPreviewList');
+  if (!listEl) return;
+  const items = repCampaignSegmentsCache?.[repActiveCampaignSegment] || [];
+  if (!items.length) {
+    listEl.innerHTML = '<div class="muted">Nenhum aluno elegível neste segmento no momento.</div>';
+    return;
+  }
+  listEl.innerHTML = `<div class="muted" style="font-size:12px;margin-bottom:6px;">${items.length} contato(s) com WhatsApp ativo (máx. 40 por envio):</div>` +
+    items.slice(0, 25).map((m) => `
+      <div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;">
+        <span><strong>${escapeHtml(m.name)}</strong> <span class="muted" style="font-size:12px;">${escapeHtml(m.plan_name || '')}${m.days_absent != null ? ` · ${m.days_absent}d ausente` : m.valid_until ? ` · Venc. ${escapeHtml(fmtDate(m.valid_until))}` : m.birth_date ? ` · Nasc. ${escapeHtml(fmtDate(m.birth_date))}` : ''}</span></span>
+        <span class="muted" style="font-size:12px;">${escapeHtml(m.phone || '')}</span>
+      </div>
+    `).join('');
+}
+
+document.getElementById('repCampaignSegmentPills')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-camp-segment]');
+  if (!btn) return;
+  repActiveCampaignSegment = btn.dataset.campSegment || 'absent_10d';
+  document.querySelectorAll('#repCampaignSegmentPills [data-camp-segment]').forEach((b) => {
+    const act = b.dataset.campSegment === repActiveCampaignSegment;
+    b.classList.toggle('btn-primary', act);
+    b.classList.toggle('btn-secondary', !act);
+  });
+  const msgEl = document.getElementById('repCampaignMessage');
+  if (msgEl && CAMPAIGN_TEMPLATES[repActiveCampaignSegment]) {
+    msgEl.value = CAMPAIGN_TEMPLATES[repActiveCampaignSegment];
+  }
+  renderCampaignSegmentPreview();
+});
+
+document.getElementById('repCampaignForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const items = repCampaignSegmentsCache?.[repActiveCampaignSegment] || [];
+  if (!items.length) {
+    showToast('Nenhum contato elegível neste segmento.', true);
+    return;
+  }
+  const msg = document.getElementById('repCampaignMessage')?.value?.trim() || '';
+  if (!msg) return;
+  const count = Math.min(40, items.length);
+  if (!window.confirm(`Enviar esta mensagem no WhatsApp para até ${count} aluno(s) do segmento selecionado?`)) return;
+  const btn = document.getElementById('btnSendCampaign');
+  await withLoading(btn, async () => {
+    try {
+      const res = await api('/api/reports/reactivation-campaign', {
+        method: 'POST',
+        body: JSON.stringify({ segment: repActiveCampaignSegment, message: msg }),
+      });
+      showToast(`Campanha concluída: ${res.sent} enviada(s), ${res.failed} falha(s).`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
+
 async function loadReports() {
   const monthInput = document.getElementById('reportMonth');
   if (monthInput && !monthInput.value) {
@@ -9585,10 +9680,15 @@ async function loadReports() {
     monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }
   const month = monthInput?.value || '';
-  const [data, churnRisk] = await Promise.all([
+  const [data, churnRisk, peakHours, segments] = await Promise.all([
     api(`/api/reports/analytics${month ? `?month=${encodeURIComponent(month)}` : ''}`),
     api('/api/reports/churn-risk').catch(() => []),
+    api('/api/reports/peak-hours').catch(() => null),
+    api('/api/reports/reactivation-segments').catch(() => null),
   ]);
+  renderPeakHoursHeatmap(peakHours);
+  repCampaignSegmentsCache = segments;
+  renderCampaignSegmentPreview();
 
   const churnEl = document.getElementById('repChurnRiskList');
   if (churnEl) {

@@ -35,6 +35,13 @@ test('Recepcao: carrega dashboard, saude de hardware (WAL) e filtros de auditori
   await page.locator('#auditFilterPills button[data-audit-category="manual_release"]').click();
   await expect(page.locator('#auditFilterPills button[data-audit-category="manual_release"]')).toHaveClass(/btn-primary/);
 
+  // Abre Relatorios e valida Mapa de Calor + Campanhas WhatsApp
+  await page.locator('button.tab[data-tab="reports"]').click();
+  await expect(page.locator('#repPeakHoursHeatmap')).toBeVisible();
+  await expect(page.locator('#repCampaignSegmentPills')).toBeVisible();
+  await page.locator('#repCampaignSegmentPills button[data-camp-segment="expired_recent"]').click();
+  await expect(page.locator('#repCampaignSegmentPills button[data-camp-segment="expired_recent"]')).toHaveClass(/btn-primary/);
+
   expect(errors).toEqual([]);
 });
 
@@ -52,14 +59,18 @@ test('Portal do Aluno: carrega tela de login rapido e adia exercises.js (lazy lo
   expect(errors).toEqual([]);
 });
 
-test('Tela da Catraca (/catraca.html) e Matricula (/matricula.html) carregam sem erros JS', async ({ page }) => {
+test('Tela da Catraca, Portal do Professor e Matricula com indicacao (?ref=) carregam sem erros JS', async ({ page }) => {
   const errors = trackErrors(page);
 
   await page.goto('/catraca.html');
   await expect(page.locator('body')).toBeVisible();
 
-  await page.goto('/matricula.html');
-  await expect(page.locator('body')).toBeVisible();
+  await page.goto('/professor');
+  await expect(page.locator('#profLoginForm')).toBeVisible();
+
+  await page.goto('/matricula.html?ref=OXI1TEST');
+  await expect(page.locator('#referralNotice')).toBeVisible();
+  await expect(page.locator('#referralNotice')).toContainText('OXI1TEST');
 
   expect(errors).toEqual([]);
 });

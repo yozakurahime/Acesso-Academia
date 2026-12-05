@@ -592,10 +592,58 @@ function renderPortal() {
 
   renderQuickSummary(d);
   renderHome(d);
+  renderReferralSection(d);
+  renderWorkoutRequestsList(d);
   renderFinancialSummary(d);
   renderRecentCheckins(d);
   renderWorkouts();
   renderFitness();
+}
+
+function renderReferralSection(d) {
+  const ref = d?.referral;
+  const badge = document.getElementById('stReferralCodeBadge');
+  const meta = document.getElementById('stReferralMeta');
+  const waBtn = document.getElementById('btnShareReferralWa');
+  const list = document.getElementById('stReferralsList');
+  if (!ref || !badge) return;
+  badge.textContent = ref.code;
+  const shareUrl = `${window.location.origin}/matricula.html?ref=${encodeURIComponent(ref.code)}`;
+  if (badge.dataset) badge.dataset.shareUrl = shareUrl;
+  if (meta) {
+    meta.textContent = `${ref.rewardNote || 'Convide amigos para treinar!' } · ${ref.totalCount} indicação(ões) (${ref.convertedCount} convertida(s)).`;
+  }
+  if (waBtn) {
+    const txt = encodeURIComponent(`Vem treinar comigo na ${d?.gymName || 'Academia Oxigênio'}! Faça sua matrícula usando meu link de indicação (${ref.code}): ${shareUrl}`);
+    waBtn.href = `https://wa.me/?text=${txt}`;
+  }
+  if (list) {
+    list.innerHTML = (ref.items || []).length
+      ? ref.items.map((item) => `<li><strong>${esc(item.name)}</strong> · <span class="badge ${item.status === 'converted' ? 'badge-active' : 'badge-pending'}">${item.status === 'converted' ? 'Matriculado' : 'Pendente'}</span></li>`).join('')
+      : '<li class="muted">Nenhuma indicação registrada ainda.</li>';
+  }
+}
+
+function renderWorkoutRequestsList(d) {
+  const list = document.getElementById('stWorkoutRequestsList');
+  if (!list) return;
+  const items = d?.workoutRequests || [];
+  const reasonMap = {
+    trocar_ficha: 'Trocar / renovar ficha',
+    aumentar_carga: 'Evoluir intensidade',
+    desconforto: 'Desconforto em exercício',
+    objetivo: 'Mudança de objetivo',
+    outro: 'Outro',
+  };
+  list.innerHTML = items.length
+    ? items.map((r) => `<li>
+        <strong>${esc(reasonMap[r.reason] || r.reason)}</strong>
+        ${r.workout_title ? ` · ${esc(r.workout_title)}` : ''}
+        <span class="badge ${r.status === 'resolved' ? 'badge-active' : 'badge-pending'}" style="margin-left:6px;">${r.status === 'resolved' ? 'Atendido' : 'Aguardando professor'}</span>
+        ${r.notes ? `<div class="muted">${esc(r.notes)}</div>` : ''}
+        ${r.resolved_notes ? `<div class="muted">Resposta: ${esc(r.resolved_notes)}</div>` : ''}
+      </li>`).join('')
+    : '<li class="muted">Nenhuma solicitação enviada recentemente.</li>';
 }
 
 function pickSuggestedWorkout(workouts, fitness) {
@@ -622,6 +670,28 @@ function renderHome(d) {
   const hour = new Date().getHours();
   const salutation = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
   if (greetingEl) greetingEl.textContent = `${salutation}, ${firstName}!`;
+
+  const occEl = document.getElementById('stLiveOccupancyBox');
+  if (occEl) {
+    const occ = d?.liveOccupancy;
+    if (occ) {
+      const tone = occ.level === 'cheia' ? 'badge-blocked' : occ.level === 'moderada' ? 'badge-pending' : 'badge-active';
+      const maxBar = Math.max(1, ...(occ.hourlyBars || []).map((b) => Number(b.avg || 0)));
+      const barsHtml = (occ.hourlyBars || []).slice(0, 17).map((b) => {
+        const pct = Math.max(12, Math.round((Number(b.avg || 0) / maxBar) * 100));
+        return `<span title="${String(b.hour).padStart(2, '0')}h: média ${b.avg}" style="display:inline-block;width:6px;height:${Math.round((pct / 100) * 22)}px;background:currentColor;opacity:${b.hour === hour ? '1' : '0.45'};border-radius:2px;vertical-align:bottom;"></span>`;
+      }).join('');
+      occEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:10px;">
+        <div>
+          <span class="badge ${tone}">${esc(occ.label || 'Tranquila agora')}</span>
+          <span class="muted" style="font-size:12px;margin-left:8px;">${Number(occ.currentCount || 0)} pessoa(s) na academia agora${occ.peakHour ? ` · Pico típico ~${String(occ.peakHour).padStart(2, '0')}h` : ''}</span>
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:2px;height:24px;color:var(--primary, #f97316);" aria-hidden="true">${barsHtml}</div>
+      </div>`;
+    } else {
+      occEl.innerHTML = '';
+    }
+  }
 
   const workouts = d?.workouts || [];
   if (!workouts.length) {
@@ -957,7 +1027,11 @@ function renderWorkouts() {
       <dl class="exercise-meta">
         <div><dt>Séries</dt><dd>${ex.sets}</dd></div>
         <div><dt>Repetições</dt><dd>${esc(ex.reps)}</dd></div>
-        <div><dt>Carga</dt><dd><button type="button" class="exercise-load-btn" data-edit-load-ex="${ex.id}" title="Toque para anotar ou atualizar sua carga">${esc(ex.load_kg || '+ Anotar')} ✎</button></dd></div>
+        <div><dt>Carga</dt><dd>
+          <button type="button" class="exercise-load-btn" data-edit-load-ex="${ex.id}" title="Toque para anotar ou atualizar sua carga">${esc(ex.load_kg || '+ Anotar')} ✎</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-load-hist-ex="${ex.id}" style="padding:2px 6px;font-size:11px;margin-left:4px;" title="Ver histórico e recorde">PR</button>
+          ${studentState.data?.exerciseRecords?.[ex.exercise_key]?.best_kg ? `<div class="muted" style="font-size:11px;margin-top:2px;">🏆 Recorde: ${studentState.data.exerciseRecords[ex.exercise_key].best_kg} kg</div>` : ''}
+        </dd></div>
       </dl>
       <div class="exercise-load-editor hidden" data-load-editor-ex="${ex.id}"></div>
       ${ex.notes ? `<p class="muted" style="margin:0;font-size:13px;">${esc(ex.notes)}</p>` : ''}
@@ -1300,12 +1374,17 @@ function renderAssessments(data) {
   listEl.innerHTML = items.map((a) => {
     const metrics = [
       a.weight_kg != null ? `Peso: ${a.weight_kg} kg` : null,
+      a.bmi != null ? `IMC: ${a.bmi}` : null,
       a.body_fat_pct != null ? `Gordura: ${a.body_fat_pct}%` : null,
-      a.muscle_mass_kg != null ? `Massa magra: ${a.muscle_mass_kg} kg` : null,
-      a.waist_cm != null ? `Cintura: ${a.waist_cm} cm` : null,
+      a.lean_mass_kg != null || a.muscle_mass_kg != null ? `Massa magra: ${a.lean_mass_kg ?? a.muscle_mass_kg} kg` : null,
+      a.fat_mass_kg != null ? `Massa gorda: ${a.fat_mass_kg} kg` : null,
       a.chest_cm != null ? `Tórax: ${a.chest_cm} cm` : null,
-      a.arm_cm != null ? `Braço: ${a.arm_cm} cm` : null,
-      a.thigh_cm != null ? `Coxa: ${a.thigh_cm} cm` : null,
+      a.waist_cm != null ? `Cintura: ${a.waist_cm} cm` : null,
+      a.abdomen_cm != null ? `Abdômen: ${a.abdomen_cm} cm` : null,
+      a.hip_cm != null ? `Quadril: ${a.hip_cm} cm` : null,
+      (a.arm_right_cm ?? a.arm_cm) != null ? `Braço D/E: ${a.arm_right_cm ?? a.arm_cm}${a.arm_left_cm != null ? `/${a.arm_left_cm}` : ''} cm` : null,
+      (a.thigh_right_cm ?? a.thigh_cm) != null ? `Coxa D/E: ${a.thigh_right_cm ?? a.thigh_cm}${a.thigh_left_cm != null ? `/${a.thigh_left_cm}` : ''} cm` : null,
+      a.calf_cm != null ? `Panturrilha: ${a.calf_cm} cm` : null,
     ].filter(Boolean).join(' · ');
     return `<li><strong>${fmtDateBr(a.assessed_at)}</strong>${a.assessed_by ? ` · ${esc(a.assessed_by)}` : ''}<div class="muted">${esc(metrics || 'Medidas não informadas')}${a.notes ? ` — ${esc(a.notes)}` : ''}</div></li>`;
   }).join('');
@@ -1784,6 +1863,69 @@ document.getElementById('stExercisesGrid').addEventListener('click', async (e) =
   const openBtn = e.target.closest('[data-open-ex]');
   if (openBtn) {
     openExerciseModal(Number(openBtn.dataset.openEx));
+    return;
+  }
+  const histBtn = e.target.closest('[data-load-hist-ex]');
+  if (histBtn) {
+    const exId = Number(histBtn.dataset.loadHistEx);
+    try {
+      const hist = await api(`/api/student/me/exercises/${exId}/load-history`);
+      document.getElementById('stLoadHistTitle').textContent = hist.exercise_name || 'Histórico de Cargas';
+      document.getElementById('stLoadHistSub').textContent = hist.current_load ? `Carga atual: ${hist.current_load}` : 'Sem carga atual anotada';
+      document.getElementById('stLoadHistPrBadge').innerHTML = hist.personal_record_kg != null
+        ? `<span class="badge badge-active">🏆 Recorde Pessoal (PR): ${hist.personal_record_kg} kg</span>`
+        : '';
+      document.getElementById('stLoadHistList').innerHTML = (hist.history || []).length
+        ? hist.history.map((h) => `<li><strong>${esc(h.raw_load || (h.weight_kg != null ? `${h.weight_kg} kg` : '—'))}</strong> <span class="muted">· ${fmtDateBr(h.recorded_at)}</span></li>`).join('')
+        : '<li class="muted">Nenhum registro histórico ainda. Anote suas cargas durante o treino!</li>';
+      document.getElementById('stLoadHistoryModal')?.showModal();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+});
+
+document.getElementById('btnCloseStLoadHistModal')?.addEventListener('click', () => {
+  document.getElementById('stLoadHistoryModal')?.close();
+});
+
+document.getElementById('btnRequestWorkoutChange')?.addEventListener('click', () => {
+  document.getElementById('stWorkoutRequestBox')?.classList.toggle('hidden');
+});
+document.getElementById('btnCloseWorkoutRequest')?.addEventListener('click', () => {
+  document.getElementById('stWorkoutRequestBox')?.classList.add('hidden');
+});
+document.getElementById('stWorkoutRequestForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.currentTarget.querySelector('button[type="submit"]');
+  await withBusyButton(btn, async () => {
+    try {
+      const reqItem = await api('/api/student/me/workout-request', {
+        method: 'POST',
+        body: JSON.stringify({
+          workout_id: studentState.selectedWorkoutId || null,
+          reason: document.getElementById('stWrReason')?.value || 'trocar_ficha',
+          notes: document.getElementById('stWrNotes')?.value.trim() || null,
+        }),
+      });
+      studentState.data.workoutRequests = [reqItem, ...(studentState.data.workoutRequests || [])];
+      renderWorkoutRequestsList(studentState.data);
+      e.target.reset();
+      showToast('Solicitação enviada ao professor!');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
+
+document.getElementById('btnCopyReferralLink')?.addEventListener('click', async () => {
+  const url = document.getElementById('stReferralCodeBadge')?.dataset?.shareUrl;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('Link de indicação copiado!');
+  } catch {
+    showToast(url);
   }
 });
 
@@ -1808,9 +1950,18 @@ document.getElementById('stExercisesGrid').addEventListener('submit', async (e) 
       });
       ex.load_kg = updated.load_kg;
       if (loadBtn) loadBtn.textContent = `${updated.load_kg || '+ Anotar'} ✎`;
+      if (updated.personalRecordKg && ex.exercise_key) {
+        studentState.data.exerciseRecords = studentState.data.exerciseRecords || {};
+        studentState.data.exerciseRecords[ex.exercise_key] = {
+          ...(studentState.data.exerciseRecords[ex.exercise_key] || {}),
+          best_kg: updated.personalRecordKg,
+          last_kg: updated.weight_kg,
+        };
+      }
       editor.classList.add('hidden');
       editor.innerHTML = '';
-      showToast('Carga anotada no treino!');
+      showToast(updated.isNewRecord ? `🏆 Novo Recorde Pessoal: ${updated.personalRecordKg} kg!` : 'Carga anotada no treino!');
+      renderWorkouts();
     } catch (err) {
       showToast(err.message, true);
     }
@@ -2407,9 +2558,13 @@ document.getElementById('stContractForm')?.addEventListener('submit', async (e) 
   await withBusyButton(btn, async () => {
     try {
       const signature = document.getElementById('stContractSignature').value.trim();
+      const parq_answers = {};
+      document.querySelectorAll('#stContractForm .st-parq-q').forEach((cb) => {
+        if (cb.dataset?.q) parq_answers[cb.dataset.q] = Boolean(cb.checked);
+      });
       await api('/api/student/contract', {
         method: 'POST',
-        body: JSON.stringify({ signature }),
+        body: JSON.stringify({ signature, parq_answers }),
       });
       showToast('PAR-Q e contrato assinados com sucesso!');
       await loadStudentPortal();

@@ -2136,6 +2136,15 @@ export class AccessService {
         }
       }
       if (onRecorded && (primaryPaymentId != null || createdDebtId != null)) onRecorded(primaryPaymentId);
+      if (primaryPaymentId != null || createdDebtId != null) {
+        this.store.run(
+          `UPDATE member_referrals
+           SET status = 'converted',
+               converted_at = COALESCE(converted_at, datetime('now', 'localtime'))
+           WHERE referred_member_id = ? AND status = 'pending'`,
+          [member.id],
+        );
+      }
       return { insertedPaymentIds, createdDebtId };
     });
 
@@ -3374,6 +3383,108 @@ export class AccessService {
     };
   }
 
+  getPeakHoursHeatmap({ days = 30 } = {}) {
+    const safeDays = Math.min(180, Math.max(7, Math.floor(Number(days) || 30)));
+    const rows = this.store.all(
+      `SELECT CAST(strftime('%w', occurred_at) AS INTEGER) AS weekday,
+              CAST(substr(occurred_at, 12, 2) AS INTEGER) AS hr,
+              COUNT(*) AS visits
+       FROM access_logs
+       WHERE event_code IN (7, 11, 12)
+         AND occurred_at >= datetime('now', 'localtime', ?)
+       GROUP BY weekday, hr`,
+      [`-${safeDays} days`],
+    );
+    const hours = [];
+    for (let h = 6; h <= 22; h += 1) hours.push(h);
+    const matrix = Array.from({ length: 7 }, () => hours.map(() => 0));
+    const hourTotals = hours.map((h) => ({ hour: h, visits: 0 }));
+    let totalVisits = 0;
+
+    for (const r of rows) {
+      const wd = Number(r.weekday);
+      const hr = Number(r.hr);
+      const cnt = Number(r.visits || 0);
+      if (wd < 0 || wd > 6 || hr < 6 || hr > 22) continue;
+      const hi = hr - 6;
+      matrix[wd][hi] += cnt;
+      hourTotals[hi].visits += cnt;
+      totalVisits += cnt;
+    }
+
+    const weekdayLabels = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    let maxCell = 0;
+    let peakWeekday = null;
+    for (let wd = 0; wd < 7; wd += 1) {
+      for (let hi = 0; hi < hours.length; hi += 1) {
+        if (matrix[wd][hi] > maxCell) {
+          maxCell = matrix[wd][hi];
+          peakWeekday = { weekday: wd, label: weekdayLabels[wd], hour: hours[hi], visits: maxCell };
+        }
+      }
+    }
+    const peakHour = hourTotals.reduce((best, cur) => (cur.visits > best.visits ? cur : best), { hour: 18, visits: 0 });
+    return {
+      days: safeDays,
+      totalVisits,
+      maxCell,
+      hours,
+      weekdayLabels,
+      matrix,
+      byHour: hourTotals,
+      peakHour: peakHour.visits > 0 ? peakHour : null,
+      peakWeekday,
+    };
+  }
+
+  getReactivationSegments({ limit = 40, refToday = null } = {}) {
+    const today = refToday || this.store.get("SELECT date('now', 'localtime') AS today").today;
+    const safeLimit = Math.min(100, Math.max(5, Number(limit) || 40));
+    const absent10d = this.getChurnRiskMembers({ limit: safeLimit, refToday: today })
+      .filter((r) => Boolean(String(r.phone || '').trim()))
+      .filter((r) => {
+        const m = this.store.get('SELECT whatsapp_opt_out FROM members WHERE id = ?', [r.id]);
+        return Number(m?.whatsapp_opt_out || 0) === 0;
+      });
+
+    const expiredStart = addDays(today, -30);
+    const expiredRecent = this.store.all(
+      `SELECT m.id, m.name, m.phone, m.valid_until, p.name AS plan_name
+       FROM members m
+       LEFT JOIN plans p ON p.id = m.plan_id
+       WHERE m.access_role = 'student'
+         AND COALESCE(m.whatsapp_opt_out, 0) = 0
+         AND TRIM(COALESCE(m.phone, '')) != ''
+         AND m.status IN ('expired', 'blocked')
+         AND m.valid_until BETWEEN ? AND ?
+       ORDER BY m.valid_until DESC, m.id DESC
+       LIMIT ?`,
+      [expiredStart, addDays(today, -1), safeLimit],
+    );
+
+    const monthMm = today.slice(5, 7);
+    const birthdaysMonth = this.store.all(
+      `SELECT m.id, m.name, m.phone, m.birth_date, m.status, p.name AS plan_name
+       FROM members m
+       LEFT JOIN plans p ON p.id = m.plan_id
+       WHERE m.access_role = 'student'
+         AND COALESCE(m.whatsapp_opt_out, 0) = 0
+         AND TRIM(COALESCE(m.phone, '')) != ''
+         AND m.birth_date IS NOT NULL
+         AND substr(m.birth_date, 6, 2) = ?
+       ORDER BY substr(m.birth_date, 9, 2) ASC, m.name ASC
+       LIMIT ?`,
+      [monthMm, safeLimit],
+    );
+
+    return {
+      today,
+      absent_10d: absent10d,
+      expired_recent: expiredRecent,
+      birthdays_month: birthdaysMonth,
+    };
+  }
+
   async freezeMember(memberId, { days = null, until = null, reason = null } = {}, { backgroundSync = false } = {}) {
     const member = this.getMember(memberId);
     if (!member) throw new Error('Aluno não encontrado.');
@@ -3544,7 +3655,7 @@ export class AccessService {
     return { member: this.getMemberSummary(member.id), sync };
   }
 
-  signMemberContract(memberId, { signature } = {}) {
+  signMemberContract(memberId, { signature, parq_answers = null } = {}) {
     const member = this.getMember(memberId);
     if (!member) throw Object.assign(new Error('Aluno não encontrado.'), { statusCode: 404 });
     const cleanSig = String(signature || '').trim();
@@ -3553,14 +3664,24 @@ export class AccessService {
       throw Object.assign(new Error('Assinatura excede o tamanho máximo permitido.'), { statusCode: 400 });
     }
 
+    let parqRiskFlag = Number(member.parq_risk_flag || 0);
+    let parqJson = member.parq_answers_json || null;
+    if (parq_answers && (Array.isArray(parq_answers) || typeof parq_answers === 'object')) {
+      const values = Array.isArray(parq_answers) ? parq_answers : Object.values(parq_answers);
+      parqRiskFlag = values.some((v) => v === true || v === 1 || /^(sim|yes|true|1)$/i.test(String(v || '').trim())) ? 1 : 0;
+      parqJson = JSON.stringify(parq_answers).slice(0, 8000);
+    }
+
     this.store.run(
       `UPDATE members
        SET parq_signed_at = COALESCE(parq_signed_at, datetime('now', 'localtime')),
+           parq_risk_flag = ?,
+           parq_answers_json = COALESCE(?, parq_answers_json),
            contract_signed_at = datetime('now', 'localtime'),
            contract_signature = ?,
            updated_at = datetime('now', 'localtime')
        WHERE id = ?`,
-      [cleanSig, member.id],
+      [parqRiskFlag, parqJson, cleanSig, member.id],
     );
     return this.getMember(member.id);
   }

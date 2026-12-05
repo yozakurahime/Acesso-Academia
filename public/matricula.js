@@ -33,6 +33,12 @@
   let capturedBase64 = null;
   let mediaStream = null;
   let pixPollTimer = null;
+  const referralCodeParam = new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase() || '';
+  const referralNoticeEl = document.getElementById('referralNotice');
+  if (referralCodeParam && referralNoticeEl) {
+    referralNoticeEl.textContent = `🎁 Indicação aplicada (${referralCodeParam})! Complete sua matrícula abaixo.`;
+    referralNoticeEl.hidden = false;
+  }
 
   function formatMoney(cents) {
     return (Number(cents || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -597,6 +603,7 @@
       child_age: document.getElementById('childAgeInput').value.trim() || null,
       preferred_schedule: document.getElementById('prefScheduleInput').value.trim() || null,
       photo_base64: !photoSection.hidden ? capturedBase64 : null,
+      referral_code: referralCodeParam || null,
       source: 'site',
     };
 

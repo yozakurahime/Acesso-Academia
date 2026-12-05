@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v57';
+const CACHE_VERSION = 'v58';
 const SHELL_CACHE = `oxigenio-aluno-shell-${CACHE_VERSION}`;
 const API_CACHE = `oxigenio-aluno-api-${CACHE_VERSION}`;
 const MEDIA_CACHE = 'oxigenio-media-v4';
@@ -20,6 +20,10 @@ const SHELL_ASSETS = [
   '/styles.css',
   '/aluno.js',
   '/exercises.js',
+  '/professor',
+  '/professor.html',
+  '/professor.css',
+  '/professor.js',
   '/oxigenio.jpg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -34,6 +38,8 @@ const NETWORK_FIRST_SHELL_ASSETS = new Set([
   '/index.html',
   '/aluno',
   '/aluno.html',
+  '/professor',
+  '/professor.html',
 ]);
 const STUDENT_READ_ENDPOINTS = new Set([
   '/api/student/me',

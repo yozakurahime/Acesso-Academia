@@ -1191,6 +1191,102 @@ export class GymService {
     return this.getWorkoutById(workoutId);
   }
 
+  cloneWorkoutToMember(targetMemberId, sourceWorkoutId, { instructor_id = null } = {}) {
+    const memberId = Number(targetMemberId);
+    const member = this.store.get("SELECT id FROM members WHERE id = ? AND access_role = 'student'", [memberId]);
+    if (!member) throw new Error('Aluno destino nao encontrado.');
+    const source = this.getWorkoutById(Number(sourceWorkoutId));
+    if (!source) throw new Error('Treino de origem nao encontrado.');
+    return this.createWorkout({
+      member_id: memberId,
+      title: source.title,
+      goal: source.goal || null,
+      instructor_id: instructor_id || source.instructor_id || null,
+      notes: source.notes || null,
+      template_id: source.template_id || null,
+      exercises: (source.exercises || []).map((ex) => ({
+        exercise_key: ex.exercise_key,
+        exercise_name: ex.exercise_name,
+        muscle_group: ex.muscle_group,
+        sets: ex.sets,
+        reps: ex.reps,
+        rest_seconds: ex.rest_seconds,
+        load_kg: null,
+        notes: ex.notes || null,
+      })),
+    });
+  }
+
+  listWorkoutRequests({ status = 'pending', memberId = null, limit = 100 } = {}) {
+    const conds = [];
+    const params = [];
+    if (status && status !== 'all') {
+      conds.push('wr.status = ?');
+      params.push(String(status).trim());
+    }
+    if (memberId) {
+      conds.push('wr.member_id = ?');
+      params.push(Number(memberId));
+    }
+    const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+    params.push(Math.min(200, Math.max(1, Number(limit) || 100)));
+    return this.store.all(
+      `SELECT wr.*, m.name AS member_name, m.phone AS member_phone, w.title AS workout_title
+       FROM workout_requests wr
+       LEFT JOIN members m ON m.id = wr.member_id
+       LEFT JOIN workouts w ON w.id = wr.workout_id
+       ${where}
+       ORDER BY CASE WHEN wr.status = 'pending' THEN 0 ELSE 1 END, wr.id DESC
+       LIMIT ?`,
+      params,
+    );
+  }
+
+  resolveWorkoutRequest(requestId, { resolvedBy = null, notes = null } = {}) {
+    const id = Number(requestId);
+    const existing = this.store.get('SELECT * FROM workout_requests WHERE id = ?', [id]);
+    if (!existing) throw Object.assign(new Error('Solicitacao de treino nao encontrada.'), { statusCode: 404 });
+    this.store.run(
+      `UPDATE workout_requests
+       SET status = 'resolved',
+           resolved_by = ?,
+           resolved_notes = ?,
+           resolved_at = datetime('now', 'localtime')
+       WHERE id = ?`,
+      [resolvedBy ? String(resolvedBy).trim() : null, notes ? String(notes).trim() : null, id],
+    );
+    return this.store.get('SELECT * FROM workout_requests WHERE id = ?', [id]);
+  }
+
+  listMemberExerciseLoads(memberId) {
+    const id = Number(memberId);
+    const current = this.store.all(
+      `SELECT e.id, e.workout_id, w.title AS workout_title, e.exercise_key, e.exercise_name, e.load_kg, e.sets, e.reps
+       FROM workout_exercises e
+       JOIN workouts w ON w.id = e.workout_id
+       WHERE w.member_id = ? AND w.active = 1
+       ORDER BY w.id ASC, e.sort_order ASC, e.id ASC`,
+      [id],
+    );
+    const records = this.store.all(
+      `SELECT exercise_key, MAX(weight_kg) AS best_kg, COUNT(*) AS updates_count, MAX(recorded_at) AS last_recorded_at
+       FROM exercise_load_history
+       WHERE member_id = ? AND weight_kg IS NOT NULL
+       GROUP BY exercise_key`,
+      [id],
+    );
+    const byKey = new Map(records.map((r) => [r.exercise_key, r]));
+    return current.map((row) => {
+      const rec = byKey.get(row.exercise_key);
+      return {
+        ...row,
+        best_kg: rec?.best_kg ?? null,
+        updates_count: Number(rec?.updates_count || 0),
+        last_recorded_at: rec?.last_recorded_at || null,
+      };
+    });
+  }
+
   deleteWorkout(workoutId) {
     const existing = this.store.get('SELECT id FROM workouts WHERE id = ?', [Number(workoutId)]);
     if (!existing) throw new Error('Treino nao encontrado.');
@@ -1227,23 +1323,55 @@ export class GymService {
       ? String(data.assessed_at).trim()
       : this.store.get("SELECT date('now', 'localtime') AS d").d;
 
+    const weightKg = numOrNull(data.weight_kg);
+    const heightCm = numOrNull(data.height_cm);
+    const bodyFatPct = numOrNull(data.body_fat_pct);
+    const armRightCm = numOrNull(data.arm_right_cm ?? data.arm_cm);
+    const armLeftCm = numOrNull(data.arm_left_cm);
+    const thighRightCm = numOrNull(data.thigh_right_cm ?? data.thigh_cm);
+    const thighLeftCm = numOrNull(data.thigh_left_cm);
+
+    const bmi = numOrNull(data.bmi) ?? (weightKg && heightCm && heightCm > 0
+      ? Number((weightKg / ((heightCm / 100) ** 2)).toFixed(1))
+      : null);
+    const fatMassKg = numOrNull(data.fat_mass_kg) ?? (weightKg && bodyFatPct !== null
+      ? Number(((weightKg * bodyFatPct) / 100).toFixed(1))
+      : null);
+    const leanMassKg = numOrNull(data.lean_mass_kg) ?? (weightKg && fatMassKg !== null
+      ? Number((weightKg - fatMassKg).toFixed(1))
+      : null);
+    const muscleMassKg = numOrNull(data.muscle_mass_kg) ?? leanMassKg;
+
     const res = this.store.run(
       `INSERT INTO body_assessments (
          member_id, assessed_at, weight_kg, height_cm, body_fat_pct, muscle_mass_kg,
-         chest_cm, waist_cm, hip_cm, arm_cm, thigh_cm, notes, assessed_by
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         chest_cm, waist_cm, abdomen_cm, hip_cm,
+         arm_cm, arm_right_cm, arm_left_cm,
+         thigh_cm, thigh_right_cm, thigh_left_cm,
+         calf_cm, bmi, lean_mass_kg, fat_mass_kg,
+         notes, assessed_by
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         assessedAt,
-        numOrNull(data.weight_kg),
-        numOrNull(data.height_cm),
-        numOrNull(data.body_fat_pct),
-        numOrNull(data.muscle_mass_kg),
+        weightKg,
+        heightCm,
+        bodyFatPct,
+        muscleMassKg,
         numOrNull(data.chest_cm),
         numOrNull(data.waist_cm),
+        numOrNull(data.abdomen_cm),
         numOrNull(data.hip_cm),
-        numOrNull(data.arm_cm),
-        numOrNull(data.thigh_cm),
+        armRightCm,
+        armRightCm,
+        armLeftCm,
+        thighRightCm,
+        thighRightCm,
+        thighLeftCm,
+        numOrNull(data.calf_cm),
+        bmi,
+        leanMassKg,
+        fatMassKg,
         data.notes ? String(data.notes).trim() : null,
         data.assessed_by ? String(data.assessed_by).trim() : null,
       ],

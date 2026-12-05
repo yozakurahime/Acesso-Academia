@@ -118,6 +118,8 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'turnstile_free_side',
   'turnstile_notices',
   'ranking_holidays',
+  'workout_expiry_days',
+  'referral_reward_note',
   'antipassback_minutes',
   'max_capacity',
   'auto_collection_enabled',
@@ -519,6 +521,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     const guardianCpf = body.guardian_cpf ? String(body.guardian_cpf).replace(/\D/g, '') : null;
     const guardianPhone = body.guardian_phone ? String(body.guardian_phone).trim() : null;
     const guardianRelationship = body.guardian_relationship ? String(body.guardian_relationship).trim() : null;
+    const referralCodeRaw = body.referral_code ? String(body.referral_code).trim().toUpperCase() : null;
+    const referrer = referralCodeRaw
+      ? store.get("SELECT id, name, referral_code FROM members WHERE UPPER(referral_code) = UPPER(?) AND access_role = 'student'", [referralCodeRaw])
+      : null;
 
     if (!name || !phone) {
       return res.status(400).json({ error: 'Informe nome completo e WhatsApp.' });
@@ -617,6 +623,16 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       plan_id: plan.id,
       status: 'pending',
     });
+
+    if (referrer && referrer.id !== member.id) {
+      const rewardNote = store.getSettings()?.referral_reward_note || null;
+      store.run('UPDATE members SET referred_by_member_id = ? WHERE id = ?', [referrer.id, member.id]);
+      store.run(
+        `INSERT INTO member_referrals (referrer_member_id, referred_member_id, referral_code, referred_name, referred_phone, status, reward_note)
+         VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
+        [referrer.id, member.id, referrer.referral_code, name, phone, rewardNote],
+      );
+    }
 
     let faceSaved = false;
     let faceError = null;
@@ -1499,6 +1515,72 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireReception,
     handle(async (req, res) => {
       res.json(accessService.getChurnRiskMembers({ limit: Number(req.query.limit || 25) }));
+    }),
+  );
+
+  router.get(
+    '/reports/peak-hours',
+    requireReception,
+    handle(async (req, res) => {
+      res.json(accessService.getPeakHoursHeatmap({ days: Number(req.query.days || 30) }));
+    }),
+  );
+
+  router.get(
+    '/reports/reactivation-segments',
+    requireAdmin,
+    handle(async (req, res) => {
+      res.json(accessService.getReactivationSegments({ limit: Number(req.query.limit || 40) }));
+    }),
+  );
+
+  router.post(
+    '/reports/reactivation-campaign',
+    requireAdmin,
+    limitExpensive,
+    handle(async (req, res) => {
+      const segment = String(req.body?.segment || 'absent_10d').trim();
+      const customMessage = String(req.body?.message || '').trim();
+      const memberIds = Array.isArray(req.body?.member_ids) ? req.body.member_ids.map(Number).filter(Boolean) : null;
+      if (!customMessage) {
+        return res.status(400).json({ error: 'Informe a mensagem da campanha.' });
+      }
+      if (!whatsappService || !whatsappService.isReadyToSend()) {
+        return res.status(503).json({ error: 'WhatsApp não está conectado para disparo automático.' });
+      }
+      const segments = accessService.getReactivationSegments({ limit: 50 });
+      const list = Array.isArray(segments[segment]) ? segments[segment] : [];
+      const targets = (memberIds ? list.filter((m) => memberIds.includes(Number(m.id))) : list).slice(0, 40);
+      let sent = 0;
+      let failed = 0;
+      for (const m of targets) {
+        const firstName = String(m.name || '').trim().split(/\s+/)[0] || 'aluno';
+        const text = customMessage
+          .replace(/\{nome\}/gi, firstName)
+          .replace(/\{nome_completo\}/gi, String(m.name || '').trim())
+          .replace(/\{plano\}/gi, String(m.plan_name || 'seu plano'));
+        try {
+          await whatsappService.sendImmediate({
+            memberId: m.id,
+            phone: m.phone,
+            text,
+            type: `campaign_${segment}`,
+            refKey: `campaign:${segment}:${m.id}:${segments.today}`,
+          });
+          sent += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      auditService?.log({
+        actorUser: req.authUser,
+        actorRole: req.authRole,
+        action: 'whatsapp.campaign',
+        entity: 'whatsapp',
+        entityId: segment,
+        details: { sent, failed, targets: targets.length },
+      });
+      res.json({ ok: true, segment, sent, failed, totalTargets: targets.length });
     }),
   );
 
@@ -3421,7 +3503,21 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json(studentFitnessProgress(store, req.studentMemberId));
   }));
   router.put('/student/me/exercises/:id/load', requireStudentAuth, handle(async (req, res) => {
-    res.json(portalService.updateExerciseLoad(req.studentMemberId, req.params.id, req.body?.load_kg));
+    res.json(portalService.updateExerciseLoad(req.studentMemberId, req.params.id, req.body?.load_kg, {
+      reps: req.body?.reps || null,
+    }));
+  }));
+  router.get('/student/me/exercises/:id/load-history', requireStudentAuth, handle(async (req, res) => {
+    res.json(portalService.getExerciseLoadHistory(req.studentMemberId, req.params.id));
+  }));
+  router.get('/student/me/workout-requests', requireStudentAuth, handle(async (req, res) => {
+    res.json(portalService.listStudentWorkoutRequests(req.studentMemberId));
+  }));
+  router.post('/student/me/workout-request', requireStudentAuth, handle(async (req, res) => {
+    res.status(201).json(portalService.createWorkoutRequest(req.studentMemberId, req.body || {}));
+  }));
+  router.get('/student/me/occupancy-live', requireStudentAuth, handle(async (_req, res) => {
+    res.json(portalService.getLiveOccupancySnapshot());
   }));
   router.put('/student/me/contact', requireStudentAuth, handle(async (req, res) => {
     res.json({ member: portalService.updateContactInfo(req.studentMemberId, req.body || {}) });
@@ -3744,14 +3840,29 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireProfessorAuth,
     handle(async (req, res) => {
       const profile = portalService.getProfessorProfile(req.professorMemberId);
-      const students = store.all(
-        `SELECT m.id, m.name, m.phone, m.status, m.valid_until, p.name AS plan_name,
-                (SELECT COUNT(*) FROM workouts w WHERE w.member_id = m.id AND w.active = 1) AS active_workouts_count
+      const settings = store.getSettings();
+      const workoutExpiryDays = Math.max(7, Number(settings.workout_expiry_days || 45) || 45);
+      const rawStudents = store.all(
+        `SELECT m.id, m.name, m.phone, m.status, m.valid_until, m.parq_signed_at, m.parq_risk_flag, p.name AS plan_name,
+                (SELECT COUNT(*) FROM workouts w WHERE w.member_id = m.id AND w.active = 1) AS active_workouts_count,
+                (SELECT MAX(COALESCE(w.updated_at, w.created_at)) FROM workouts w WHERE w.member_id = m.id AND w.active = 1) AS last_workout_at,
+                (SELECT COUNT(*) FROM workout_requests wr WHERE wr.member_id = m.id AND wr.status = 'pending') AS pending_workout_requests
          FROM members m
          LEFT JOIN plans p ON p.id = m.plan_id
          WHERE m.access_role = 'student'
          ORDER BY m.name ASC`,
       );
+      const nowMs = Date.now();
+      const expiryMs = workoutExpiryDays * 86400000;
+      const students = rawStudents.map((s) => {
+        const lastMs = s.last_workout_at ? new Date(String(s.last_workout_at).replace(' ', 'T')).getTime() : NaN;
+        const workoutExpired = Number(s.active_workouts_count || 0) > 0 && Number.isFinite(lastMs) && (nowMs - lastMs) >= expiryMs;
+        return {
+          ...s,
+          workout_expired: workoutExpired,
+        };
+      });
+      const workoutRequests = gymService.listWorkoutRequests({ status: 'pending', limit: 60 });
       const exerciseCatalog = listExerciseCatalog(store);
       const workoutTemplates = gymService.listWorkoutTemplates();
       const classes = gymService.listClasses();
@@ -3760,6 +3871,8 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       res.json({
         ...profile,
         students,
+        workoutRequests,
+        workoutExpiryDays,
         exerciseCatalog,
         workoutTemplates,
         classes,
@@ -3769,8 +3882,58 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
           templatesCount: workoutTemplates.length,
           catalogCount: exerciseCatalog.length,
           videosCount: withVideo,
+          noWorkoutCount: students.filter((s) => s.status === 'active' && Number(s.active_workouts_count || 0) === 0).length,
+          expiredWorkoutCount: students.filter((s) => s.status === 'active' && s.workout_expired).length,
+          pendingRequestsCount: workoutRequests.length,
         },
       });
+    }),
+  );
+
+  router.get(
+    '/professor/members/:id/overview',
+    requireProfessorAuth,
+    handle(async (req, res) => {
+      const id = Number(req.params.id);
+      const m = store.get(
+        'SELECT id, parq_signed_at, parq_risk_flag, parq_answers_json FROM members WHERE id = ?',
+        [id],
+      );
+      if (!m) return res.status(404).json({ error: 'Aluno não encontrado.' });
+      let answers = null;
+      try { answers = m.parq_answers_json ? JSON.parse(m.parq_answers_json) : null; } catch {}
+      res.json({
+        parq: {
+          signed_at: m.parq_signed_at || null,
+          risk_flag: Number(m.parq_risk_flag || 0) === 1,
+          answers,
+        },
+        exerciseLoads: gymService.listMemberExerciseLoads(id),
+        pendingRequests: gymService.listWorkoutRequests({ status: 'pending', memberId: id, limit: 20 }),
+      });
+    }),
+  );
+
+  router.post(
+    '/professor/members/:id/workouts/clone',
+    requireProfessorAuth,
+    handle(async (req, res) => {
+      const created = gymService.cloneWorkoutToMember(req.params.id, req.body?.source_workout_id, {
+        instructor_id: req.professorMemberId,
+      });
+      res.status(201).json(created);
+    }),
+  );
+
+  router.post(
+    '/professor/workout-requests/:id/resolve',
+    requireProfessorAuth,
+    handle(async (req, res) => {
+      const resolved = gymService.resolveWorkoutRequest(req.params.id, {
+        resolvedBy: `Prof #${req.professorMemberId}`,
+        notes: req.body?.notes || null,
+      });
+      res.json(resolved);
     }),
   );
 

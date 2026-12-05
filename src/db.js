@@ -1139,12 +1139,42 @@ export class DatabaseStore {
       guardian_cpf: 'TEXT',
       guardian_phone: 'TEXT',
       guardian_relationship: 'TEXT',
+      referral_code: 'TEXT',
+      referred_by_member_id: 'INTEGER',
+      parq_risk_flag: 'INTEGER NOT NULL DEFAULT 0',
+      parq_answers_json: 'TEXT',
+    });
+    this.ensureColumns('body_assessments', {
+      abdomen_cm: 'REAL',
+      calf_cm: 'REAL',
+      arm_right_cm: 'REAL',
+      arm_left_cm: 'REAL',
+      thigh_right_cm: 'REAL',
+      thigh_left_cm: 'REAL',
+      bmi: 'REAL',
+      lean_mass_kg: 'REAL',
+      fat_mass_kg: 'REAL',
     });
     this.ensureColumns('online_enrollment_requests', {
       guardian_name: 'TEXT',
       guardian_cpf: 'TEXT',
       guardian_phone: 'TEXT',
       guardian_relationship: 'TEXT',
+      referral_code: 'TEXT',
+      referred_by_member_id: 'INTEGER',
+      parq_risk_flag: 'INTEGER NOT NULL DEFAULT 0',
+      parq_answers_json: 'TEXT',
+    });
+    this.ensureColumns('body_assessments', {
+      abdomen_cm: 'REAL',
+      calf_cm: 'REAL',
+      arm_right_cm: 'REAL',
+      arm_left_cm: 'REAL',
+      thigh_right_cm: 'REAL',
+      thigh_left_cm: 'REAL',
+      bmi: 'REAL',
+      lean_mass_kg: 'REAL',
+      fat_mass_kg: 'REAL',
     });
     this.ensureColumns('payments', {
       staff_id: 'INTEGER',
@@ -1231,6 +1261,49 @@ export class DatabaseStore {
       CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_status_id ON whatsapp_logs(status, id);
       CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_status_sent_at ON whatsapp_logs(status, sent_at);
       CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_phone_ref ON whatsapp_logs(phone, ref_key);
+
+      CREATE TABLE IF NOT EXISTS exercise_load_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+        workout_id INTEGER,
+        workout_exercise_id INTEGER,
+        exercise_key TEXT NOT NULL,
+        exercise_name TEXT,
+        weight_kg REAL,
+        raw_load TEXT,
+        reps TEXT,
+        recorded_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_load_history_member_ex ON exercise_load_history(member_id, exercise_key, recorded_at);
+
+      CREATE TABLE IF NOT EXISTS workout_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+        workout_id INTEGER,
+        reason TEXT NOT NULL DEFAULT 'trocar_ficha',
+        notes TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        resolved_by TEXT,
+        resolved_notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        resolved_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_workout_requests_status_member ON workout_requests(status, member_id);
+
+      CREATE TABLE IF NOT EXISTS member_referrals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        referrer_member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+        referred_member_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
+        referral_code TEXT NOT NULL,
+        referred_name TEXT,
+        referred_phone TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        reward_note TEXT,
+        converted_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_member_referrals_referrer ON member_referrals(referrer_member_id, status);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_members_referral_code ON members(referral_code);
     `);
 
     // Mantém os importadores e chamadas legadas de plano em compatibilidade.
@@ -1350,6 +1423,8 @@ export class DatabaseStore {
       max_capacity: '0',
       auto_collection_enabled: '0',
       backup_last_at: '',
+      workout_expiry_days: '45',
+      referral_reward_note: 'Desconto/brinde na próxima renovação para indicação convertida',
     };
 
     for (const [key, value] of Object.entries(defaults)) {

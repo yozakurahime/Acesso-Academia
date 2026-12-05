@@ -2,6 +2,7 @@
   const state = {
     data: null,
     selectedStudent: null,
+    studentFilter: 'all',
     memberWorkouts: [],
     activeTab: 'students',
     videoExerciseKey: null,
@@ -123,39 +124,88 @@
       </div>
       <div class="student-stat-card">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-        <span class="student-stat-label">Modelos de Treino</span>
-        <strong>${Number(st.templatesCount || 0)}</strong>
-        <small class="muted">Prontos para aplicar</small>
+        <span class="student-stat-label">Pendências de Treino</span>
+        <strong>${Number(st.noWorkoutCount || 0) + Number(st.expiredWorkoutCount || 0)}</strong>
+        <small class="muted">${Number(st.noWorkoutCount || 0)} sem ficha · ${Number(st.expiredWorkoutCount || 0)} vencido(s) · ${Number(st.pendingRequestsCount || 0)} pedido(s)</small>
       </div>
       <div class="student-stat-card">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5H3v14h3m12-14h3v14h-3M6 3h3v18H6zm9 0h3v18h-3zm-6 9h6"/></svg>
-        <span class="student-stat-label">Exercícios</span>
+        <span class="student-stat-label">Exercícios &amp; Modelos</span>
         <strong>${Number(st.catalogCount || 0)}</strong>
-        <small class="muted">${Number(st.videosCount || 0)} com vídeo</small>
+        <small class="muted">${Number(st.videosCount || 0)} vídeos · ${Number(st.templatesCount || 0)} modelos</small>
       </div>
     `;
   }
 
+  function renderPendingRequestsBox() {
+    const box = document.getElementById('profPendingRequestsBox');
+    const list = document.getElementById('profPendingRequestsList');
+    const counter = document.getElementById('profRequestsCounter');
+    if (!box || !list) return;
+    const reqs = state.data?.workoutRequests || [];
+    box.classList.toggle('hidden', reqs.length === 0);
+    if (counter) counter.textContent = `${reqs.length} pendente(s)`;
+    const reasonMap = {
+      trocar_ficha: 'Trocar / renovar ficha',
+      aumentar_carga: 'Evoluir intensidade',
+      desconforto: 'Desconforto / substituição',
+      objetivo: 'Mudança de objetivo',
+      outro: 'Solicitação',
+    };
+    list.innerHTML = reqs.map((r) => `
+      <li style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <strong>${esc(r.member_name || `Aluno #${r.member_id}`)}</strong> · ${esc(reasonMap[r.reason] || r.reason)}
+          ${r.workout_title ? ` (${esc(r.workout_title)})` : ''}
+          ${r.notes ? `<div class="muted">${esc(r.notes)}</div>` : ''}
+        </div>
+        <div class="inline-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-open-student="${r.member_id}">Abrir ficha</button>
+          <button type="button" class="btn btn-primary btn-sm" data-resolve-wr="${r.id}">Atendido</button>
+        </div>
+      </li>
+    `).join('');
+  }
+
   function renderStudents() {
+    renderPendingRequestsBox();
     const query = String(document.getElementById('profStudentSearch')?.value || '').trim().toLowerCase();
     const list = (state.data?.students || []).filter((s) => {
+      if (state.studentFilter === 'no_workout' && Number(s.active_workouts_count || 0) !== 0) return false;
+      if (state.studentFilter === 'expired' && !s.workout_expired) return false;
+      if (state.studentFilter === 'requests' && Number(s.pending_workout_requests || 0) === 0) return false;
+      if (state.studentFilter === 'parq_risk' && Number(s.parq_risk_flag || 0) !== 1) return false;
       if (!query) return true;
       return `${s.name || ''} ${s.phone || ''} ${s.plan_name || ''}`.toLowerCase().includes(query);
     });
     const el = document.getElementById('profStudentsList');
     el.innerHTML = list.length
       ? list
-          .map(
-            (s) => `
+          .map((s) => {
+            const flags = [];
+            if (Number(s.active_workouts_count || 0) === 0 && s.status === 'active') {
+              flags.push('<span class="badge badge-pending">Sem treino</span>');
+            }
+            if (s.workout_expired) {
+              flags.push('<span class="badge badge-pending">Treino vencido</span>');
+            }
+            if (Number(s.pending_workout_requests || 0) > 0) {
+              flags.push('<span class="badge badge-active">Pedido de troca</span>');
+            }
+            if (Number(s.parq_risk_flag || 0) === 1) {
+              flags.push('<span class="badge badge-blocked">⚠ PAR-Q</span>');
+            }
+            return `
           <div class="prof-card">
             <div class="prof-card-head">
               <strong>${esc(s.name)}</strong>
               <span class="badge ${s.status === 'active' ? 'badge-active' : s.status === 'pending' ? 'badge-pending' : 'badge-blocked'}">${esc(statusLabel(s.status))}</span>
             </div>
             <div class="prof-card-meta">${esc(s.plan_name || 'Sem plano')} · ${Number(s.active_workouts_count || 0)} ficha(s) ativa(s)</div>
+            ${flags.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;">${flags.join('')}</div>` : ''}
             <button type="button" class="btn btn-primary btn-sm" data-open-student="${s.id}">Gerenciar treinos e avaliação</button>
-          </div>`,
-          )
+          </div>`;
+          })
           .join('')
       : '<p class="muted">Nenhum aluno encontrado.</p>';
   }
@@ -212,7 +262,59 @@
       .map((t) => `<option value="${t.id}">${esc(t.title)}${t.goal ? ` (${esc(t.goal)})` : ''}</option>`)
       .join('')}`;
 
-    await Promise.all([loadMemberWorkouts(student.id), loadMemberAssessments(student.id)]);
+    const cloneSrc = document.getElementById('profCloneSourceMember');
+    if (cloneSrc) {
+      const others = (state.data?.students || []).filter((s) => Number(s.id) !== Number(student.id) && Number(s.active_workouts_count || 0) > 0);
+      cloneSrc.innerHTML = `<option value="">Escolha o aluno...</option>${others.map((s) => `<option value="${s.id}">${esc(s.name)} (${s.active_workouts_count} ficha(s))</option>`).join('')}`;
+      const cw = document.getElementById('profCloneSourceWorkout');
+      if (cw) cw.innerHTML = '<option value="">Selecione primeiro o aluno...</option>';
+    }
+
+    await Promise.all([
+      loadMemberWorkouts(student.id),
+      loadMemberAssessments(student.id),
+      loadMemberOverview(student.id),
+    ]);
+  }
+
+  async function loadMemberOverview(memberId) {
+    const parqBox = document.getElementById('profParqAlertBox');
+    const reqBox = document.getElementById('profMemberReqBox');
+    const loadsList = document.getElementById('profMemberLoadsList');
+    try {
+      const ov = await api(`/api/professor/members/${memberId}/overview`);
+      if (parqBox) {
+        if (ov.parq?.risk_flag) {
+          const flagged = ov.parq.answers && typeof ov.parq.answers === 'object'
+            ? Object.entries(ov.parq.answers).filter(([, v]) => Boolean(v)).map(([k]) => k).join(', ')
+            : '';
+          parqBox.innerHTML = `<div class="prof-subcard" style="border-color:var(--danger,#ef4444);background:rgba(239,68,68,0.12);">
+            <strong>⚠️ Atenção PAR-Q:</strong> Este aluno marcou restrição de saúde ao assinar o PAR-Q${flagged ? ` (${esc(flagged)})` : ''}. Ajuste cargas e exercícios com cuidado.
+          </div>`;
+        } else if (ov.parq?.signed_at) {
+          parqBox.innerHTML = `<span class="badge badge-active">✓ PAR-Q assinado sem restrições</span>`;
+        } else {
+          parqBox.innerHTML = `<span class="badge badge-pending">PAR-Q ainda pendente de assinatura no Portal do Aluno</span>`;
+        }
+      }
+      if (reqBox) {
+        const reqs = ov.pendingRequests || [];
+        reqBox.classList.toggle('hidden', reqs.length === 0);
+        reqBox.innerHTML = reqs.length
+          ? `<strong>📋 Solicitação de troca de treino:</strong><ul class="simple-list" style="margin:6px 0 0;">${reqs.map((r) => `
+              <li style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span>${esc(r.reason)}${r.notes ? ` — ${esc(r.notes)}` : ''}</span>
+                <button type="button" class="btn btn-primary btn-sm" data-resolve-wr="${r.id}">Marcar atendido</button>
+              </li>`).join('')}</ul>`
+          : '';
+      }
+      if (loadsList) {
+        const loads = (ov.exerciseLoads || []).filter((l) => l.load_kg || l.best_kg != null);
+        loadsList.innerHTML = loads.length
+          ? loads.map((l) => `<li><strong>${esc(l.exercise_name)}</strong> (${esc(l.workout_title)}): atual <strong>${esc(l.load_kg || '—')}</strong>${l.best_kg != null ? ` · PR: ${l.best_kg} kg (${l.updates_count} reg.)` : ''}</li>`).join('')
+          : '<li class="muted">Nenhuma carga registrada pelo aluno ainda.</li>';
+      }
+    } catch {}
   }
 
   async function loadMemberWorkouts(memberId) {
@@ -249,9 +351,21 @@
     const rows = await api(`/api/professor/members/${memberId}/assessments`);
     document.getElementById('profAssessmentsList').innerHTML = rows.length
       ? rows
-          .map(
-            (a) => `<li><strong>${esc((a.assessed_at || '').slice(0, 10))}</strong> · ${a.weight_kg ? `${a.weight_kg} kg` : '—'}${a.height_cm ? ` · ${a.height_cm} cm` : ''}${a.body_fat_pct ? ` · ${a.body_fat_pct}% GC` : ''}${a.notes ? ` <span class="muted">(${esc(a.notes)})</span>` : ''}</li>`,
-          )
+          .map((a) => {
+            const parts = [
+              a.weight_kg != null ? `${a.weight_kg} kg` : null,
+              a.height_cm != null ? `${a.height_cm} cm` : null,
+              a.bmi != null ? `IMC ${a.bmi}` : null,
+              a.body_fat_pct != null ? `${a.body_fat_pct}% GC` : null,
+              a.lean_mass_kg != null ? `Massa magra ${a.lean_mass_kg} kg` : null,
+              a.waist_cm != null ? `Cint. ${a.waist_cm}cm` : null,
+              a.abdomen_cm != null ? `Abd. ${a.abdomen_cm}cm` : null,
+              a.hip_cm != null ? `Quad. ${a.hip_cm}cm` : null,
+              (a.arm_right_cm ?? a.arm_cm) != null ? `Braço D/E ${a.arm_right_cm ?? a.arm_cm}/${a.arm_left_cm ?? '—'}cm` : null,
+              (a.thigh_right_cm ?? a.thigh_cm) != null ? `Coxa D/E ${a.thigh_right_cm ?? a.thigh_cm}/${a.thigh_left_cm ?? '—'}cm` : null,
+            ].filter(Boolean).join(' · ');
+            return `<li><strong>${esc((a.assessed_at || '').slice(0, 10))}</strong> · ${esc(parts || '—')}${a.notes ? ` <span class="muted">(${esc(a.notes)})</span>` : ''}</li>`;
+          })
           .join('')
       : '<li class="muted">Nenhuma avaliação física registrada.</li>';
   }
@@ -423,6 +537,68 @@
   });
 
   document.getElementById('profStudentSearch')?.addEventListener('input', renderStudents);
+  document.getElementById('profStudentFilterPills')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-prof-filter]');
+    if (!btn) return;
+    state.studentFilter = btn.dataset.profFilter || 'all';
+    document.querySelectorAll('#profStudentFilterPills [data-prof-filter]').forEach((b) => {
+      const act = b.dataset.profFilter === state.studentFilter;
+      b.classList.toggle('btn-primary', act);
+      b.classList.toggle('btn-secondary', !act);
+    });
+    renderStudents();
+  });
+  document.getElementById('profPendingRequestsList')?.addEventListener('click', async (e) => {
+    const openBtn = e.target.closest('[data-open-student]');
+    if (openBtn) {
+      openStudentDetail(Number(openBtn.dataset.openStudent));
+      return;
+    }
+    const resBtn = e.target.closest('[data-resolve-wr]');
+    if (resBtn) {
+      await api(`/api/professor/workout-requests/${Number(resBtn.dataset.resolveWr)}/resolve`, { method: 'POST', body: JSON.stringify({}) });
+      showToast('Solicitação marcada como atendida!');
+      await loadDashboard();
+    }
+  });
+  document.getElementById('profMemberReqBox')?.addEventListener('click', async (e) => {
+    const resBtn = e.target.closest('[data-resolve-wr]');
+    if (!resBtn || !state.selectedStudent) return;
+    await api(`/api/professor/workout-requests/${Number(resBtn.dataset.resolveWr)}/resolve`, { method: 'POST', body: JSON.stringify({}) });
+    showToast('Solicitação marcada como atendida!');
+    await Promise.all([loadDashboard(), loadMemberOverview(state.selectedStudent.id)]);
+  });
+  document.getElementById('profCloneSourceMember')?.addEventListener('change', async (e) => {
+    const srcId = Number(e.target.value);
+    const cw = document.getElementById('profCloneSourceWorkout');
+    if (!cw) return;
+    if (!srcId) {
+      cw.innerHTML = '<option value="">Selecione primeiro o aluno...</option>';
+      return;
+    }
+    const wks = await api(`/api/professor/members/${srcId}/workouts`);
+    cw.innerHTML = wks.length
+      ? wks.map((w) => `<option value="${w.id}">${esc(w.title)}${w.goal ? ` (${esc(w.goal)})` : ''}</option>`).join('')
+      : '<option value="">Sem fichas disponíveis</option>';
+  });
+  document.getElementById('btnProfCloneWorkout')?.addEventListener('click', async () => {
+    if (!state.selectedStudent) return;
+    const sourceWorkoutId = Number(document.getElementById('profCloneSourceWorkout')?.value || 0);
+    if (!sourceWorkoutId) {
+      showToast('Selecione a ficha para clonar.', true);
+      return;
+    }
+    try {
+      await api(`/api/professor/members/${state.selectedStudent.id}/workouts/clone`, {
+        method: 'POST',
+        body: JSON.stringify({ source_workout_id: sourceWorkoutId }),
+      });
+      await loadMemberWorkouts(state.selectedStudent.id);
+      showToast('Ficha clonada com sucesso!');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
   document.getElementById('profStudentsList')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-open-student]');
     if (btn) openStudentDetail(Number(btn.dataset.openStudent));
@@ -532,6 +708,15 @@
             weight_kg: document.getElementById('paWeight').value || null,
             height_cm: document.getElementById('paHeight').value || null,
             body_fat_pct: document.getElementById('paBodyFat').value || null,
+            chest_cm: document.getElementById('paChest')?.value || null,
+            waist_cm: document.getElementById('paWaist')?.value || null,
+            abdomen_cm: document.getElementById('paAbdomen')?.value || null,
+            hip_cm: document.getElementById('paHip')?.value || null,
+            arm_right_cm: document.getElementById('paArmRight')?.value || null,
+            arm_left_cm: document.getElementById('paArmLeft')?.value || null,
+            thigh_right_cm: document.getElementById('paThighRight')?.value || null,
+            thigh_left_cm: document.getElementById('paThighLeft')?.value || null,
+            calf_cm: document.getElementById('paCalf')?.value || null,
             notes: document.getElementById('paNotes').value.trim() || null,
           }),
         });

@@ -9,7 +9,7 @@ function hashInviteCode(code) {
   const derived = scryptSync(String(code), salt, 64).toString('hex');
   return `${salt}:${derived}`;
 }
-import { resolveGymNotices, studentFitnessProgress } from './fitnessProgress.js';
+import { fitnessToday, resolveGymNotices, studentFitnessProgress } from './fitnessProgress.js';
 
 function onlyDigits(value) {
   return String(value || '').replace(/\D+/g, '');
@@ -21,6 +21,15 @@ function httpError(message, statusCode = 400) {
 
 const MAX_PHOTO_DATA_URL_LEN = 2 * 1024 * 1024; // ~1.5MB em base64
 const DUMMY_SCRYPT_HASH = hashPassword('dummy-anti-timing-secret-value');
+
+function parseNumericWeightKg(raw) {
+  if (raw === null || raw === undefined) return null;
+  const normalized = String(raw).trim().replace(',', '.');
+  const match = normalized.match(/(\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  const val = Number(match[1]);
+  return Number.isFinite(val) && val > 0 && val <= 1000 ? Number(val.toFixed(2)) : null;
+}
 
 const TEAM_PORTAL_ROLES = ['instructor', 'staff', 'user', 'admin'];
 
@@ -526,12 +535,242 @@ export class StudentPortalService {
       recentCheckins,
       notices: resolveGymNotices(settings),
       fitness: studentFitnessProgress(this.store, Number(memberId)),
+      exerciseRecords: this.getMemberExerciseRecords(memberId),
+      workoutRequests: this.listStudentWorkoutRequests(memberId),
+      referral: this.getReferralSummary(memberId),
+      liveOccupancy: this.getLiveOccupancySnapshot(),
     };
   }
 
-  updateExerciseLoad(memberId, exerciseId, loadKg) {
+  _ensureMemberReferralCode(memberId) {
+    const id = Number(memberId);
+    const row = this.store.get("SELECT id, referral_code FROM members WHERE id = ? AND access_role = 'student'", [id]);
+    if (!row) return null;
+    if (row.referral_code) return row.referral_code;
+    const suffix = randomBytes(2).toString('hex').toUpperCase();
+    const code = `OXI${id}${suffix}`;
+    this.store.run('UPDATE members SET referral_code = ? WHERE id = ? AND referral_code IS NULL', [code, id]);
+    return this.store.get('SELECT referral_code FROM members WHERE id = ?', [id])?.referral_code || code;
+  }
+
+  getReferralSummary(memberId) {
+    const id = Number(memberId);
+    const code = this._ensureMemberReferralCode(id);
+    if (!code) return null;
+    const settings = this.store.getSettings();
+    const items = this.store.all(
+      `SELECT r.id, r.referred_name, r.status, r.reward_note, r.converted_at, r.created_at,
+              m.name AS member_name
+       FROM member_referrals r
+       LEFT JOIN members m ON m.id = r.referred_member_id
+       WHERE r.referrer_member_id = ?
+       ORDER BY r.id DESC
+       LIMIT 20`,
+      [id],
+    );
+    const convertedCount = items.filter((i) => i.status === 'converted').length;
+    return {
+      code,
+      rewardNote: settings.referral_reward_note || 'Benefício na renovação para cada amigo que fechar plano',
+      totalCount: items.length,
+      convertedCount,
+      items: items.map((i) => ({
+        id: i.id,
+        name: i.member_name || i.referred_name || 'Indicado',
+        status: i.status,
+        converted_at: i.converted_at,
+        created_at: i.created_at,
+      })),
+    };
+  }
+
+  getMemberExerciseRecords(memberId) {
+    const rows = this.store.all(
+      `SELECT exercise_key, MAX(weight_kg) AS best_kg, COUNT(*) AS entries_count
+       FROM exercise_load_history
+       WHERE member_id = ? AND weight_kg IS NOT NULL
+       GROUP BY exercise_key`,
+      [Number(memberId)],
+    );
+    const latestRows = this.store.all(
+      `SELECT h.exercise_key, h.weight_kg, h.recorded_at
+       FROM exercise_load_history h
+       JOIN (
+         SELECT exercise_key, MAX(id) AS max_id
+         FROM exercise_load_history
+         WHERE member_id = ? AND weight_kg IS NOT NULL
+         GROUP BY exercise_key
+       ) m ON m.max_id = h.id`,
+      [Number(memberId)],
+    );
+    const latestMap = new Map(latestRows.map((r) => [r.exercise_key, r]));
+    const out = {};
+    for (const r of rows) {
+      const latest = latestMap.get(r.exercise_key);
+      out[r.exercise_key] = {
+        best_kg: Number(r.best_kg),
+        last_kg: latest ? Number(latest.weight_kg) : Number(r.best_kg),
+        last_at: latest?.recorded_at || null,
+        entries_count: Number(r.entries_count || 0),
+      };
+    }
+    return out;
+  }
+
+  getExerciseLoadHistory(memberId, exerciseId) {
     const ex = this.store.get(
-      `SELECT e.id, e.workout_id
+      `SELECT e.id, e.workout_id, e.exercise_key, e.exercise_name, e.load_kg
+       FROM workout_exercises e
+       JOIN workouts w ON w.id = e.workout_id
+       WHERE e.id = ? AND w.member_id = ?`,
+      [Number(exerciseId), Number(memberId)],
+    );
+    if (!ex) throw httpError('Exercício não encontrado no seu treino.', 404);
+    const history = this.store.all(
+      `SELECT id, weight_kg, raw_load, reps, recorded_at
+       FROM exercise_load_history
+       WHERE member_id = ? AND exercise_key = ?
+       ORDER BY id DESC
+       LIMIT 30`,
+      [Number(memberId), ex.exercise_key],
+    );
+    const weights = history.map((h) => Number(h.weight_kg)).filter((n) => Number.isFinite(n) && n > 0);
+    return {
+      exercise_id: ex.id,
+      exercise_key: ex.exercise_key,
+      exercise_name: ex.exercise_name,
+      current_load: ex.load_kg,
+      personal_record_kg: weights.length ? Math.max(...weights) : null,
+      history,
+    };
+  }
+
+  listStudentWorkoutRequests(memberId) {
+    return this.store.all(
+      `SELECT wr.*, w.title AS workout_title
+       FROM workout_requests wr
+       LEFT JOIN workouts w ON w.id = wr.workout_id
+       WHERE wr.member_id = ?
+       ORDER BY wr.id DESC
+       LIMIT 10`,
+      [Number(memberId)],
+    );
+  }
+
+  createWorkoutRequest(memberId, { workout_id = null, reason = 'trocar_ficha', notes = null } = {}) {
+    const id = Number(memberId);
+    const cleanReason = String(reason || 'trocar_ficha').trim().toLowerCase().slice(0, 40) || 'trocar_ficha';
+    const cleanNotes = notes ? String(notes).trim().slice(0, 500) : null;
+    const wid = workout_id ? Number(workout_id) : null;
+
+    if (wid) {
+      const own = this.store.get('SELECT id FROM workouts WHERE id = ? AND member_id = ?', [wid, id]);
+      if (!own) throw httpError('Treino informado não encontrado.', 404);
+    }
+
+    const recentDup = this.store.get(
+      `SELECT id FROM workout_requests
+       WHERE member_id = ? AND status = 'pending' AND COALESCE(workout_id, 0) = COALESCE(?, 0)
+         AND created_at >= datetime('now', 'localtime', '-24 hours')
+       LIMIT 1`,
+      [id, wid],
+    );
+    if (recentDup) {
+      throw httpError('Você já enviou uma solicitação recente para este treino. O professor já foi notificado!', 409);
+    }
+
+    const res = this.store.run(
+      `INSERT INTO workout_requests (member_id, workout_id, reason, notes, status)
+       VALUES (?, ?, ?, ?, 'pending')`,
+      [id, wid, cleanReason, cleanNotes],
+    );
+    return this.store.get(
+      `SELECT wr.*, w.title AS workout_title
+       FROM workout_requests wr
+       LEFT JOIN workouts w ON w.id = wr.workout_id
+       WHERE wr.id = ?`,
+      [res.lastInsertRowid],
+    );
+  }
+
+  getLiveOccupancySnapshot() {
+    const today = fitnessToday();
+    const settings = this.store.getSettings() || {};
+    const maxCapacity = Number(settings.max_capacity || 0) || 0;
+
+    const logsToday = this.store.all(
+      `SELECT l.member_id, l.event_label, l.occurred_at
+       FROM access_logs l
+       WHERE l.event_code = 7 AND l.member_id IS NOT NULL
+         AND substr(l.occurred_at, 1, 10) = ?
+         AND l.occurred_at >= datetime('now', 'localtime', '-90 minutes')
+       ORDER BY l.occurred_at ASC, l.id ASC`,
+      [today],
+    );
+    const byMember = new Map();
+    for (const row of logsToday) {
+      byMember.set(row.member_id, String(row.event_label || ''));
+    }
+    let currentCount = 0;
+    for (const label of byMember.values()) {
+      if (!/^Sa[ií]da\b/i.test(label)) currentCount += 1;
+    }
+
+    const hourlyRows = this.store.all(
+      `SELECT CAST(substr(occurred_at, 12, 2) AS INTEGER) AS hr, COUNT(*) AS visits, COUNT(DISTINCT substr(occurred_at, 1, 10)) AS days_cnt
+       FROM access_logs
+       WHERE event_code IN (7, 11, 12)
+         AND occurred_at >= datetime('now', 'localtime', '-30 days')
+       GROUP BY hr
+       ORDER BY hr ASC`,
+    );
+    const hourMap = new Map();
+    let maxAvg = 0;
+    for (const r of hourlyRows) {
+      const hr = Number(r.hr);
+      if (hr < 5 || hr > 23) continue;
+      const avg = Number((Number(r.visits || 0) / Math.max(1, Number(r.days_cnt || 1))).toFixed(1));
+      hourMap.set(hr, avg);
+      if (avg > maxAvg) maxAvg = avg;
+    }
+
+    let level = 'tranquila';
+    let label = 'Tranquila agora';
+    if (maxCapacity > 0) {
+      const ratio = currentCount / maxCapacity;
+      if (ratio >= 0.75) {
+        level = 'cheia';
+        label = 'Movimento intenso agora';
+      } else if (ratio >= 0.4) {
+        level = 'moderada';
+        label = 'Movimento moderado';
+      }
+    } else if (currentCount >= 22 || (maxAvg > 0 && currentCount >= maxAvg * 0.85 && currentCount > 8)) {
+      level = 'cheia';
+      label = 'Movimento intenso agora';
+    } else if (currentCount >= 10 || (maxAvg > 0 && currentCount >= maxAvg * 0.5 && currentCount > 4)) {
+      level = 'moderada';
+      label = 'Movimento moderado';
+    }
+
+    const hourlyBars = [];
+    for (let h = 6; h <= 22; h += 1) {
+      hourlyBars.push({ hour: h, avg: hourMap.get(h) || 0 });
+    }
+    const peakHourEntry = hourlyBars.reduce((best, cur) => (cur.avg > best.avg ? cur : best), { hour: 18, avg: 0 });
+    return {
+      currentCount,
+      maxCapacity,
+      level,
+      label,
+      peakHour: peakHourEntry.avg > 0 ? peakHourEntry.hour : null,
+      hourlyBars,
+    };
+  }
+
+  updateExerciseLoad(memberId, exerciseId, loadKg, { reps = null } = {}) {
+    const ex = this.store.get(
+      `SELECT e.id, e.workout_id, e.exercise_key, e.exercise_name
        FROM workout_exercises e
        JOIN workouts w ON w.id = e.workout_id
        WHERE e.id = ? AND w.member_id = ? AND w.active = 1`,
@@ -539,8 +778,49 @@ export class StudentPortalService {
     );
     if (!ex) throw httpError('Exercício não encontrado no seu treino.', 404);
     const cleaned = loadKg == null ? null : String(loadKg).trim().slice(0, 32) || null;
+    const numericKg = parseNumericWeightKg(cleaned);
+    const prevBestRow = this.store.get(
+      `SELECT MAX(weight_kg) AS best_kg
+       FROM exercise_load_history
+       WHERE member_id = ? AND exercise_key = ? AND weight_kg IS NOT NULL`,
+      [Number(memberId), ex.exercise_key],
+    );
+    const previousBestKg = prevBestRow?.best_kg != null ? Number(prevBestRow.best_kg) : null;
+
     this.store.run('UPDATE workout_exercises SET load_kg = ? WHERE id = ?', [cleaned, ex.id]);
-    return { id: ex.id, workout_id: ex.workout_id, load_kg: cleaned };
+
+    if (cleaned) {
+      this.store.run(
+        `INSERT INTO exercise_load_history (member_id, workout_id, workout_exercise_id, exercise_key, exercise_name, weight_kg, raw_load, reps)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          Number(memberId),
+          ex.workout_id,
+          ex.id,
+          ex.exercise_key,
+          ex.exercise_name || null,
+          numericKg,
+          cleaned,
+          reps ? String(reps).trim().slice(0, 24) : null,
+        ],
+      );
+    }
+
+    const isNewRecord = Boolean(numericKg !== null && (previousBestKg === null || numericKg > previousBestKg));
+    const personalRecordKg = numericKg !== null
+      ? Math.max(numericKg, previousBestKg || 0)
+      : previousBestKg;
+
+    return {
+      id: ex.id,
+      workout_id: ex.workout_id,
+      exercise_key: ex.exercise_key,
+      load_kg: cleaned,
+      weight_kg: numericKg,
+      previousBestKg,
+      personalRecordKg,
+      isNewRecord,
+    };
   }
 
   updateContactInfo(memberId, { phone, email, emergency_contact } = {}) {

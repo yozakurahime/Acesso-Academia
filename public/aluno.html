@@ -216,6 +216,7 @@
         <h2>Início</h2>
         <span id="stHomeGreeting" class="muted"></span>
       </div>
+      <div id="stLiveOccupancyBox" style="margin-bottom:12px;"></div>
       <div id="stHomeTodayCard" class="home-today-card"></div>
       <div class="home-shortcuts" aria-label="Atalhos rápidos">
         <button type="button" class="btn btn-secondary" data-go-tab="workouts">Meus Treinos</button>
@@ -227,8 +228,35 @@
 
     <section id="stTabWorkouts" class="panel hidden" role="tabpanel" aria-labelledby="stNavWorkouts">
       <div class="panel-header">
-        <h2>Meus Treinos</h2>
-        <span id="stWorkoutMeta" class="muted"></span>
+        <div>
+          <h2>Meus Treinos</h2>
+          <span id="stWorkoutMeta" class="muted"></span>
+        </div>
+        <button type="button" id="btnRequestWorkoutChange" class="btn btn-secondary btn-sm">Pedir troca de treino</button>
+      </div>
+      <div id="stWorkoutRequestBox" class="hidden" style="margin-bottom:14px;padding:12px;border:1px solid var(--border);border-radius:12px;">
+        <div class="panel-header" style="margin-bottom:8px;">
+          <strong>Solicitar atualização / troca de treino ao professor</strong>
+          <button type="button" id="btnCloseWorkoutRequest" class="btn btn-secondary btn-sm">Fechar</button>
+        </div>
+        <form id="stWorkoutRequestForm" class="form-grid">
+          <label>Motivo
+            <select id="stWrReason">
+              <option value="trocar_ficha">Quero trocar / renovar minha ficha</option>
+              <option value="aumentar_carga">Ficou leve / evoluir intensidade</option>
+              <option value="desconforto">Senti desconforto em um exercício</option>
+              <option value="objetivo">Mudança de objetivo</option>
+              <option value="outro">Outro assunto</option>
+            </select>
+          </label>
+          <label style="grid-column:1 / -1;">Observações para o professor
+            <input type="text" id="stWrNotes" maxlength="400" placeholder="Ex: Quero focar em pernas ou substituir o exercício 3..." />
+          </label>
+          <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary btn-sm">Enviar solicitação</button>
+          </div>
+        </form>
+        <ul id="stWorkoutRequestsList" class="simple-list" style="margin-top:10px;"></ul>
       </div>
       <div id="stWorkoutPills" class="workout-pills"></div>
       <p id="stWorkoutNotes" class="muted"></p>
@@ -408,9 +436,28 @@
           </form>
 
           <hr style="margin:18px 0;border:0;border-top:1px solid var(--border);" />
+          <h3>Indique um Amigo</h3>
+          <div id="stReferralCard">
+            <p class="muted" id="stReferralMeta">Compartilhe seu link exclusivo com amigos.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;">
+              <strong id="stReferralCodeBadge" class="badge badge-active" style="font-size:14px;padding:6px 10px;">—</strong>
+              <button type="button" id="btnCopyReferralLink" class="btn btn-secondary btn-sm">Copiar link de indicação</button>
+              <a id="btnShareReferralWa" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener noreferrer">Enviar no WhatsApp</a>
+            </div>
+            <ul id="stReferralsList" class="simple-list"></ul>
+          </div>
+
+          <hr style="margin:18px 0;border:0;border-top:1px solid var(--border);" />
           <h3>PAR-Q &amp; Contrato Digital</h3>
           <p id="stContractStatus" class="muted"></p>
           <form id="stContractForm" class="form-stack hidden">
+            <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;display:grid;gap:6px;">
+              <strong style="font-size:13px;">Triagem rápida de saúde (marque apenas se acontecer com você):</strong>
+              <label style="display:flex;align-items:center;gap:8px;font-weight:400;font-size:13px;"><input type="checkbox" class="st-parq-q" data-q="dor_peito" style="width:auto;min-height:auto;" /> Sinto dor no peito ou tontura ao fazer esforço físico</label>
+              <label style="display:flex;align-items:center;gap:8px;font-weight:400;font-size:13px;"><input type="checkbox" class="st-parq-q" data-q="cardiaco" style="width:auto;min-height:auto;" /> Tenho problema cardíaco ou pressão alta não controlada</label>
+              <label style="display:flex;align-items:center;gap:8px;font-weight:400;font-size:13px;"><input type="checkbox" class="st-parq-q" data-q="articulacao" style="width:auto;min-height:auto;" /> Tenho dor ou lesão recente em coluna, joelho ou ombro</label>
+              <label style="display:flex;align-items:center;gap:8px;font-weight:400;font-size:13px;"><input type="checkbox" class="st-parq-q" data-q="medicacao" style="width:auto;min-height:auto;" /> Uso medicação contínua prescrita para coração/pressão</label>
+            </div>
             <label style="display:flex;align-items:flex-start;gap:8px;font-weight:400;">
               <input type="checkbox" id="stParqAgree" required style="width:auto;min-height:auto;margin-top:4px;" />
               <span>Declaro que respondi ao PAR-Q e estou apto(a) para a prática de atividades físicas, concordando com os termos da academia.</span>
@@ -590,6 +637,20 @@
     </div>
   </dialog>
 
-  <script src="/aluno.js?v=20261205.1" defer></script>
+  <dialog id="stLoadHistoryModal" aria-labelledby="stLoadHistTitle">
+    <div class="modal-content">
+      <div class="panel-header">
+        <div>
+          <h2 id="stLoadHistTitle" style="margin:0;">Histórico de Cargas</h2>
+          <p id="stLoadHistSub" class="muted" style="margin:4px 0 0;"></p>
+        </div>
+        <button type="button" id="btnCloseStLoadHistModal" class="btn btn-secondary btn-sm" autofocus>Fechar</button>
+      </div>
+      <div id="stLoadHistPrBadge" style="margin:10px 0;"></div>
+      <ul id="stLoadHistList" class="simple-list"></ul>
+    </div>
+  </dialog>
+
+  <script src="/aluno.js?v=20261205.2" defer></script>
 </body>
 </html>
