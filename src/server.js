@@ -383,7 +383,7 @@ async function start() {
           await edgeSyncClient.pushHardwareHealth(report).catch(() => {});
         }
       };
-      setTimeout(runWatchdogCycle, 4000).unref?.();
+      setTimeout(runWatchdogCycle, 10000).unref?.();
       setInterval(runWatchdogCycle, 30000).unref?.();
     }
     tunnelHandle = startCloudflareTunnel();

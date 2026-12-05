@@ -36,9 +36,17 @@ export class ControlIdClient {
     const user = String(override.username ?? override.user ?? baseSettings?.controlid_user ?? baseCfg?.user ?? 'admin');
     const key = `${ip}:${port}:${user}`;
 
+    const resolveOvPass = (ovPass, fallbackPass) => (
+      ovPass !== undefined && ovPass !== null && ovPass !== '' && ovPass !== '******'
+        ? ovPass
+        : fallbackPass
+    );
     const cached = this._deviceClients.get(key);
     if (cached) {
-      cached._deviceOverride = override;
+      cached._deviceOverride = {
+        ...override,
+        password: resolveOvPass(override.password, cached._deviceOverride?.password),
+      };
       if (this.getDeviceUser !== ControlIdClient.prototype.getDeviceUser) {
         cached.getDeviceUser = (...args) => this.getDeviceUser(...args);
       }
@@ -53,13 +61,16 @@ export class ControlIdClient {
         controlid_ip: ov.ip ?? s.controlid_ip,
         controlid_port: String(ov.port ?? s.controlid_port ?? '80'),
         controlid_user: ov.username ?? ov.user ?? s.controlid_user,
-        controlid_password: ov.password ?? s.controlid_password,
+        controlid_password: resolveOvPass(ov.password, s.controlid_password),
         controlid_action_mode: ov.action_mode ?? s.controlid_action_mode,
         controlid_secbox_id: String(ov.secbox_id ?? s.controlid_secbox_id ?? '65793'),
         controlid_group_id: String(ov.group_id ?? s.controlid_group_id ?? '1'),
       };
     });
-    client._deviceOverride = override;
+    client._deviceOverride = {
+      ...override,
+      password: resolveOvPass(override.password, undefined),
+    };
 
     if (hasCustomGetConfig) {
       client.getConfig = () => {
@@ -74,7 +85,7 @@ export class ControlIdClient {
           ...base,
           baseUrl,
           user: ov.username ?? ov.user ?? base.user,
-          password: ov.password ?? base.password,
+          password: resolveOvPass(ov.password, base.password),
           actionMode: ov.action_mode ?? base.actionMode,
           secboxId: ov.secbox_id !== undefined ? Number(ov.secbox_id) : base.secboxId,
           groupId: ov.group_id !== undefined ? Number(ov.group_id) : base.groupId,

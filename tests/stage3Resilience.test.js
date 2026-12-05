@@ -153,3 +153,20 @@ test('Stage3: ToletusClient.getTurnstileTelemetry e formatadores de alerta deskt
   assert.equal(restMsg.level, 'info');
   assert.match(restMsg.title, /reconectado/);
 });
+
+test('Stage3: ControlIdClient.forDevice ignora senha mascarada ****** e preserva credencial real', async () => {
+  const { ControlIdClient } = await import('../src/services/controlIdClient.js');
+  const root = new ControlIdClient(() => ({
+    controlid_ip: '192.168.0.129',
+    controlid_port: '81',
+    controlid_user: 'admin',
+    controlid_password: 'real-password',
+  }));
+  const maskedOverride = root.forDevice({ id: 1, ip: '192.168.0.129', port: 81, username: 'admin', password: '******' });
+  assert.equal(maskedOverride.getConfig().password, 'real-password');
+  const explicitOverride = root.forDevice({ id: 1, ip: '192.168.0.129', port: 81, username: 'admin', password: 'custom-reader-password' });
+  assert.equal(explicitOverride.getConfig().password, 'custom-reader-password');
+  // Chamada subsequente mascarada nao deve apagar a senha real em cache
+  const subsequentMasked = root.forDevice({ id: 1, ip: '192.168.0.129', port: 81, username: 'admin', password: '******' });
+  assert.equal(subsequentMasked.getConfig().password, 'custom-reader-password');
+});

@@ -169,7 +169,7 @@ export class HardwareMonitor {
 
       const readersReport = [];
       const readerErrors = [];
-      const activeReaders = this.deviceService.listReaders().filter((r) => r.active && r.ip);
+      const activeReaders = this.deviceService.listReaders({ includeSecret: true }).filter((r) => r.active && r.ip);
       const readerTargets = activeReaders.length > 0
         ? activeReaders
         : (cfg.controlid_ip ? [{ id: null, name: 'Leitor Principal', ip: cfg.controlid_ip, port: Number(cfg.controlid_port || 80) }] : []);
