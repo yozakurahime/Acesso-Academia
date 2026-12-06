@@ -208,3 +208,73 @@ test('Portal do Aluno mobile (390x844 e 360x800): 5 abas, Modo Foco, barra de de
 
   expect(errors).toEqual([]);
 });
+
+test('Configuracoes: busca multiplas maquininhas Point, ativa modo PDV em todas e alterna a ativa com apelido', async ({ page }) => {
+  const errors = trackErrors(page);
+  let terminalsState = [
+    { id: 'PAX_A910__SMART01', pos_id: 11, operating_mode: 'PDV', alias: '', active: true },
+    { id: 'NEWLAND_N950__SMART02', pos_id: 12, operating_mode: 'STANDALONE', alias: '', active: false },
+  ];
+
+  await page.route('**/api/gateways/mp/terminals', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(terminalsState),
+    });
+  });
+
+  await page.route('**/api/gateways/mp/terminals/setup', async (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.all) {
+      terminalsState = terminalsState.map((t) => ({ ...t, operating_mode: 'PDV' }));
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          operatingMode: 'PDV',
+          total: terminalsState.length,
+          updated: terminalsState.map((t) => t.id),
+          failed: [],
+          terminals: terminalsState,
+        }),
+      });
+      return;
+    }
+    const id = body?.terminal_id;
+    terminalsState = terminalsState.map((t) => (t.id === id ? { ...t, operating_mode: 'PDV' } : t));
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ terminalId: id, operatingMode: 'PDV' }),
+    });
+  });
+
+  await page.goto('/');
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator('.settings-nav-btn[data-settings-cat="integrations"]').click();
+  await expect(page.locator('#settings-gateways')).toBeVisible();
+
+  await page.locator('#btnListMpTerminals').click();
+  await expect(page.locator('#mpTerminalsList .mp-terminal-card')).toHaveCount(2);
+
+  await page.locator('#btnEnableAllPointPdv').click();
+  await expect(page.locator('#mpTerminalsList .mp-terminal-card .badge', { hasText: 'PDV' })).toHaveCount(2);
+
+  const aliasInput = page.locator('#mpTerminalsList input[data-terminal-alias="NEWLAND_N950__SMART02"]');
+  await aliasInput.fill('Balcão 2');
+  await page.locator('#mpTerminalsList button[data-pick-terminal="NEWLAND_N950__SMART02"]').click();
+
+  await expect(page.locator('#gwMpPointTerminalId')).toHaveValue('NEWLAND_N950__SMART02');
+  await expect(page.locator('#mpActiveTerminalSummary')).toContainText('Balcão 2 (NEWLAND_N950__SMART02)');
+  await expect(page.locator('#mpTerminalsList .mp-terminal-card.is-active')).toHaveCount(1);
+
+  await page.reload();
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator('.settings-nav-btn[data-settings-cat="integrations"]').click();
+  await expect(page.locator('#gwMpPointTerminalId')).toHaveValue('NEWLAND_N950__SMART02');
+  await expect(page.locator('#mpActiveTerminalSummary')).toContainText('Balcão 2 (NEWLAND_N950__SMART02)');
+  await expect(page.locator('#mpTerminalsList .mp-terminal-card')).toHaveCount(2);
+
+  expect(errors).toEqual([]);
+});

@@ -121,6 +121,71 @@ export class GatewayService {
     return String(terminalId || settings.mp_point_terminal_id || process.env.MP_POINT_TERMINAL_ID || '').trim();
   }
 
+  parseSavedPointTerminals(settings = this.store.getSettings()) {
+    try {
+      const raw = JSON.parse(settings?.mp_point_terminals_json || '[]');
+      if (!Array.isArray(raw)) return [];
+      const seen = new Set();
+      const out = [];
+      for (const t of raw) {
+        const id = String(t?.id || '').trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        out.push({
+          id,
+          alias: String(t?.alias || '').trim(),
+          operating_mode: String(t?.operating_mode || 'STANDALONE').trim().toUpperCase(),
+          pos_id: t?.pos_id != null && t.pos_id !== '' ? String(t.pos_id) : null,
+          store_id: t?.store_id != null && t.store_id !== '' ? String(t.store_id) : null,
+          external_pos_id: t?.external_pos_id != null && t.external_pos_id !== '' ? String(t.external_pos_id) : null,
+        });
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  getPointTerminalLabel(terminalId, settings = this.store.getSettings()) {
+    const id = String(terminalId || '').trim();
+    if (!id) return '';
+    const match = this.parseSavedPointTerminals(settings).find((t) => t.id === id);
+    return match?.alias || '';
+  }
+
+  _persistPointTerminals(terminals, settings = this.store.getSettings()) {
+    if (!Array.isArray(terminals) || typeof this.store?.updateSettings !== 'function') return terminals || [];
+    const saved = this.parseSavedPointTerminals(settings);
+    const aliasById = new Map(saved.map((t) => [t.id, t.alias || '']));
+    const seen = new Set();
+    const normalized = [];
+    for (const t of terminals) {
+      const id = String(t?.id || '').trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      normalized.push({
+        id,
+        alias: String(t?.alias ?? aliasById.get(id) ?? '').trim(),
+        operating_mode: String(t?.operating_mode || 'STANDALONE').trim().toUpperCase(),
+        pos_id: t?.pos_id != null && t.pos_id !== '' ? String(t.pos_id) : null,
+        store_id: t?.store_id != null && t.store_id !== '' ? String(t.store_id) : null,
+        external_pos_id: t?.external_pos_id != null && t.external_pos_id !== '' ? String(t.external_pos_id) : null,
+      });
+    }
+    try {
+      this.store.updateSettings({ mp_point_terminals_json: JSON.stringify(normalized) });
+    } catch {
+      // Ignore read-only settings store errors
+    }
+    return normalized;
+  }
+
+  _attachPointTerminalMeta(row, settings = this.store.getSettings()) {
+    if (!row) return row;
+    const alias = this.getPointTerminalLabel(row.terminal_id, settings);
+    return { ...row, terminal_alias: alias || null };
+  }
+
   listCharges(limit = 20) {
     return this.store.all(
       `SELECT gc.*, m.name AS member_name, p.name AS plan_name
@@ -1113,14 +1178,35 @@ export class GatewayService {
   // --- Mercado Pago Point Smart ---
 
   async listPointTerminals() {
-    const headers = this.getPointAuth();
+    const settings = this.store.getSettings();
+    const headers = this.getPointAuth(settings);
     const res = await this.mpFetchWithRetry('https://api.mercadopago.com/terminals/v1/list', { headers, signal: AbortSignal.timeout(15000) });
     const data = (await this.safeJson(res)) || {};
     if (!res.ok) {
       const detail = data?.message || data?.errors?.[0]?.message || data?.cause?.[0]?.description || '';
       throw this._badRequest(detail ? `${detail} (HTTP ${res.status})` : `Erro ao listar maquininhas Point (HTTP ${res.status})`);
     }
-    return data?.data?.terminals || data?.terminals || (Array.isArray(data?.data) ? data.data : []);
+    const rawTerminals = data?.data?.terminals || data?.terminals || (Array.isArray(data?.data) ? data.data : []);
+    const activeId = this.getPointTerminalId(null, settings);
+    const merged = this._persistPointTerminals(rawTerminals, settings);
+    return merged.map((t) => ({
+      ...t,
+      active: Boolean(activeId && t.id === activeId),
+    }));
+  }
+
+  _markSavedTerminalsMode(ids, mode) {
+    if (!Array.isArray(ids) || !ids.length) return;
+    const idSet = new Set(ids);
+    const settings = this.store.getSettings();
+    const saved = this.parseSavedPointTerminals(settings);
+    const next = saved.map((t) => (idSet.has(t.id) ? { ...t, operating_mode: mode } : t));
+    for (const id of ids) {
+      if (!next.some((t) => t.id === id)) {
+        next.push({ id, alias: '', operating_mode: mode, pos_id: null, store_id: null, external_pos_id: null });
+      }
+    }
+    this._persistPointTerminals(next, settings);
   }
 
   async setPointTerminalMode(terminalId, operatingMode = 'PDV') {
@@ -1145,11 +1231,97 @@ export class GatewayService {
       const detail = data?.message || data?.errors?.[0]?.message || data?.cause?.[0]?.description || '';
       throw this._badRequest(detail ? `${detail} (HTTP ${res.status})` : `Erro ao configurar modo da maquininha (HTTP ${res.status})`);
     }
+    this._markSavedTerminalsMode([id], mode);
     return { terminalId: id, operatingMode: mode, data };
   }
 
+  async setPointTerminalsMode({ terminalIds = null, all = false, operatingMode = 'PDV' } = {}) {
+    const settings = this.store.getSettings();
+    const headers = this.getPointAuth(settings);
+    const mode = ['PDV', 'STANDALONE'].includes(String(operatingMode).toUpperCase())
+      ? String(operatingMode).toUpperCase()
+      : 'PDV';
+
+    let ids = Array.isArray(terminalIds)
+      ? [...new Set(terminalIds.map((item) => String(item || '').trim()).filter(Boolean))]
+      : [];
+    if (!ids.length && all) {
+      const discovered = await this.listPointTerminals();
+      ids = discovered.map((t) => t.id).filter(Boolean);
+    }
+    if (!ids.length) {
+      const single = this.getPointTerminalId(null, settings);
+      if (single) ids = [single];
+    }
+    if (!ids.length) {
+      throw this._badRequest('Nenhuma maquininha Point encontrada na conta Mercado Pago.');
+    }
+
+    const res = await this.fetch('https://api.mercadopago.com/terminals/v1/setup', {
+      method: 'PATCH',
+      headers,
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        terminals: ids.map((id) => ({ id, operating_mode: mode })),
+      }),
+    });
+    const data = (await this.safeJson(res)) || {};
+    if (res.ok) {
+      this._markSavedTerminalsMode(ids, mode);
+      const updatedSettings = this.store.getSettings();
+      const activeId = this.getPointTerminalId(null, updatedSettings);
+      const terminals = this.parseSavedPointTerminals(updatedSettings).map((t) => ({
+        ...t,
+        active: Boolean(activeId && t.id === activeId),
+      }));
+      return {
+        operatingMode: mode,
+        total: ids.length,
+        updated: ids,
+        failed: [],
+        terminals,
+        data,
+      };
+    }
+
+    // Se a chamada em lote falhar com múltiplas maquininhas, tenta individualmente para isolar eventual erro de um caixa
+    if (ids.length > 1) {
+      const updated = [];
+      const failed = [];
+      for (const id of ids) {
+        try {
+          await this.setPointTerminalMode(id, mode);
+          updated.push(id);
+        } catch (err) {
+          failed.push({ id, error: err?.message || 'Erro ao configurar terminal' });
+        }
+      }
+      if (!updated.length) {
+        const firstErr = failed[0]?.error || 'Erro ao configurar maquininhas em modo PDV.';
+        throw this._badRequest(firstErr);
+      }
+      const updatedSettings = this.store.getSettings();
+      const activeId = this.getPointTerminalId(null, updatedSettings);
+      const terminals = this.parseSavedPointTerminals(updatedSettings).map((t) => ({
+        ...t,
+        active: Boolean(activeId && t.id === activeId),
+      }));
+      return {
+        operatingMode: mode,
+        total: ids.length,
+        updated,
+        failed,
+        terminals,
+      };
+    }
+
+    const detail = data?.message || data?.errors?.[0]?.message || data?.cause?.[0]?.description || '';
+    throw this._badRequest(detail ? `${detail} (HTTP ${res.status})` : `Erro ao configurar modo da maquininha (HTTP ${res.status})`);
+  }
+
   listPointOrders(limit = 20) {
-    return this.store.all(
+    const settings = this.store.getSettings();
+    const rows = this.store.all(
       `SELECT po.*, m.name AS member_name, p.name AS plan_name
        FROM point_orders po
        JOIN members m ON m.id = po.member_id
@@ -1158,10 +1330,11 @@ export class GatewayService {
        LIMIT ?`,
       [Number(limit)],
     );
+    return rows.map((row) => this._attachPointTerminalMeta(row, settings));
   }
 
   getPointOrderById(id) {
-    return this.store.get(
+    const row = this.store.get(
       `SELECT po.*, m.name AS member_name, p.name AS plan_name
        FROM point_orders po
        JOIN members m ON m.id = po.member_id
@@ -1169,6 +1342,7 @@ export class GatewayService {
        WHERE po.id = ?`,
       [Number(id)],
     );
+    return this._attachPointTerminalMeta(row);
   }
 
   getStoneAuth(settings = this.store.getSettings()) {

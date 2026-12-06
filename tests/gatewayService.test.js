@@ -1120,3 +1120,105 @@ test('P0-3: _markPointOrderPaid trata troca intencional para plano mais barato c
   assert.equal(checkoutCharge.plan_id, expensivePlan.id, 'Checkout do portal/WhatsApp deve manter allowPlanChange=false');
   assert.equal(checkoutCharge.amount_cents, expensivePlan.price_cents);
 });
+
+test('Mercado Pago Point multi-maquininha: ativa PDV em todas, preserva apelidos e envia cobranças só para a ativa', async () => {
+  const store = await DatabaseStore.create(null);
+  store.updateSettings({
+    controlid_mock_mode: 'true',
+    mp_access_token: 'APP_USR_MULTI',
+    mp_point_terminal_id: 'PAX_A910__SMART01',
+    mp_point_terminals_json: JSON.stringify([
+      { id: 'PAX_A910__SMART01', alias: 'Recepção 1', operating_mode: 'STANDALONE' },
+      { id: 'NEWLAND_N950__SMART02', alias: 'Balcão 2', operating_mode: 'STANDALONE' },
+    ]),
+  });
+  const controlId = new ControlIdClient(() => store.getSettings());
+  const accessService = new AccessService(store, controlId);
+  const plan = accessService.listPlans().find((p) => p.price_cents > 0) || accessService.listPlans()[0];
+  const member = await accessService.createMember({ name: 'Marina Multi Point', document: '52998224725', plan_id: plan.id });
+
+  const setups = [];
+  const createdOrders = [];
+  const canceledOrders = [];
+  let seq = 0;
+
+  const fetchMock = async (url, opts = {}) => {
+    const method = opts.method || 'GET';
+    if (url.endsWith('/terminals/v1/list')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            terminals: [
+              { id: 'PAX_A910__SMART01', pos_id: 101, store_id: 1, operating_mode: 'STANDALONE' },
+              { id: 'NEWLAND_N950__SMART02', pos_id: 102, store_id: 1, operating_mode: 'PDV' },
+            ],
+          },
+        }),
+      };
+    }
+    if (url.endsWith('/terminals/v1/setup') && method === 'PATCH') {
+      const payload = JSON.parse(opts.body || '{}');
+      setups.push(payload);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ terminals: payload.terminals }),
+      };
+    }
+    if (url.endsWith('/v1/orders') && method === 'POST') {
+      seq += 1;
+      const body = JSON.parse(opts.body || '{}');
+      createdOrders.push(body);
+      return { ok: true, status: 201, json: async () => ({ id: `ORD_MULTI_${seq}`, status: 'created' }) };
+    }
+    if (url.includes('/v1/orders/ORD_MULTI_') && url.endsWith('/cancel') && method === 'POST') {
+      canceledOrders.push(url);
+      return { ok: true, status: 200, json: async () => ({ status: 'canceled' }) };
+    }
+    if (url.includes('/v1/orders/ORD_MULTI_') && method === 'GET') {
+      return { ok: true, status: 200, json: async () => ({ id: 'ORD_MULTI_1', status: 'created' }) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  const gw = new GatewayService(store, accessService, { fetchFn: fetchMock });
+
+  // 1) Lista ambas preservando apelidos e indicando qual é a ativa
+  const listed = await gw.listPointTerminals();
+  assert.equal(listed.length, 2);
+  assert.equal(listed[0].alias, 'Recepção 1');
+  assert.equal(listed[0].active, true);
+  assert.equal(listed[1].alias, 'Balcão 2');
+  assert.equal(listed[1].active, false);
+
+  // 2) Ativa modo PDV em ambas de uma vez
+  const setupRes = await gw.setPointTerminalsMode({ all: true, operatingMode: 'PDV' });
+  assert.equal(setupRes.updated.length, 2);
+  assert.equal(setupRes.failed.length, 0);
+  assert.deepEqual(
+    setups[0].terminals,
+    [
+      { id: 'PAX_A910__SMART01', operating_mode: 'PDV' },
+      { id: 'NEWLAND_N950__SMART02', operating_mode: 'PDV' },
+    ],
+  );
+  const persisted = gw.parseSavedPointTerminals();
+  assert.ok(persisted.every((t) => t.operating_mode === 'PDV'));
+  assert.equal(persisted[0].alias, 'Recepção 1');
+
+  // 3) Com a 1ª ativa, cobrança vai só para SMART01 e traz terminal_alias
+  const ord1 = await gw.createPointOrder({ member_id: member.id, plan_id: plan.id, payment_method: 'credit' });
+  assert.equal(ord1.terminal_id, 'PAX_A910__SMART01');
+  assert.equal(ord1.terminal_alias, 'Recepção 1');
+  assert.equal(createdOrders[0].config.point.terminal_id, 'PAX_A910__SMART01');
+
+  // 4) Troca a maquininha ativa nas configurações para SMART02 -> nova cobrança cancela pendente da 1ª e envia só para SMART02
+  store.updateSettings({ mp_point_terminal_id: 'NEWLAND_N950__SMART02' });
+  const ord2 = await gw.createPointOrder({ member_id: member.id, plan_id: plan.id, payment_method: 'credit' });
+  assert.equal(canceledOrders.length, 1);
+  assert.equal(ord2.terminal_id, 'NEWLAND_N950__SMART02');
+  assert.equal(ord2.terminal_alias, 'Balcão 2');
+  assert.equal(createdOrders[1].config.point.terminal_id, 'NEWLAND_N950__SMART02');
+});

@@ -7,7 +7,7 @@
   <title>Academia Oxigênio | Recepção</title>
   <link rel="manifest" href="/admin-manifest.json" />
   <link rel="icon" href="/oxigenio.jpg" />
-  <link rel="stylesheet" href="/styles.css?v=20261121.2" />
+  <link rel="stylesheet" href="/styles.css?v=20261205.3" />
   <link rel="stylesheet" href="/admin.css?v=20261121.2" />
   <link rel="stylesheet" href="/admin-operations.css?v=20261121.2" />
 </head>
@@ -2140,15 +2140,17 @@
                     <label>Access Token online <input type="password" id="gwMpToken" placeholder="APP_USR-..." /></label>
                     <label>Public Key (Checkout no portal) <input type="text" id="gwMpPublicKey" placeholder="APP_USR-..." /></label>
                     <label>Access Token da Point (opcional) <input type="password" id="gwMpPointToken" placeholder="Usa o token online se vazio" /></label>
-                    <label>ID da Maquininha Point <input type="text" id="gwMpPointTerminalId" placeholder="Ex: NEWLAND_N950__..." /></label>
+                    <label>ID da Maquininha Point Ativa <input type="text" id="gwMpPointTerminalId" placeholder="Ex: NEWLAND_N950__..." /></label>
                     <label>Segredo do Webhook online <input type="password" id="gwMpWebhookSecret" autocomplete="new-password" /></label>
                     <label>Segredo do Webhook Point (opcional) <input type="password" id="gwMpPointWebhookSecret" autocomplete="new-password" /></label>
                   </div>
                   <div class="inline-actions" style="margin-top:12px;">
                     <button type="button" id="btnListMpTerminals" class="btn btn-secondary btn-sm">Buscar maquininhas Point</button>
-                    <button type="button" id="btnEnablePointPdv" class="btn btn-secondary btn-sm">Ativar modo PDV na maquininha</button>
+                    <button type="button" id="btnEnableAllPointPdv" class="btn btn-secondary btn-sm">Ativar modo PDV em todas</button>
+                    <button type="button" id="btnEnablePointPdv" class="btn btn-secondary btn-sm">Ativar modo PDV na ativa</button>
                   </div>
-                  <div id="mpTerminalsList" class="billing-queue" style="margin-top:10px;"></div>
+                  <p id="mpActiveTerminalSummary" class="muted" style="margin:8px 0 0;font-size:12.5px;"></p>
+                  <div id="mpTerminalsList" class="billing-queue mp-terminals-list" style="margin-top:10px;"></div>
                 </div>
 
                 <div class="settings-subblock">
@@ -3105,7 +3107,7 @@
     <div class="modal-card" style="max-width:460px;text-align:center;">
       <div class="point-wait-spinner" aria-hidden="true"></div>
       <h2 id="pointWaitTitle" style="margin:12px 0 6px;">Esperando o pagamento na maquininha</h2>
-      <p id="pointWaitSubtitle" class="muted" style="margin:0 0 12px;">Passe o cartão ou aproxime o Pix na Smart Pro 2…</p>
+      <p id="pointWaitSubtitle" class="muted" style="margin:0 0 12px;">Passe o cartão ou aproxime o Pix na maquininha ativa…</p>
       <div class="panel" style="margin:0 0 16px;padding:12px;text-align:left;background:var(--surface-alt);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <span class="muted">Valor enviado</span>
@@ -3135,7 +3137,7 @@
   <script src="/exercises.js?v=20261205.2" defer></script>
   <script src="/exercise-catalog.js?v=20261114.5" defer></script>
   <script src="/receipt-print.js?v=20261121.2" defer></script>
-  <script src="/app.js?v=20261205.2" defer></script>
+  <script src="/app.js?v=20261205.3" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
   <script src="/js/finance-reports.js?v=20261125.1" defer></script>
   <script src="/js/settings-ux.js?v=20261205.1" defer></script>

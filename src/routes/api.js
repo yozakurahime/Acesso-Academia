@@ -93,6 +93,7 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'mp_webhook_secret',
   'mp_point_webhook_secret',
   'mp_point_terminal_id',
+  'mp_point_terminals_json',
   'pos_provider',
   'stone_enabled',
   'stone_api_key',
@@ -1614,6 +1615,42 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       if (payload.toletus_port !== undefined && String(payload.toletus_port).trim() !== '') {
         validatePort(payload.toletus_port, 'Porta da Toletus');
       }
+      if (payload.mp_point_terminal_id !== undefined) {
+        payload.mp_point_terminal_id = String(payload.mp_point_terminal_id || '').trim().slice(0, 128);
+      }
+      if (payload.mp_point_terminals_json !== undefined) {
+        const rawList = Array.isArray(payload.mp_point_terminals_json)
+          ? payload.mp_point_terminals_json
+          : (() => {
+              const txt = String(payload.mp_point_terminals_json || '').trim();
+              if (!txt) return [];
+              try {
+                return JSON.parse(txt);
+              } catch {
+                throw Object.assign(new Error('Lista de maquininhas Point inválida.'), { statusCode: 400 });
+              }
+            })();
+        if (!Array.isArray(rawList)) {
+          throw Object.assign(new Error('Lista de maquininhas Point inválida.'), { statusCode: 400 });
+        }
+        const seenIds = new Set();
+        const sanitized = [];
+        for (const item of rawList) {
+          const id = String(item?.id || '').trim().slice(0, 128);
+          if (!id || seenIds.has(id)) continue;
+          seenIds.add(id);
+          sanitized.push({
+            id,
+            alias: String(item?.alias || '').trim().slice(0, 60),
+            operating_mode: String(item?.operating_mode || 'PDV').trim().toUpperCase() || 'PDV',
+            pos_id: item?.pos_id != null && item.pos_id !== '' ? String(item.pos_id).trim().slice(0, 64) : null,
+            store_id: item?.store_id != null && item.store_id !== '' ? String(item.store_id).trim().slice(0, 64) : null,
+            external_pos_id: item?.external_pos_id != null && item.external_pos_id !== '' ? String(item.external_pos_id).trim().slice(0, 80) : null,
+          });
+          if (sanitized.length >= 50) break;
+        }
+        payload.mp_point_terminals_json = JSON.stringify(sanitized);
+      }
       const updated = store.updateSettings(payload);
       auditService?.log({
         actorUser: req.authUser,
@@ -2998,7 +3035,17 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireReception,
     handle(async (req, res) => {
       if (!gatewayService) throw new Error('Gateway de pagamento não inicializado.');
-      res.json(await gatewayService.setPointTerminalMode(req.body?.terminal_id, req.body?.operating_mode || 'PDV'));
+      const body = req.body || {};
+      if (body.all === true || Array.isArray(body.terminal_ids)) {
+        return res.json(
+          await gatewayService.setPointTerminalsMode({
+            terminalIds: body.terminal_ids,
+            all: Boolean(body.all),
+            operatingMode: body.operating_mode || 'PDV',
+          }),
+        );
+      }
+      res.json(await gatewayService.setPointTerminalMode(body.terminal_id, body.operating_mode || 'PDV'));
     }),
   );
 

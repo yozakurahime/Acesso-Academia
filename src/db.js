@@ -1396,6 +1396,7 @@ export class DatabaseStore {
       mp_public_key: process.env.MP_PUBLIC_KEY || '',
       mp_point_access_token: process.env.MP_POINT_ACCESS_TOKEN || '',
       mp_point_terminal_id: process.env.MP_POINT_TERMINAL_ID || '',
+      mp_point_terminals_json: '[]',
       fee_point_debit_pct: '0.74',
       fee_point_credit_pct: '0.74',
       fee_point_pix_pct: '0',

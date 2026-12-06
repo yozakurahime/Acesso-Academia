@@ -28,6 +28,8 @@ const state = {
   activeTab: 'balcao',
   authRole: 'admin',
   dirtyTabs: { members: false, billing: false, staff: false },
+  mpPointActiveTerminalId: '',
+  mpPointTerminals: [],
 };
 
 const ROLE_RESTRICTED_ADMIN_SELECTORS = [
@@ -5974,6 +5976,10 @@ async function loadSettings() {
   document.getElementById('gwMpWebhookSecret').value = s.mp_webhook_secret || '';
   document.getElementById('gwMpPointWebhookSecret').value = s.mp_point_webhook_secret || '';
   document.getElementById('gwMpPointTerminalId').value = s.mp_point_terminal_id || '';
+  state.mpPointActiveTerminalId = s.mp_point_terminal_id || '';
+  state.mpPointTerminals = parseSavedPointTerminalsJson(s.mp_point_terminals_json);
+  renderMpActiveTerminalSummary();
+  renderMpTerminalsList();
   document.getElementById('gwStoneApiKey').value = s.stone_api_key || '';
   document.getElementById('gwStoneSerial').value = s.stone_terminal_serial || '';
   document.getElementById('gwStoneWebhookSecret').value = s.stone_webhook_secret || '';
@@ -7645,10 +7651,17 @@ function openPointWaitModal(order, targetLabel, { isCart = false } = {}) {
   activePointWaitOrderId = order.id;
   activePointWaitIsCart = Boolean(isCart);
   const amountEl = document.getElementById('pointWaitAmount');
+  const subtitleEl = document.getElementById('pointWaitSubtitle');
   const targetEl = document.getElementById('pointWaitTarget');
   const statusEl = document.getElementById('pointWaitStatus');
   if (amountEl) amountEl.textContent = fmtMoney(order.amount_cents || 0);
-  if (targetEl) targetEl.textContent = targetLabel || order.member_name || 'Cobrança na Smart Pro 2';
+  if (subtitleEl) {
+    const machineLabel = order.terminal_alias
+      ? `${order.terminal_alias} (${order.terminal_id})`
+      : (order.terminal_id ? getPointTerminalDisplayName(order.terminal_id) : 'maquininha ativa');
+    subtitleEl.textContent = `Passe o cartão ou aproxime o Pix em: ${machineLabel}…`;
+  }
+  if (targetEl) targetEl.textContent = targetLabel || order.member_name || 'Cobrança na maquininha';
   if (statusEl) statusEl.textContent = 'Aguardando confirmação automática…';
   showModal('pointWaitModal', 'btnPointWaitCheck');
 }
@@ -8079,6 +8092,7 @@ document.getElementById('gatewaysForm')?.addEventListener('submit', async (e) =>
           mp_webhook_secret: document.getElementById('gwMpWebhookSecret').value.trim(),
           mp_point_webhook_secret: document.getElementById('gwMpPointWebhookSecret').value.trim(),
           mp_point_terminal_id: document.getElementById('gwMpPointTerminalId').value.trim(),
+          mp_point_terminals_json: JSON.stringify(collectPointTerminalsForSave()),
           stone_api_key: document.getElementById('gwStoneApiKey').value.trim(),
           stone_terminal_serial: document.getElementById('gwStoneSerial').value.trim(),
           stone_webhook_secret: document.getElementById('gwStoneWebhookSecret').value.trim(),
@@ -8099,6 +8113,11 @@ document.getElementById('gatewaysForm')?.addEventListener('submit', async (e) =>
       document.getElementById('gwMpPointToken').value = settings.mp_point_access_token || '';
       document.getElementById('gwMpWebhookSecret').value = settings.mp_webhook_secret || '';
       document.getElementById('gwMpPointWebhookSecret').value = settings.mp_point_webhook_secret || '';
+      document.getElementById('gwMpPointTerminalId').value = settings.mp_point_terminal_id || '';
+      state.mpPointActiveTerminalId = settings.mp_point_terminal_id || '';
+      state.mpPointTerminals = parseSavedPointTerminalsJson(settings.mp_point_terminals_json);
+      renderMpActiveTerminalSummary();
+      renderMpTerminalsList();
       document.getElementById('gwStoneApiKey').value = settings.stone_api_key || '';
       document.getElementById('gwStoneSerial').value = settings.stone_terminal_serial || '';
       document.getElementById('gwStoneWebhookSecret').value = settings.stone_webhook_secret || '';
@@ -8129,7 +8148,7 @@ async function loadPointOrders() {
       <div class="billing-member" style="cursor:default;flex-wrap:wrap;gap:8px;">
         <div>
           <strong>${escapeHtml(o.member_name)}</strong> · ${fmtMoney(o.amount_cents)} ${badge}
-          <div class="muted" style="font-size:12px;">Terminal: ${escapeHtml(o.terminal_id)} · ${escapeHtml(o.created_at)}</div>
+          <div class="muted" style="font-size:12px;">Terminal: ${escapeHtml(o.terminal_alias ? `${o.terminal_alias} (${o.terminal_id})` : o.terminal_id)} · ${escapeHtml(o.created_at)}</div>
         </div>
         <div class="inline-actions">
           ${o.status === 'pending' ? `<button type="button" class="btn btn-success btn-sm" data-check-point="${o.id}">Verificar</button>` : ''}
@@ -8591,6 +8610,111 @@ document.getElementById('pointOrdersList')?.addEventListener('click', async (e) 
   }
 });
 
+function parseSavedPointTerminalsJson(rawJson) {
+  try {
+    const parsed = Array.isArray(rawJson) ? rawJson : JSON.parse(rawJson || '[]');
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const t of parsed) {
+      const id = String(t?.id || '').trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        alias: String(t?.alias || '').trim(),
+        operating_mode: String(t?.operating_mode || 'STANDALONE').trim().toUpperCase(),
+        pos_id: t?.pos_id != null && t.pos_id !== '' ? String(t.pos_id) : null,
+        store_id: t?.store_id != null && t.store_id !== '' ? String(t.store_id) : null,
+        external_pos_id: t?.external_pos_id != null && t.external_pos_id !== '' ? String(t.external_pos_id) : null,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function getPointTerminalDisplayName(terminalId) {
+  const id = String(terminalId || '').trim();
+  if (!id) return '';
+  const match = (state.mpPointTerminals || []).find((t) => t.id === id);
+  return match?.alias ? `${match.alias} (${id})` : id;
+}
+
+function collectPointTerminalsForSave() {
+  const list = Array.isArray(state.mpPointTerminals) ? state.mpPointTerminals.map((t) => ({ ...t })) : [];
+  document.querySelectorAll('#mpTerminalsList input[data-terminal-alias]').forEach((inp) => {
+    const id = String(inp.dataset.terminalAlias || '').trim();
+    if (!id) return;
+    const alias = inp.value.trim();
+    const existing = list.find((t) => t.id === id);
+    if (existing) existing.alias = alias;
+  });
+  const activeId = document.getElementById('gwMpPointTerminalId')?.value?.trim() || '';
+  if (activeId && !list.some((t) => t.id === activeId)) {
+    list.push({ id: activeId, alias: '', operating_mode: 'PDV', pos_id: null, store_id: null, external_pos_id: null });
+  }
+  return list;
+}
+
+function renderMpActiveTerminalSummary() {
+  const summaryEl = document.getElementById('mpActiveTerminalSummary');
+  if (!summaryEl) return;
+  const activeId = document.getElementById('gwMpPointTerminalId')?.value?.trim() || state.mpPointActiveTerminalId || '';
+  if (!activeId) {
+    summaryEl.innerHTML = 'Nenhuma maquininha ativa selecionada. Busque as máquinas da sua conta Mercado Pago ou informe o ID acima.';
+    return;
+  }
+  const activeTerm = (state.mpPointTerminals || []).find((t) => t.id === activeId);
+  const modeWarn = activeTerm && activeTerm.operating_mode !== 'PDV'
+    ? ' <span class="badge badge-pending">Ative o modo PDV nesta máquina</span>'
+    : '';
+  summaryEl.innerHTML = `Maquininha ativa para novas cobranças: <strong>${escapeHtml(getPointTerminalDisplayName(activeId))}</strong>${modeWarn}`;
+}
+
+function renderMpTerminalsList(terminals = state.mpPointTerminals) {
+  const container = document.getElementById('mpTerminalsList');
+  if (!container) return;
+  const list = Array.isArray(terminals) ? terminals : [];
+  const activeId = document.getElementById('gwMpPointTerminalId')?.value?.trim() || state.mpPointActiveTerminalId || '';
+  if (!list.length) {
+    container.innerHTML = '<div class="muted" style="font-size:12.5px;">Clique em <strong>Buscar maquininhas Point</strong> para listar todas as maquininhas vinculadas à sua conta Mercado Pago.</div>';
+    return;
+  }
+  container.innerHTML = list
+    .map((t) => {
+      const isActive = Boolean(activeId && t.id === activeId);
+      const isPdv = String(t.operating_mode || '').toUpperCase() === 'PDV';
+      const title = t.alias ? `${t.alias}` : t.id;
+      const metaParts = [];
+      if (t.alias) metaParts.push(`ID: ${t.id}`);
+      if (t.pos_id) metaParts.push(`Caixa MP #${t.pos_id}`);
+      if (t.external_pos_id) metaParts.push(`Ref: ${t.external_pos_id}`);
+      return `
+        <div class="billing-member mp-terminal-card${isActive ? ' is-active' : ''}">
+          <div class="mp-terminal-info">
+            <div class="mp-terminal-title-row">
+              <strong>${escapeHtml(title)}</strong>
+              <span class="badge ${isPdv ? 'badge-active' : 'badge-pending'}">${escapeHtml(t.operating_mode || 'STANDALONE')}</span>
+              ${isActive ? '<span class="badge badge-active">Ativa nas cobranças</span>' : ''}
+            </div>
+            ${metaParts.length ? `<div class="mp-terminal-meta">${escapeHtml(metaParts.join(' · '))}</div>` : ''}
+            <div class="mp-terminal-alias-row">
+              <input type="text" class="mp-terminal-alias-input" data-terminal-alias="${escapeHtml(t.id)}" value="${escapeHtml(t.alias || '')}" maxlength="40" placeholder="Apelido (ex: Balcão 1)" aria-label="Apelido da maquininha ${escapeHtml(t.id)}" />
+            </div>
+          </div>
+          <div class="mp-terminal-actions">
+            ${isActive
+              ? '<button type="button" class="btn btn-secondary btn-sm" disabled>✓ Ativa</button>'
+              : `<button type="button" class="btn btn-primary btn-sm" data-pick-terminal="${escapeHtml(t.id)}">Usar como ativa</button>`}
+            <button type="button" class="btn btn-secondary btn-sm" data-enable-pdv-terminal="${escapeHtml(t.id)}">${isPdv ? 'Reativar PDV' : 'Ativar PDV'}</button>
+          </div>
+        </div>`;
+    })
+    .join('');
+}
+
 async function saveMpCredentialsIfEdited() {
   const token = document.getElementById('gwMpToken')?.value?.trim() || '';
   const terminalId = document.getElementById('gwMpPointTerminalId')?.value?.trim() || '';
@@ -8604,40 +8728,143 @@ async function saveMpCredentialsIfEdited() {
   }
 }
 
+document.getElementById('gwMpPointTerminalId')?.addEventListener('input', () => {
+  renderMpActiveTerminalSummary();
+  renderMpTerminalsList();
+});
+
 document.getElementById('btnListMpTerminals')?.addEventListener('click', async (e) => {
-  const container = document.getElementById('mpTerminalsList');
   await withLoading(e.currentTarget, async () => {
     try {
       await saveMpCredentialsIfEdited();
       const terminals = await api('/api/gateways/mp/terminals');
-      if (!terminals.length) {
-        container.innerHTML = '<div class="muted">Nenhuma maquininha Point encontrada nesta conta.</div>';
-        return;
+      state.mpPointTerminals = Array.isArray(terminals) ? terminals : [];
+      if (!document.getElementById('gwMpPointTerminalId').value.trim() && state.mpPointTerminals.length === 1) {
+        const onlyId = state.mpPointTerminals[0].id;
+        document.getElementById('gwMpPointTerminalId').value = onlyId;
+        state.mpPointActiveTerminalId = onlyId;
+        await api('/api/settings', {
+          method: 'PUT',
+          body: JSON.stringify({ mp_point_terminal_id: onlyId }),
+        });
       }
-      container.innerHTML = terminals
-        .map(
-          (t) => `
-          <div class="billing-member" style="cursor:default;">
-            <div>
-              <strong>${escapeHtml(t.id)}</strong>
-              <span class="badge ${t.operating_mode === 'PDV' ? 'badge-active' : 'badge-pending'}">${escapeHtml(t.operating_mode || 'STANDALONE')}</span>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" data-pick-terminal="${escapeHtml(t.id)}">Selecionar</button>
-          </div>`,
-        )
-        .join('');
+      renderMpActiveTerminalSummary();
+      renderMpTerminalsList();
+      if (!state.mpPointTerminals.length) {
+        showToast('Nenhuma maquininha Point encontrada nesta conta.', true);
+      } else {
+        showToast(`${state.mpPointTerminals.length} maquininha(s) carregada(s)! Escolha qual ficará ativa para cobranças.`);
+      }
     } catch (err) {
       showToast(err.message, true);
     }
   });
 });
 
-document.getElementById('mpTerminalsList')?.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-pick-terminal]');
-  if (btn) {
-    document.getElementById('gwMpPointTerminalId').value = btn.dataset.pickTerminal;
-    showToast('Maquininha selecionada! Clique em "Salvar credenciais de pagamento".');
+document.getElementById('mpTerminalsList')?.addEventListener('change', async (e) => {
+  const aliasInput = e.target.closest('input[data-terminal-alias]');
+  if (!aliasInput) return;
+  try {
+    const updatedList = collectPointTerminalsForSave();
+    const res = await api('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ mp_point_terminals_json: JSON.stringify(updatedList) }),
+    });
+    state.mpPointTerminals = parseSavedPointTerminalsJson(res.mp_point_terminals_json);
+    renderMpActiveTerminalSummary();
+    renderMpTerminalsList();
+    showToast('Apelido da maquininha salvo!');
+  } catch (err) {
+    showToast(err.message, true);
   }
+});
+
+document.getElementById('mpTerminalsList')?.addEventListener('click', async (e) => {
+  const pickBtn = e.target.closest('button[data-pick-terminal]');
+  if (pickBtn) {
+    const terminalId = String(pickBtn.dataset.pickTerminal || '').trim();
+    if (!terminalId) return;
+    await withLoading(pickBtn, async () => {
+      try {
+        document.getElementById('gwMpPointTerminalId').value = terminalId;
+        const updatedList = collectPointTerminalsForSave();
+        const saved = await api('/api/settings', {
+          method: 'PUT',
+          body: JSON.stringify({
+            mp_point_terminal_id: terminalId,
+            mp_point_terminals_json: JSON.stringify(updatedList),
+          }),
+        });
+        state.mpPointActiveTerminalId = saved.mp_point_terminal_id || terminalId;
+        state.mpPointTerminals = parseSavedPointTerminalsJson(saved.mp_point_terminals_json);
+        renderMpActiveTerminalSummary();
+        renderMpTerminalsList();
+        const selected = state.mpPointTerminals.find((t) => t.id === terminalId);
+        const label = getPointTerminalDisplayName(terminalId);
+        if (selected && selected.operating_mode !== 'PDV') {
+          showToast(`Maquininha ativa: ${label}. Ative o modo PDV nela para receber cobranças.`);
+        } else {
+          showToast(`Maquininha ativa alterada para ${label}! Todas as cobranças irão para ela.`);
+        }
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+    return;
+  }
+
+  const pdvBtn = e.target.closest('button[data-enable-pdv-terminal]');
+  if (pdvBtn) {
+    const terminalId = String(pdvBtn.dataset.enablePdvTerminal || '').trim();
+    if (!terminalId) return;
+    await withLoading(pdvBtn, async () => {
+      try {
+        await saveMpCredentialsIfEdited();
+        await api('/api/gateways/mp/terminals/setup', {
+          method: 'POST',
+          body: JSON.stringify({ terminal_id: terminalId, operating_mode: 'PDV' }),
+        });
+        state.mpPointTerminals = collectPointTerminalsForSave().map((t) => (
+          t.id === terminalId ? { ...t, operating_mode: 'PDV' } : t
+        ));
+        renderMpActiveTerminalSummary();
+        renderMpTerminalsList();
+        showToast(`Modo PDV ativado em ${getPointTerminalDisplayName(terminalId)}! Reinicie a maquininha para aplicar.`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  }
+});
+
+document.getElementById('btnEnableAllPointPdv')?.addEventListener('click', async (e) => {
+  await withLoading(e.currentTarget, async () => {
+    try {
+      await saveMpCredentialsIfEdited();
+      const knownIds = collectPointTerminalsForSave().map((t) => t.id).filter(Boolean);
+      const res = await api('/api/gateways/mp/terminals/setup', {
+        method: 'POST',
+        body: JSON.stringify({
+          all: true,
+          ...(knownIds.length ? { terminal_ids: knownIds } : {}),
+          operating_mode: 'PDV',
+        }),
+      });
+      if (Array.isArray(res.terminals)) {
+        state.mpPointTerminals = parseSavedPointTerminalsJson(res.terminals);
+      }
+      renderMpActiveTerminalSummary();
+      renderMpTerminalsList();
+      if (res.failed?.length) {
+        const failList = res.failed.map((f) => `${f.id}: ${f.error}`).join(' | ');
+        showToast(`Modo PDV ativado em ${res.updated?.length || 0} máquina(s), falha em ${res.failed.length}: ${failList}`, true);
+      } else {
+        showToast(`Modo PDV ativado em todas as ${res.updated?.length || 0} maquininha(s)! Reinicie as que estavam fora do PDV.`);
+      }
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
 });
 
 document.getElementById('btnEnablePointPdv')?.addEventListener('click', async (e) => {
@@ -8649,7 +8876,14 @@ document.getElementById('btnEnablePointPdv')?.addEventListener('click', async (e
         method: 'POST',
         body: JSON.stringify({ terminal_id: terminalId, operating_mode: 'PDV' }),
       });
-      showToast('Modo PDV ativado! Reinicie a Point Smart para aplicar.');
+      if (terminalId) {
+        state.mpPointTerminals = collectPointTerminalsForSave().map((t) => (
+          t.id === terminalId ? { ...t, operating_mode: 'PDV' } : t
+        ));
+        renderMpActiveTerminalSummary();
+        renderMpTerminalsList();
+      }
+      showToast('Modo PDV ativado na maquininha ativa! Reinicie a Point Smart para aplicar.');
     } catch (err) {
       showToast(err.message, true);
     }
@@ -10203,12 +10437,16 @@ function clearSessionState() {
   state.selectedProfilePayments = [];
   state.paymentsList = [];
   state.salesList = [];
+  state.mpPointActiveTerminalId = '';
+  state.mpPointTerminals = [];
 
   for (const id of ['gwMpToken', 'gwMpPointToken', 'gwMpWebhookSecret', 'gwMpPointWebhookSecret', 'gwMpPointTerminalId', 'waGeminiKey', 'sWellhubApiKey', 'sWellhubWebhookSecret', 'sTotalpassApiToken', 'sTotalpassWebhookSecret', 'sPass']) {
     const el = document.getElementById(id);
     if (el) el.value = '';
   }
-  for (const id of ['membersBody', 'paymentsBody', 'receiptsQueue', 'pixChargesList', 'pointOrdersList', 'mpSubscriptionsList', 'logsBody', 'dashLogsBody', 'cashMovementsBody', 'cashHistoryBody', 'salesHistoryBody']) {
+  const mpSummaryEl = document.getElementById('mpActiveTerminalSummary');
+  if (mpSummaryEl) mpSummaryEl.textContent = '';
+  for (const id of ['membersBody', 'paymentsBody', 'receiptsQueue', 'pixChargesList', 'pointOrdersList', 'mpTerminalsList', 'mpSubscriptionsList', 'logsBody', 'dashLogsBody', 'cashMovementsBody', 'cashHistoryBody', 'salesHistoryBody']) {
     const el = document.getElementById(id);
     if (el) el.innerHTML = '';
   }
