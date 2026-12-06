@@ -34,6 +34,7 @@ export default defineConfig({
       PORT: String(e2ePort),
       BIND_HOST: '127.0.0.1',
       CONTROLID_CALLBACK_PORT: '0',
+      CONTROLID_MOCK_MODE: 'true',
       EDGE_ROLE: 'standalone',
       DATA_DIR: e2eDataDir,
       OXIGENIO_DESKTOP_NOTIFICATIONS: '0',

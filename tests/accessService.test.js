@@ -1165,11 +1165,14 @@ test('getTurnstileKioskDisplay expõe streak, monthlyVisits, returning e nearGoa
     [5050, member.id, member.name, `${oldDate} 09:00:00`],
   );
 
-  // 1ª passagem hoje
+  // 1ª passagem hoje (aos domingos a pontuação de streak é neutra = 0)
+  const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const isSunday = new Date(`${todayIso}T12:00:00Z`).getUTCDay() === 0;
+  const expectedStreak = isSunday ? 0 : 1;
   const first = await service.handleFaceIdentified(5050);
   assert.equal(first.allowed, true);
   const kiosk1 = service.getTurnstileKioskDisplay();
-  assert.equal(kiosk1.streak, 1);
+  assert.equal(kiosk1.streak, expectedStreak);
   assert.ok(kiosk1.monthlyVisits >= 1);
   assert.equal(kiosk1.returning, true);
   assert.equal(kiosk1.nearGoal, false);
@@ -1180,7 +1183,7 @@ test('getTurnstileKioskDisplay expõe streak, monthlyVisits, returning e nearGoa
   assert.equal(second.allowed, true);
   assert.equal(service.getTurnstileDisplay().progress, undefined);
   const kiosk2 = service.getTurnstileKioskDisplay();
-  assert.equal(kiosk2.streak, 1);
+  assert.equal(kiosk2.streak, expectedStreak);
   assert.ok(kiosk2.monthlyVisits >= 1);
 
   // Vincula duração do card allowed ao tempo de liberação configurado na catraca
@@ -1379,10 +1382,12 @@ test('markMemberExited duplo nao inverte paridade e nao aciona antipassback na r
   });
   await service.recordPayment({ member_id: member.id, plan_id: plan.id, method: 'pix' });
 
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const entryTs = store.get(
+    "SELECT CASE WHEN time('now', 'localtime') > '00:02:00' THEN datetime('now', 'localtime', '-1 minute') ELSE date('now', 'localtime') || ' 00:00:01' END AS ts",
+  ).ts;
   store.run(
     "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado (FaceID)', ?)",
-    [member.id, member.name, `${today} 08:00:00`],
+    [member.id, member.name, entryTs],
   );
   assert.equal(service.getCurrentOccupancy().count, 1);
 

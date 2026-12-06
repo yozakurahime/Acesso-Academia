@@ -221,19 +221,22 @@ test('getCurrentOccupancy zera a partir de 00:00 (ignora acessos de ontem mesmo 
   store.run(
     `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
      VALUES (?, ?, ?, 7, 'Saída autorizada (FaceID)', ?)`,
-    [m2.controlid_user_id, m2.id, m2.name, `${today} 08:15:00`],
+    [m2.controlid_user_id, m2.id, m2.name, `${today} 00:00:00`],
   );
   assert.equal(service.getCurrentOccupancy().count, 0);
 
-  // Entrada de m1 hoje retorna enteredAt e markMemberExited registra saida pela recepcao e zera lotacao
+  // Entrada de m1 hoje (sempre anterior ao markMemberExited agora) retorna enteredAt e markMemberExited zera lotacao
+  const entryTs = store.get(
+    "SELECT CASE WHEN time('now', 'localtime') > '00:02:00' THEN datetime('now', 'localtime', '-1 minute') ELSE date('now', 'localtime') || ' 00:00:01' END AS ts",
+  ).ts;
   store.run(
     `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
      VALUES (?, ?, ?, 7, 'Entrada autorizada (FaceID)', ?)`,
-    [m1.controlid_user_id, m1.id, m1.name, `${today} 10:00:00`],
+    [m1.controlid_user_id, m1.id, m1.name, entryTs],
   );
   const occIn = service.getCurrentOccupancy();
   assert.equal(occIn.count, 1);
-  assert.equal(occIn.members[0].enteredAt, `${today} 10:00:00`);
+  assert.equal(occIn.members[0].enteredAt, entryTs);
 
   const exited = service.markMemberExited(m1.id);
   assert.equal(exited.ok, true);

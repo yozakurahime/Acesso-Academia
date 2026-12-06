@@ -329,12 +329,12 @@ test('Aba Alunos: remove link WhatsApp facial, exibe KPIs clicaveis, ordenacao, 
   await page.locator('.tab[data-tab="members"]').click();
   await expect(page.locator('#membersKpiStrip')).toBeVisible();
   await expect(page.locator('#btnSendFaceLinkWhatsapp')).toHaveCount(0);
+  await expect(page.locator(`#membersBody tr[data-member-id="${m1.id}"]`)).toBeVisible();
 
   // Filtro de busca + ordenacao A-Z
   await page.locator('#memberSearch').fill(`E2E ${suffix}`);
   await page.locator('#memberSortSelect').selectOption('name_asc');
-  const firstRowName = await page.locator('#membersBody tr:first-child .member-jump-link strong').textContent();
-  expect(firstRowName).toContain('Alberto E2E');
+  await expect(page.locator('#membersBody tr:first-child .member-jump-link strong')).toContainText('Alberto E2E');
 
   // Filtro clicavel por debito + abertura direta na aba Financeiro do perfil
   await page.locator('#membersKpiStrip .members-kpi-card[data-kpi-filter="has_debt"]').click();
