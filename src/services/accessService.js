@@ -1064,7 +1064,11 @@ export class AccessService {
              ELSE m.status END AS access_status,
         CASE WHEN m.access_role = 'student' AND m.status = 'active' AND p.id IS NOT NULL
              AND e.ends_on BETWEEN ? AND date(?, '-1 day') THEN 1 ELSE 0 END AS in_grace,
-        m.face_registered, m.last_sync_error, mod.name AS modality_name, p.name AS plan_name`
+        m.modality_id, m.face_registered, m.last_sync_error, mod.name AS modality_name, p.name AS plan_name,
+        CASE WHEN COALESCE(m.profile_photo, '') <> '' THEN 1 ELSE 0 END AS has_photo,
+        CASE WHEN COALESCE(m.parq_signed_at, '') <> '' THEN 1 ELSE 0 END AS parq_ok,
+        CASE WHEN COALESCE(m.contract_signed_at, '') <> '' THEN 1 ELSE 0 END AS contract_ok,
+        COALESCE(m.parq_risk_flag, 0) AS parq_risk_flag`
       : 'm.*, p.name AS plan_name, p.price_cents AS plan_price_cents, p.duration_days AS plan_duration_days';
     const cleanId = trimmed.replace(/^#/, '');
     const whereClause = trimmed
@@ -1093,10 +1097,33 @@ export class AccessService {
     for (const row of this.store.all("SELECT member_id, SUM(amount_cents - paid_cents) AS total FROM member_debts WHERE status = 'open' GROUP BY member_id")) {
       openDebts.set(row.member_id, Number(row.total || 0));
     }
+    const lastAccessByMember = new Map();
+    for (const row of this.store.all('SELECT member_id, MAX(occurred_at) AS last_access_at FROM access_logs WHERE event_code IN (7, 11, 12) AND member_id IS NOT NULL GROUP BY member_id')) {
+      lastAccessByMember.set(row.member_id, row.last_access_at || null);
+    }
+    const classesByMember = new Map();
+    for (const row of this.store.all('SELECT ce.member_id, c.id AS class_id, c.name AS class_name FROM class_enrollments ce JOIN classes c ON c.id = ce.class_id ORDER BY ce.id ASC')) {
+      if (!classesByMember.has(row.member_id)) classesByMember.set(row.member_id, []);
+      classesByMember.get(row.member_id).push({ id: Number(row.class_id), name: row.class_name });
+    }
+    const modalitiesByMember = new Map();
+    for (const row of this.store.all('SELECT mm.member_id, mm.modality_id, mod.name AS modality_name FROM member_modalities mm JOIN modalities mod ON mod.id = mm.modality_id ORDER BY mod.name ASC')) {
+      if (!modalitiesByMember.has(row.member_id)) modalitiesByMember.set(row.member_id, []);
+      modalitiesByMember.get(row.member_id).push({ id: Number(row.modality_id), name: row.modality_name });
+    }
     for (const member of members) {
       const next = nextCharges.get(member.id);
       if (next) member.next_charge = next;
       member.open_debt_cents = openDebts.get(member.id) || 0;
+      member.last_access_at = lastAccessByMember.get(member.id) || null;
+      const cls = classesByMember.get(member.id) || [];
+      member.class_ids = cls.map((c) => c.id);
+      member.class_names = cls.map((c) => c.name);
+      const extraMods = modalitiesByMember.get(member.id) || [];
+      const modIds = [...new Set([...(member.modality_id ? [Number(member.modality_id)] : []), ...extraMods.map((x) => x.id)])];
+      const modNames = [...new Set([...(member.modality_name ? [member.modality_name] : []), ...extraMods.map((x) => x.name)])];
+      member.modality_ids = modIds;
+      member.modality_names = modNames;
     }
     return members;
   }
@@ -1288,6 +1315,22 @@ export class AccessService {
       );
       return { synced: false, error: err.message };
     }
+  }
+
+  async syncMemberById(memberId) {
+    const member = this.getMember(memberId);
+    if (!member) {
+      throw new Error('Aluno não encontrado.');
+    }
+    const sync = await this.trySyncMemberToDevice(member, { forceIdentityUpdate: true });
+    const updated = this.getMemberSummary ? this.getMemberSummary(member.id) : this.getMember(member.id);
+    if (updated) {
+      updated.has_photo = Boolean(updated.profile_photo) ? 1 : 0;
+    }
+    return {
+      ...sync,
+      member: updated,
+    };
   }
 
   async registerFace(memberId, imageBase64) {

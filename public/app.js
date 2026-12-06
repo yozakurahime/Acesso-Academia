@@ -5,6 +5,11 @@ const state = {
   memberSearchIndex: [],
   filteredMembers: [],
   memberFilter: 'all',
+  memberSort: 'recent',
+  memberModalityFilter: '',
+  memberPlanFilter: '',
+  memberClassFilter: '',
+  openMemberRowMenuId: null,
   memberLimit: 50,
   modalities: [],
   instructors: [],
@@ -1536,6 +1541,7 @@ async function loadPlans() {
   document.getElementById('mPlan').innerHTML = `<option value="">Sem plano</option>${options}`;
   const profPlanEl = document.getElementById('profPlan');
   if (profPlanEl) profPlanEl.innerHTML = `<option value="">Sem plano</option>${options}`;
+  populateMemberFilterSelects();
   document.getElementById('plansList').innerHTML = state.plans.map((p) => {
     const extras = [
       p.allowed_start_time && p.allowed_end_time ? `${p.allowed_start_time}–${p.allowed_end_time}` : '',
@@ -2027,6 +2033,7 @@ async function loadGymStructure() {
   }
 
   renderClassesTable();
+  populateMemberFilterSelects();
 
   renderMemberModalityPills();
   renderMemberPlanPicker();
@@ -2961,19 +2968,166 @@ document.getElementById('billingQuickAdjust')?.addEventListener('click', (event)
   renderBillingSummary();
 });
 
-let memberCounts = { all: 0, active: 0, blocked: 0, pending: 0, active_noface: 0, noface: 0 };
+let memberCounts = {
+  all: 0,
+  active: 0,
+  direct_active: 0,
+  blocked: 0,
+  pending: 0,
+  expired: 0,
+  expiring_soon: 0,
+  in_grace: 0,
+  has_debt: 0,
+  openDebtTotalCents: 0,
+  partner: 0,
+  active_noface: 0,
+  noface: 0,
+  sync_error: 0,
+  incomplete: 0,
+};
+
+function diffDaysBetweenIso(fromIso, toIso) {
+  if (!fromIso || !toIso) return null;
+  const a = Date.parse(`${fromIso}T00:00:00Z`);
+  const b = Date.parse(`${toIso}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return Math.round((b - a) / 86400000);
+}
+
+function normalizePhoneForWa(phone) {
+  const digits = String(phone || '').replace(/\D+/g, '');
+  if (digits.length < 10) return '';
+  return digits.startsWith('55') ? digits : `55${digits}`;
+}
+
+function getMemberInitials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function formatMemberAttendance(lastAccessAt, todayIso) {
+  if (!lastAccessAt) return '<span class="muted">Nunca entrou</span>';
+  const datePart = String(lastAccessAt).slice(0, 10);
+  const diff = diffDaysBetweenIso(datePart, todayIso);
+  if (diff === 0) return 'Hoje';
+  if (diff === 1) return 'Ontem';
+  if (diff != null && diff > 1 && diff <= 30) return `Há ${diff}d`;
+  if (diff != null && diff > 30) return `<span class="text-danger">Há ${diff}d</span>`;
+  return escapeHtml(fmtDate(datePart));
+}
+
+function formatMemberExpiryDelta(validUntil, todayIso) {
+  if (!validUntil) return null;
+  const diff = diffDaysBetweenIso(todayIso, validUntil);
+  if (diff == null) return null;
+  if (diff < 0) return { text: `Venceu há ${Math.abs(diff)}d`, cls: 'is-expired' };
+  if (diff === 0) return { text: 'Vence hoje', cls: 'is-soon' };
+  if (diff <= 7) return { text: `Vence em ${diff}d`, cls: 'is-soon' };
+  return null;
+}
+
+function isMemberIncomplete(m) {
+  const hasPhone = Boolean(normalizePhoneForWa(m.phone));
+  const missingDoc = !m.partner_provider && !String(m.document || '').trim();
+  const missingParq = Number(m.parq_ok || 0) === 0;
+  return !hasPhone || missingDoc || missingParq;
+}
+
+function memberMatchesChipFilter(m, filterKey, todayIso, soonCutoffIso) {
+  const status = m.access_status || m.status;
+  if (filterKey === 'all') return true;
+  if (['active', 'blocked', 'pending'].includes(filterKey)) return status === filterKey;
+  if (filterKey === 'direct_active') return status === 'active' && !m.partner_provider;
+  if (filterKey === 'active_noface') return status === 'active' && !m.face_registered;
+  if (filterKey === 'noface') return !m.face_registered;
+  if (filterKey === 'partner') return Boolean(m.partner_provider);
+  if (filterKey === 'expired') return !m.partner_provider && Boolean(m.valid_until && m.valid_until < todayIso);
+  if (filterKey === 'expiring_soon') {
+    return !m.partner_provider && Boolean(m.valid_until && m.valid_until >= todayIso && m.valid_until <= soonCutoffIso);
+  }
+  if (filterKey === 'in_grace') return Boolean(m.in_grace) && status === 'active';
+  if (filterKey === 'has_debt') return Number(m.open_debt_cents || 0) > 0;
+  if (filterKey === 'sync_error') return Boolean(m.last_sync_error);
+  if (filterKey === 'incomplete') return isMemberIncomplete(m);
+  return true;
+}
+
+function populateMemberFilterSelects() {
+  const modEl = document.getElementById('memberModalityFilter');
+  if (modEl) {
+    const prev = state.memberModalityFilter || modEl.value || '';
+    modEl.innerHTML = `<option value="">Todas</option>${(state.modalities || [])
+      .map((m) => `<option value="${m.id}">${escapeHtml(m.name)}</option>`)
+      .join('')}`;
+    modEl.value = prev && (state.modalities || []).some((m) => String(m.id) === String(prev)) ? prev : '';
+    state.memberModalityFilter = modEl.value;
+  }
+  const planEl = document.getElementById('memberPlanFilter');
+  if (planEl) {
+    const prev = state.memberPlanFilter || planEl.value || '';
+    planEl.innerHTML = `<option value="">Todos</option>${(state.plans || [])
+      .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`)
+      .join('')}`;
+    planEl.value = prev && (state.plans || []).some((p) => String(p.id) === String(prev)) ? prev : '';
+    state.memberPlanFilter = planEl.value;
+  }
+  const clsEl = document.getElementById('memberClassFilter');
+  if (clsEl) {
+    const prev = state.memberClassFilter || clsEl.value || '';
+    clsEl.innerHTML = `<option value="">Todas</option>${(state.classes || [])
+      .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+      .join('')}`;
+    clsEl.value = prev && (state.classes || []).some((c) => String(c.id) === String(prev)) ? prev : '';
+    state.memberClassFilter = clsEl.value;
+  }
+}
+
+function renderMembersKpiStrip() {
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+  setVal('kpiMembersActive', memberCounts.active);
+  setVal('kpiMembersExpiring', memberCounts.expiring_soon);
+  setVal('kpiMembersExpired', memberCounts.expired);
+  setVal('kpiMembersDebt', memberCounts.has_debt);
+  setVal('kpiMembersDebtTotal', fmtMoney(memberCounts.openDebtTotalCents || 0));
+  setVal('kpiMembersNoFace', memberCounts.active_noface);
+  setVal('kpiMembersSyncError', memberCounts.sync_error);
+
+  const syncCard = document.getElementById('kpiCardSyncError');
+  if (syncCard) {
+    syncCard.classList.toggle('hidden', memberCounts.sync_error === 0 && state.memberFilter !== 'sync_error');
+  }
+
+  document.querySelectorAll('#membersKpiStrip .members-kpi-card[data-kpi-filter]').forEach((card) => {
+    const f = card.dataset.kpiFilter;
+    card.classList.toggle('is-active', f === state.memberFilter);
+    const val = Number(memberCounts[f] || 0);
+    card.classList.toggle('has-value', val > 0);
+    card.setAttribute('aria-pressed', String(f === state.memberFilter));
+  });
+}
 
 function updateMemberFilterChips() {
   const counts = memberCounts;
   const labels = {
     all: `Todos (${counts.all})`,
     active: `Ativos (${counts.active})`,
+    expiring_soon: `Vencendo 7d (${counts.expiring_soon})`,
+    in_grace: `Tolerância (${counts.in_grace})`,
+    expired: `Vencidos (${counts.expired})`,
+    has_debt: `Com débito (${counts.has_debt})`,
     direct_active: `Ativos diretos (${counts.direct_active})`,
     blocked: `Bloqueados (${counts.blocked})`,
     pending: `Pendentes (${counts.pending})`,
     partner: `Convênios (${counts.partner})`,
     active_noface: `Ativos sem FaceID (${counts.active_noface})`,
     noface: `Sem FaceID (${counts.noface})`,
+    sync_error: `Erro catraca (${counts.sync_error})`,
+    incomplete: `Dados pendentes (${counts.incomplete})`,
   };
   document.querySelectorAll('#memberFilterChips .chip').forEach((chip) => {
     const f = chip.dataset.filter;
@@ -2981,6 +3135,20 @@ function updateMemberFilterChips() {
     chip.classList.toggle('active', f === state.memberFilter);
     chip.setAttribute('aria-pressed', String(f === state.memberFilter));
   });
+  renderMembersKpiStrip();
+  const clearBtn = document.getElementById('btnClearMemberFilters');
+  if (clearBtn) {
+    const hasSearch = Boolean(document.getElementById('memberSearch')?.value?.trim());
+    const dirty = Boolean(
+      hasSearch
+      || state.memberFilter !== 'all'
+      || state.memberSort !== 'recent'
+      || state.memberModalityFilter
+      || state.memberPlanFilter
+      || state.memberClassFilter,
+    );
+    clearBtn.classList.toggle('hidden', !dirty);
+  }
 }
 
 function renderMembersTable() {
@@ -2988,20 +3156,30 @@ function renderMembersTable() {
   const q = normalizeSearch(rawVal);
   const digits = numericSearch(q.startsWith('#') ? q.slice(1) : q);
   const todayIso = billingDateFormat.format(new Date());
+  const soonCutoffIso = addDaysIso(todayIso, 7);
+  const modFilterId = Number(state.memberModalityFilter || 0);
+  const planFilterId = Number(state.memberPlanFilter || 0);
+  const classFilterId = Number(state.memberClassFilter || 0);
 
   const matchedEntries = state.memberSearchIndex.filter((entry) => {
     const m = entry.member;
-    const status = m.access_status || m.status;
-    if (['active', 'blocked', 'pending'].includes(state.memberFilter) && status !== state.memberFilter) return false;
-    if (state.memberFilter === 'direct_active' && (status !== 'active' || m.partner_provider)) return false;
-    if (state.memberFilter === 'active_noface' && (status !== 'active' || m.face_registered)) return false;
-    if (state.memberFilter === 'noface' && m.face_registered) return false;
-    if (state.memberFilter === 'partner' && !m.partner_provider) return false;
-    if (state.memberFilter === 'expired' && (m.partner_provider || !m.valid_until || m.valid_until >= todayIso)) return false;
+    if (!memberMatchesChipFilter(m, state.memberFilter, todayIso, soonCutoffIso)) return false;
+    if (modFilterId) {
+      const mModIds = Array.isArray(m.modality_ids) && m.modality_ids.length
+        ? m.modality_ids.map(Number)
+        : (m.modality_id ? [Number(m.modality_id)] : []);
+      if (!mModIds.includes(modFilterId)) return false;
+    }
+    if (planFilterId && Number(m.plan_id || 0) !== planFilterId) return false;
+    if (classFilterId) {
+      const mClsIds = Array.isArray(m.class_ids) ? m.class_ids.map(Number) : [];
+      if (!mClsIds.includes(classFilterId)) return false;
+    }
     return !q || matchMemberSearch(entry, q, digits);
   });
 
-  if (q) {
+  const sortMode = state.memberSort || 'recent';
+  if (q && sortMode === 'recent') {
     const cleanQ = q.startsWith('#') ? q.slice(1).trim() : q;
     matchedEntries.sort((a, b) => {
       const score = (e) => {
@@ -3012,6 +3190,27 @@ function renderMembersTable() {
       };
       return score(a) - score(b);
     });
+  } else if (sortMode === 'name_asc') {
+    matchedEntries.sort((a, b) => String(a.member.name || '').localeCompare(String(b.member.name || ''), 'pt-BR'));
+  } else if (sortMode === 'expiry_asc') {
+    matchedEntries.sort((a, b) => {
+      const av = !a.member.partner_provider && a.member.valid_until ? a.member.valid_until : '9999-12-31';
+      const bv = !b.member.partner_provider && b.member.valid_until ? b.member.valid_until : '9999-12-31';
+      return av !== bv ? av.localeCompare(bv) : Number(b.member.id) - Number(a.member.id);
+    });
+  } else if (sortMode === 'debt_desc') {
+    matchedEntries.sort((a, b) => {
+      const diff = Number(b.member.open_debt_cents || 0) - Number(a.member.open_debt_cents || 0);
+      return diff !== 0 ? diff : Number(b.member.id) - Number(a.member.id);
+    });
+  } else if (sortMode === 'absent_desc') {
+    matchedEntries.sort((a, b) => {
+      const aa = a.member.last_access_at || '0000-00-00';
+      const ba = b.member.last_access_at || '0000-00-00';
+      return aa !== ba ? aa.localeCompare(ba) : Number(b.member.id) - Number(a.member.id);
+    });
+  } else {
+    matchedEntries.sort((a, b) => Number(b.member.id) - Number(a.member.id));
   }
 
   state.filteredMembers = matchedEntries.map((entry) => entry.member);
@@ -3023,57 +3222,115 @@ function renderMembersTable() {
     pending: '<span class="badge badge-pending">Pendente</span>',
   };
 
-  const listRenderKey = `${state.memberFilter}|${q}|${state.memberLimit}|${visible.map((m) => `${m.id}:${m.status}:${m.valid_until || ''}:${m.face_registered ? 1 : 0}:${m.last_sync_error ? 1 : 0}`).join(',')}`;
+  const listRenderKey = [
+    state.memberFilter,
+    sortMode,
+    modFilterId,
+    planFilterId,
+    classFilterId,
+    q,
+    state.memberLimit,
+    state.openMemberRowMenuId || '',
+    visible.map((m) => (
+      `${m.id}:${m.status}:${m.valid_until || ''}:${m.face_registered ? 1 : 0}:${m.has_photo ? 1 : 0}:${m.open_debt_cents || 0}:${m.last_access_at || ''}:${m.last_sync_error ? 1 : 0}:${m.parq_ok ? 1 : 0}:${m.phone || ''}`
+    )).join(','),
+  ].join('|');
   const membersBodyEl = document.getElementById('membersBody');
   if (membersBodyEl.dataset.renderKey === listRenderKey) return;
   membersBodyEl.dataset.renderKey = listRenderKey;
 
   membersBodyEl.innerHTML = visible.length
     ? visible
-        .map((m) => {
+        .map((m, idx) => {
           const partnerLabel =
             m.partner_provider === 'wellhub'
               ? `Wellhub${m.wellhub_id ? ` · ID ${m.wellhub_id}` : ''}`
               : m.partner_provider === 'totalpass'
                 ? 'TotalPass · CPF'
                 : '';
-          const modPlan = [m.modality_name, partnerLabel || m.plan_name].filter(Boolean).join(' · ') || '-';
-          const isExpired = !m.partner_provider && Boolean(m.valid_until && m.valid_until < todayIso);
-          const syncWarning = m.last_sync_error
-            ? `<div class="muted" style="color:var(--danger);font-size:11px;" title="${escapeHtml(m.last_sync_error)}">⚠ Erro sync catraca</div>`
+          const modText = (Array.isArray(m.modality_names) && m.modality_names.length)
+            ? m.modality_names.join(', ')
+            : m.modality_name;
+          const modPlan = [modText, partnerLabel || m.plan_name].filter(Boolean).join(' · ') || '-';
+          const classText = Array.isArray(m.class_names) && m.class_names.length
+            ? `<div class="muted" style="font-size:11.5px;margin-top:2px;">Turma: ${escapeHtml(m.class_names.join(', '))}</div>`
             : '';
+          const isExpired = !m.partner_provider && Boolean(m.valid_until && m.valid_until < todayIso);
+          const expiryDelta = !m.partner_provider ? formatMemberExpiryDelta(m.valid_until, todayIso) : null;
+          const openDebtCents = Number(m.open_debt_cents || 0);
+          const debtBadge = openDebtCents > 0
+            ? `<button type="button" class="member-debt-pill" data-action="profile-finance" title="Abrir financeiro no perfil">Débito ${escapeHtml(fmtMoney(openDebtCents))}</button>`
+            : '';
+          const waPhone = normalizePhoneForWa(m.phone);
+          const flags = [];
+          if (!waPhone) flags.push('<span class="member-flag-pill" title="Cadastre um WhatsApp no perfil">Sem WhatsApp</span>');
+          if (Number(m.parq_ok || 0) === 0) flags.push('<span class="member-flag-pill" title="PAR-Q ainda não preenchido">PAR-Q pendente</span>');
+          if (m.last_sync_error) {
+            flags.push(`<button type="button" class="member-flag-pill is-error" data-action="resync" title="${escapeHtml(m.last_sync_error)} · Clique para ressincronizar">⚠ Erro catraca</button>`);
+          }
+          const avatarHtml = `
+            <span class="member-list-avatar" aria-hidden="true">
+              <span>${escapeHtml(getMemberInitials(m.name))}</span>
+              ${m.has_photo ? `<img src="/api/members/${m.id}/photo" alt="" width="38" height="38" loading="lazy" onerror="this.remove()" />` : ''}
+            </span>`;
+          const faceHtml = m.face_registered
+            ? '<span class="badge badge-active" style="font-size:11px;">FaceID OK</span>'
+            : '<button type="button" class="member-face-link" data-action="face" title="Capturar foto para o FaceID">Sem foto (+)</button>';
+          const menuOpen = Number(state.openMemberRowMenuId) === Number(m.id);
+          const menuUp = idx >= Math.max(2, visible.length - 2);
+          const portalCodeLabel = m.portal_access_code
+            ? `Copiar código portal (${escapeHtml(m.portal_access_code)})`
+            : 'Gerar código do portal';
           return `
             <tr data-member-id="${m.id}">
-              <td><button type="button" class="member-jump-link" data-action="profile"><strong>${escapeHtml(m.name)}</strong></button><br><span class="muted">#${m.id}${escapeHtml(m.document ? ` · ${m.document}` : m.phone ? ` · ${m.phone}` : '')}</span></td>
-              <td>${escapeHtml(modPlan)}</td>
-              <td class="${isExpired ? 'text-danger' : ''}">${m.partner_provider ? '<span class="muted">Convênio</span>' : escapeHtml(fmtDate(m.valid_until))}</td>
-              <td>${m.face_registered ? 'Cadastrado' : '<span class="muted">Sem foto</span>'}</td>
-              <td>${m.in_grace && m.access_status === 'active' ? '<span class="badge badge-pending">Em tolerância</span>' : statusLabels[m.access_status || m.status] || escapeHtml(m.status)}${syncWarning}</td>
-              <td><div class="inline-actions member-actions">
-                <button type="button" class="btn btn-secondary btn-sm" data-action="profile">Perfil</button>
+              <td>
+                <div class="member-cell-main">
+                  ${avatarHtml}
+                  <div class="member-cell-text">
+                    <button type="button" class="member-jump-link" data-action="profile"><strong>${escapeHtml(m.name)}</strong></button>
+                    <div class="muted" style="font-size:12px;">#${m.id}${escapeHtml(m.phone ? ` · ${m.phone}` : m.document ? ` · ${m.document}` : '')}</div>
+                    ${flags.length ? `<div class="member-inline-flags">${flags.join('')}</div>` : ''}
+                  </div>
+                </div>
+              </td>
+              <td>${escapeHtml(modPlan)}${classText}</td>
+              <td>
+                <div class="${isExpired ? 'text-danger' : ''}">${m.partner_provider ? '<span class="muted">Convênio</span>' : escapeHtml(fmtDate(m.valid_until))}</div>
+                ${expiryDelta ? `<div class="member-expiry-note ${expiryDelta.cls}">${escapeHtml(expiryDelta.text)}</div>` : ''}
+                ${debtBadge}
+              </td>
+              <td>
+                <div class="member-attendance-pill">${formatMemberAttendance(m.last_access_at, todayIso)}</div>
+                <div>${faceHtml}</div>
+              </td>
+              <td>${m.in_grace && m.access_status === 'active' ? '<span class="badge badge-pending">Em tolerância</span>' : statusLabels[m.access_status || m.status] || escapeHtml(m.status)}</td>
+              <td><div class="member-actions-wrap">
                 <button type="button" class="btn btn-success btn-sm" data-action="pay">Receber</button>
                 <button type="button" class="btn btn-primary btn-sm" data-action="face">FaceID</button>
-                <button type="button" class="btn ${m.status === 'active' ? 'btn-danger' : 'btn-warning'} btn-sm" data-action="toggle" data-next-status="${m.status === 'active' ? 'blocked' : 'active'}">
-                  ${m.status === 'active' ? 'Bloquear' : 'Liberar'}
-                </button>
+                <button type="button" class="btn btn-secondary btn-sm member-row-menu-btn" data-action="toggle-menu" aria-haspopup="menu" aria-expanded="${menuOpen ? 'true' : 'false'}" aria-label="Mais ações para ${escapeHtml(m.name)}">⋮</button>
+                ${menuOpen ? `
+                  <div class="member-row-menu${menuUp ? ' is-up' : ''}" role="menu">
+                    <button type="button" role="menuitem" data-action="profile">Abrir perfil completo</button>
+                    ${waPhone ? `<button type="button" role="menuitem" data-action="whatsapp">Abrir WhatsApp</button>` : ''}
+                    <button type="button" role="menuitem" data-action="resync">Ressincronizar catraca</button>
+                    <button type="button" role="menuitem" data-action="portal-code">${portalCodeLabel}</button>
+                    <button type="button" role="menuitem" class="${m.status === 'active' ? 'is-danger' : ''}" data-action="toggle" data-next-status="${m.status === 'active' ? 'blocked' : 'active'}">
+                      ${m.status === 'active' ? 'Bloquear acesso' : 'Liberar acesso'}
+                    </button>
+                  </div>` : ''}
               </div></td>
             </tr>`;
         })
         .join('')
     : `<tr><td colspan="6" class="empty-cell">
         <div>Nenhum aluno encontrado para este filtro.</div>
-        ${q || state.memberFilter !== 'all' ? `<div class="inline-actions" style="justify-content:center;margin-top:8px;">
-          ${state.memberFilter !== 'all' ? '<button type="button" id="btnResetMemberFilterSearch" class="btn btn-secondary btn-sm">Buscar em Todos</button>' : ''}
+        ${q || state.memberFilter !== 'all' || modFilterId || planFilterId || classFilterId ? `<div class="inline-actions" style="justify-content:center;margin-top:8px;">
+          ${state.memberFilter !== 'all' || modFilterId || planFilterId || classFilterId ? '<button type="button" id="btnResetMemberFilterSearch" class="btn btn-secondary btn-sm">Limpar filtros</button>' : ''}
           ${q ? `<button type="button" id="btnCreateFromEmptySearch" class="btn btn-primary btn-sm">+ Cadastrar "${escapeHtml(document.getElementById('memberSearch').value.trim())}"</button>` : ''}
         </div>` : ''}
       </td></tr>`;
 
-  document.getElementById('btnResetMemberFilterSearch')?.addEventListener('click', () => {
-    state.memberFilter = 'all';
-    state.memberLimit = 50;
-    updateMemberFilterChips();
-    renderMembersTable();
-  });
+  document.getElementById('btnResetMemberFilterSearch')?.addEventListener('click', clearAllMemberFilters);
 
   document.getElementById('btnCreateFromEmptySearch')?.addEventListener('click', () => {
     openNewMemberWithQuery(document.getElementById('memberSearch').value.trim());
@@ -3094,14 +3351,32 @@ function buildMemberSearchEntry(member) {
   const wellhubId = normalizeSearch(member.wellhub_id);
   const partner = normalizeSearch(member.partner_provider);
   const plan = normalizeSearch(member.plan_name);
-  const modality = normalizeSearch(member.modality_name);
-  const searchBlob = `${name} ${document} ${phone} #${idText} ${idText} ${portalCode} ${wellhubId} ${partner} ${plan} ${modality}`.trim();
+  const modality = normalizeSearch([...(Array.isArray(member.modality_names) ? member.modality_names : []), member.modality_name].filter(Boolean).join(' '));
+  const classNames = normalizeSearch((Array.isArray(member.class_names) ? member.class_names : []).join(' '));
+  const searchBlob = `${name} ${document} ${phone} #${idText} ${idText} ${portalCode} ${wellhubId} ${partner} ${plan} ${modality} ${classNames}`.trim();
   return { member, name, document, phone, idText, portalCode, searchBlob, documentDigits: numericSearch(document), phoneDigits: numericSearch(phone) };
 }
 
 function recomputeMemberCounts() {
   const todayIso = billingDateFormat.format(new Date());
-  const counts = { all: state.allMembers.length, active: 0, direct_active: 0, blocked: 0, pending: 0, expired: 0, partner: 0, active_noface: 0, noface: 0 };
+  const soonCutoffIso = addDaysIso(todayIso, 7);
+  const counts = {
+    all: state.allMembers.length,
+    active: 0,
+    direct_active: 0,
+    blocked: 0,
+    pending: 0,
+    expired: 0,
+    expiring_soon: 0,
+    in_grace: 0,
+    has_debt: 0,
+    openDebtTotalCents: 0,
+    partner: 0,
+    active_noface: 0,
+    noface: 0,
+    sync_error: 0,
+    incomplete: 0,
+  };
   for (const member of state.allMembers) {
     const status = member.access_status || member.status;
     if (status === 'active' || status === 'blocked' || status === 'pending') counts[status]++;
@@ -3112,6 +3387,15 @@ function recomputeMemberCounts() {
     }
     if (member.partner_provider) counts.partner++;
     if (!member.partner_provider && member.valid_until && member.valid_until < todayIso) counts.expired++;
+    if (!member.partner_provider && member.valid_until && member.valid_until >= todayIso && member.valid_until <= soonCutoffIso) counts.expiring_soon++;
+    if (member.in_grace && status === 'active') counts.in_grace++;
+    const debt = Number(member.open_debt_cents || 0);
+    if (debt > 0) {
+      counts.has_debt++;
+      counts.openDebtTotalCents += debt;
+    }
+    if (member.last_sync_error) counts.sync_error++;
+    if (isMemberIncomplete(member)) counts.incomplete++;
   }
   memberCounts = counts;
 }
@@ -3255,7 +3539,48 @@ document.getElementById('teamBody').addEventListener('click', (event) => {
   else openFaceModal(member.id, member.name);
 });
 
-document.getElementById('membersBody').addEventListener('click', (e) => {
+function clearAllMemberFilters() {
+  state.memberFilter = 'all';
+  state.memberSort = 'recent';
+  state.memberModalityFilter = '';
+  state.memberPlanFilter = '';
+  state.memberClassFilter = '';
+  state.memberLimit = 50;
+  state.openMemberRowMenuId = null;
+  const searchEl = document.getElementById('memberSearch');
+  if (searchEl) searchEl.value = '';
+  const sortEl = document.getElementById('memberSortSelect');
+  if (sortEl) sortEl.value = 'recent';
+  const modEl = document.getElementById('memberModalityFilter');
+  if (modEl) modEl.value = '';
+  const planEl = document.getElementById('memberPlanFilter');
+  if (planEl) planEl.value = '';
+  const clsEl = document.getElementById('memberClassFilter');
+  if (clsEl) clsEl.value = '';
+  updateMemberFilterChips();
+  renderMembersTable();
+}
+
+async function resyncMemberFromRow(memberId, triggerEl) {
+  await withLoading(triggerEl, async () => {
+    try {
+      const res = await api(`/api/members/${memberId}/sync`, { method: 'POST' });
+      if (res?.member) patchMemberInState(res.member);
+      else await loadMembers();
+      if (res?.deferredToEdge) {
+        showToast('Ressincronização enviada para a catraca local!');
+      } else if (res?.synced) {
+        showToast('Aluno ressincronizado com a catraca!');
+      } else {
+        showToast(res?.error || 'Falha ao sincronizar com a catraca.', true);
+      }
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+}
+
+document.getElementById('membersBody').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-action]');
   if (!btn) return;
   const tr = btn.closest('tr[data-member-id]');
@@ -3264,20 +3589,118 @@ document.getElementById('membersBody').addEventListener('click', (e) => {
   if (!member) return;
 
   const action = btn.dataset.action;
-  if (action === 'profile') {
+  if (action === 'toggle-menu') {
+    e.stopPropagation();
+    state.openMemberRowMenuId = Number(state.openMemberRowMenuId) === id ? null : id;
+    renderMembersTable();
+    return;
+  }
+
+  state.openMemberRowMenuId = null;
+  renderMembersTable();
+
+  if (action === 'profile' || action === 'profile-finance') {
+    const initialTab = action === 'profile-finance' ? 'finance' : null;
     loadTab('members').then((ready) => {
-      if (ready && state.activeTab === 'members') openProfile(id);
+      if (ready && state.activeTab === 'members') openProfile(id, { initialTab });
     });
-  } else if (action === 'pay') jumpToPaymentForMember(member);
-  else if (action === 'face') openFaceModal(id, member.name);
-  else if (action === 'toggle') toggleMemberStatus(id, btn.dataset.nextStatus, member.name);
+  } else if (action === 'pay') {
+    jumpToPaymentForMember(member);
+  } else if (action === 'face') {
+    openFaceModal(id, member.name);
+  } else if (action === 'toggle') {
+    toggleMemberStatus(id, btn.dataset.nextStatus, member.name);
+  } else if (action === 'resync') {
+    await resyncMemberFromRow(id, btn);
+  } else if (action === 'whatsapp') {
+    const waPhone = normalizePhoneForWa(member.phone);
+    if (!waPhone) {
+      showToast('Aluno sem número de WhatsApp cadastrado.', true);
+      return;
+    }
+    try {
+      await switchTab('chat');
+      await openChat(waPhone);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  } else if (action === 'portal-code') {
+    if (member.portal_access_code) {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(member.portal_access_code).catch(() => {});
+      showToast(`Código do portal de ${member.name.split(' ')[0]}: ${member.portal_access_code} (copiado)`);
+      return;
+    }
+    if (!window.confirm(`Gerar código de acesso ao portal para ${member.name}?`)) return;
+    await withLoading(btn, async () => {
+      try {
+        const res = await api(`/api/members/${id}/portal-reset-password`, { method: 'POST' });
+        patchMemberInState({ ...member, portal_access_code: res.code, has_portal_password: true });
+        if (res.code && navigator.clipboard?.writeText) await navigator.clipboard.writeText(res.code).catch(() => {});
+        showToast(res.whatsappSent
+          ? `Código ${res.code} gerado e enviado no WhatsApp!`
+          : `Código ${res.code} gerado e copiado!`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  }
 });
+
+document.addEventListener('click', (e) => {
+  if (!state.openMemberRowMenuId) return;
+  if (e.target.closest('.member-actions-wrap')) return;
+  state.openMemberRowMenuId = null;
+  renderMembersTable();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.openMemberRowMenuId) {
+    state.openMemberRowMenuId = null;
+    renderMembersTable();
+  }
+});
+
+document.getElementById('membersKpiStrip')?.addEventListener('click', (e) => {
+  const card = e.target.closest('.members-kpi-card[data-kpi-filter]');
+  if (!card) return;
+  const f = card.dataset.kpiFilter;
+  state.memberFilter = state.memberFilter === f ? 'all' : f;
+  state.memberLimit = 50;
+  state.openMemberRowMenuId = null;
+  updateMemberFilterChips();
+  renderMembersTable();
+});
+
+document.getElementById('memberSortSelect')?.addEventListener('change', (e) => {
+  state.memberSort = e.target.value || 'recent';
+  state.memberLimit = 50;
+  state.openMemberRowMenuId = null;
+  updateMemberFilterChips();
+  renderMembersTable();
+});
+
+for (const [elId, stateKey] of [
+  ['memberModalityFilter', 'memberModalityFilter'],
+  ['memberPlanFilter', 'memberPlanFilter'],
+  ['memberClassFilter', 'memberClassFilter'],
+]) {
+  document.getElementById(elId)?.addEventListener('change', (e) => {
+    state[stateKey] = e.target.value || '';
+    state.memberLimit = 50;
+    state.openMemberRowMenuId = null;
+    updateMemberFilterChips();
+    renderMembersTable();
+  });
+}
+
+document.getElementById('btnClearMemberFilters')?.addEventListener('click', clearAllMemberFilters);
 
 document.getElementById('memberFilterChips').addEventListener('click', (e) => {
   const chip = e.target.closest('.chip[data-filter]');
   if (!chip) return;
   state.memberFilter = chip.dataset.filter;
   state.memberLimit = 50;
+  state.openMemberRowMenuId = null;
   updateMemberFilterChips();
   renderMembersTable();
 });
@@ -3292,6 +3715,8 @@ document.getElementById('memberSearch').addEventListener('input', () => {
   clearTimeout(memberSearchTimer);
   memberSearchTimer = setTimeout(() => {
     state.memberLimit = 50;
+    state.openMemberRowMenuId = null;
+    updateMemberFilterChips();
     if (state.memberSearchIndex.length) {
       renderMembersTable();
       return;
@@ -3380,7 +3805,7 @@ pMemberSearchEl.addEventListener('keydown', (e) => {
   document.querySelector('#billingMemberResults [data-pick-billing-member]')?.click();
 });
 
-window.openProfile = async (id) => {
+window.openProfile = async (id, options = {}) => {
   try {
     const request = Symbol();
     state.profileRequest = request;
@@ -3551,7 +3976,7 @@ window.openProfile = async (id) => {
     document.querySelectorAll('#profileTabs .profile-tab-btn').forEach((btn) => {
       if (btn.dataset.profTab !== 'personal') btn.classList.toggle('hidden', team);
     });
-    activateProfileTab(team ? 'personal' : 'finance');
+    activateProfileTab(options?.initialTab || (team ? 'personal' : 'finance'));
     const isFrozen = Boolean(m.frozen_until && m.frozen_until >= today);
     const freezeStatus = document.getElementById('profFreezeStatus');
     if (freezeStatus) {
@@ -4369,35 +4794,6 @@ document.getElementById('btnProfChangePhoto').addEventListener('click', () => {
   if (state.selectedProfileId) {
     openFaceModal(state.selectedProfileId, state.selectedProfileName || 'Aluno');
   }
-});
-
-document.getElementById('btnSendFaceLinkWhatsapp')?.addEventListener('click', async (e) => {
-  const memberId = Number(state.selectedProfileId || 0);
-  if (!memberId) return;
-  const btn = e.currentTarget;
-  await withLoading(btn, async () => {
-    try {
-      const res = await api(`/api/members/${memberId}/face-link`, {
-        method: 'POST',
-        body: JSON.stringify({ sendWhatsapp: true }),
-      });
-      if (res?.sentWhatsapp) {
-        showToast('Link de envio da foto enviado no WhatsApp!');
-        return;
-      }
-      if (res?.url && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(res.url).catch(() => {});
-      }
-      showToast(
-        res?.whatsappError
-          ? `${res.whatsappError} Link copiado para enviar manualmente.`
-          : 'Link da foto copiado!',
-        Boolean(res?.whatsappError),
-      );
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
 });
 
 document.getElementById('btnProfPay').addEventListener('click', () => {
@@ -10423,6 +10819,12 @@ function clearSessionState() {
   state.teamMembers = [];
   state.memberSearchIndex = [];
   state.filteredMembers = [];
+  state.memberFilter = 'all';
+  state.memberSort = 'recent';
+  state.memberModalityFilter = '';
+  state.memberPlanFilter = '';
+  state.memberClassFilter = '';
+  state.openMemberRowMenuId = null;
   state.modalities = [];
   state.instructors = [];
   state.classes = [];

@@ -1399,4 +1399,51 @@ test('markMemberExited duplo nao inverte paridade e nao aciona antipassback na r
   assert.equal(service.getCurrentOccupancy().count, 1);
 });
 
+test('listMembers summary inclui ultima presenca, turmas, modalidades, has_photo, parq e syncMemberById limpa erro', async () => {
+  const { service, store } = await createTestEnv();
+  const plan = service.createPlan({ name: 'Mensal Completo', duration_days: 30, price_cents: 12000 });
+  const modRes = store.run("INSERT INTO modalities (name) VALUES ('Natação')");
+  const modalityId = Number(modRes.lastInsertRowid);
+  const clsRes = store.run(
+    "INSERT INTO classes (name, modality_id, schedule, capacity) VALUES ('Turma Noite', ?, 'Seg/Qua 19:00', 15)",
+    [modalityId],
+  );
+  const classId = Number(clsRes.lastInsertRowid);
+
+  const member = await service.createMember({
+    name: 'Beatriz Presença',
+    document: nextCpf(),
+    birth_date: '1994-05-10',
+    phone: '62999881122',
+    modality_id: modalityId,
+    class_id: classId,
+    plan_id: plan.id,
+  });
+
+  store.run(
+    "INSERT INTO access_logs (member_id, member_name, event_code, event_label, occurred_at) VALUES (?, ?, 7, 'Acesso autorizado', '2026-12-01 18:30:00')",
+    [member.id, member.name],
+  );
+  store.run(
+    "INSERT INTO member_debts (member_id, amount_cents, paid_cents, notes, status) VALUES (?, 3500, 0, 'Água', 'open')",
+    [member.id],
+  );
+  store.run("UPDATE members SET last_sync_error = 'Timeout simulado' WHERE id = ?", [member.id]);
+
+  const list = service.listMembers('', { summary: true });
+  const found = list.find((m) => m.id === member.id);
+  assert.ok(found);
+  assert.equal(found.last_access_at, '2026-12-01 18:30:00');
+  assert.equal(found.open_debt_cents, 3500);
+  assert.equal(found.has_photo, 0);
+  assert.equal(found.parq_ok, 0);
+  assert.ok(found.modality_ids.includes(modalityId));
+  assert.ok(found.class_ids.includes(classId));
+  assert.ok(found.class_names.includes('Turma Noite'));
+
+  const syncRes = await service.syncMemberById(member.id);
+  assert.equal(syncRes.synced, true);
+  assert.equal(syncRes.member.last_sync_error, null);
+});
+
 

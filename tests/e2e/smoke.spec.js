@@ -278,3 +278,82 @@ test('Configuracoes: busca multiplas maquininhas Point, ativa modo PDV em todas 
 
   expect(errors).toEqual([]);
 });
+
+test('Aba Alunos: remove link WhatsApp facial, exibe KPIs clicaveis, ordenacao, filtros, debito e menu de acoes', async ({ page, request }) => {
+  const errors = trackErrors(page);
+  const modRes = await request.post('/api/modalities', { data: { name: `Pilates E2E ${Date.now()}` } });
+  expect(modRes.ok()).toBe(true);
+  const mod = await modRes.json();
+
+  const planRes = await request.post('/api/plans', {
+    data: { name: `Plano E2E ${Date.now()}`, duration_days: 30, price_cents: 13500 },
+  });
+  expect(planRes.ok()).toBe(true);
+  const plan = await planRes.json();
+
+  const suffix = String(Date.now()).slice(-6);
+  const m1Res = await request.post('/api/members', {
+    data: { name: `Zelia E2E ${suffix}`, phone: `11988${suffix}`, document: generateValidCpf(), modality_id: mod.id, plan_id: plan.id },
+  });
+  expect(m1Res.ok()).toBe(true);
+  const m1 = await m1Res.json();
+
+  const m2Res = await request.post('/api/members', {
+    data: { name: `Alberto E2E ${suffix}`, phone: `11977${suffix}`, document: generateValidCpf(), modality_id: mod.id, plan_id: plan.id },
+  });
+  expect(m2Res.ok()).toBe(true);
+  const m2 = await m2Res.json();
+
+  // Verifica rota real de ressincronizacao
+  const realSyncRes = await request.post(`/api/members/${m1.id}/sync`);
+  expect(realSyncRes.ok()).toBe(true);
+
+  await page.route('**/api/members?view=summary', async (route) => {
+    const response = await route.fetch();
+    const list = await response.json();
+    const decorated = list.map((item) => {
+      if (Number(item.id) === Number(m1.id)) {
+        return {
+          ...item,
+          open_debt_cents: 4500,
+          last_sync_error: 'Timeout catraca teste',
+          last_access_at: '2026-12-01 09:00:00',
+        };
+      }
+      return item;
+    });
+    await route.fulfill({ response, json: decorated });
+  });
+
+  await page.goto('/');
+  await page.locator('.tab[data-tab="members"]').click();
+  await expect(page.locator('#membersKpiStrip')).toBeVisible();
+  await expect(page.locator('#btnSendFaceLinkWhatsapp')).toHaveCount(0);
+
+  // Filtro de busca + ordenacao A-Z
+  await page.locator('#memberSearch').fill(`E2E ${suffix}`);
+  await page.locator('#memberSortSelect').selectOption('name_asc');
+  const firstRowName = await page.locator('#membersBody tr:first-child .member-jump-link strong').textContent();
+  expect(firstRowName).toContain('Alberto E2E');
+
+  // Filtro clicavel por debito + abertura direta na aba Financeiro do perfil
+  await page.locator('#membersKpiStrip .members-kpi-card[data-kpi-filter="has_debt"]').click();
+  await expect(page.locator(`#membersBody tr[data-member-id="${m1.id}"] .member-debt-pill`)).toBeVisible();
+  await page.locator(`#membersBody tr[data-member-id="${m1.id}"] .member-debt-pill`).click();
+  await expect(page.locator('#profileModal')).toBeVisible();
+  await expect(page.locator('#profileModal .profile-tab-btn[data-prof-tab="finance"]')).toHaveClass(/active/);
+  await page.locator('#btnCloseProfile').click();
+
+  // Menu de acoes rapido (⋮) e ressincronizacao
+  await page.locator(`#membersBody tr[data-member-id="${m1.id}"] button[data-action="toggle-menu"]`).click();
+  await expect(page.locator(`#membersBody tr[data-member-id="${m1.id}"] .member-row-menu`)).toBeVisible();
+  await page.locator(`#membersBody tr[data-member-id="${m1.id}"] .member-row-menu button[data-action="resync"]`).click();
+  await expect(page.locator('#toast')).toContainText(/sincroniz/i);
+
+  // Limpar filtros volta a exibir ambos os alunos
+  await page.locator('#btnClearMemberFilters').click();
+  await page.locator('#memberSearch').fill(`E2E ${suffix}`);
+  await expect(page.locator('#membersBody tr[data-member-id]')).toHaveCount(2);
+
+  expect(errors).toEqual([]);
+});

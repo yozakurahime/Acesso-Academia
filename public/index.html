@@ -7,7 +7,7 @@
   <title>Academia Oxigênio | Recepção</title>
   <link rel="manifest" href="/admin-manifest.json" />
   <link rel="icon" href="/oxigenio.jpg" />
-  <link rel="stylesheet" href="/styles.css?v=20261205.3" />
+  <link rel="stylesheet" href="/styles.css?v=20261206.1" />
   <link rel="stylesheet" href="/admin.css?v=20261121.2" />
   <link rel="stylesheet" href="/admin-operations.css?v=20261121.2" />
 </head>
@@ -409,32 +409,68 @@
         </div>
 
         <div class="panel" id="membersListPanel">
+          <div id="membersKpiStrip" class="members-kpi-strip" aria-label="Indicadores rápidos de alunos">
+            <button type="button" class="members-kpi-card" data-kpi-filter="active"><span class="members-kpi-label">Ativos</span><strong id="kpiMembersActive">0</strong></button>
+            <button type="button" class="members-kpi-card is-warn" data-kpi-filter="expiring_soon"><span class="members-kpi-label">Vencendo (7d)</span><strong id="kpiMembersExpiring">0</strong></button>
+            <button type="button" class="members-kpi-card is-danger" data-kpi-filter="expired"><span class="members-kpi-label">Vencidos</span><strong id="kpiMembersExpired">0</strong></button>
+            <button type="button" class="members-kpi-card is-danger" data-kpi-filter="has_debt"><span class="members-kpi-label">Com débito</span><strong id="kpiMembersDebt">0</strong><small id="kpiMembersDebtTotal" class="muted">R$ 0,00</small></button>
+            <button type="button" class="members-kpi-card" data-kpi-filter="active_noface"><span class="members-kpi-label">Sem FaceID</span><strong id="kpiMembersNoFace">0</strong></button>
+            <button type="button" class="members-kpi-card is-danger hidden" id="kpiCardSyncError" data-kpi-filter="sync_error"><span class="members-kpi-label">Erro catraca</span><strong id="kpiMembersSyncError">0</strong></button>
+          </div>
           <div class="panel-header" style="flex-wrap:wrap;gap:12px;">
             <h2>Lista de Alunos</h2>
-            <div class="quick-search-field" style="flex:1;min-width:260px;max-width:460px;">
-              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-              <input type="search" id="memberSearch" aria-label="Buscar por nome, #ID, CPF, telefone, plano ou convênio" placeholder="Buscar por nome, #ID, CPF, telefone, plano…" autocomplete="off" />
+            <div class="inline-actions" style="flex:1;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:260px;">
+              <div class="quick-search-field" style="flex:1;min-width:240px;max-width:440px;">
+                <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                <input type="search" id="memberSearch" aria-label="Buscar por nome, #ID, CPF, telefone, plano, turma ou convênio" placeholder="Buscar por nome, #ID, CPF, telefone, plano ou turma…" autocomplete="off" />
+              </div>
+              <button type="button" id="btnClearMemberFilters" class="btn btn-secondary btn-sm hidden">Limpar filtros</button>
             </div>
+          </div>
+          <div class="members-toolbar" aria-label="Ordenação e filtros avançados">
+            <label>Ordenar por
+              <select id="memberSortSelect">
+                <option value="recent">Mais recentes</option>
+                <option value="name_asc">Nome (A–Z)</option>
+                <option value="expiry_asc">Vencimento (próximos/atrasados)</option>
+                <option value="debt_desc">Maior débito em aberto</option>
+                <option value="absent_desc">Mais tempo sem comparecer</option>
+              </select>
+            </label>
+            <label>Modalidade
+              <select id="memberModalityFilter"><option value="">Todas</option></select>
+            </label>
+            <label>Plano
+              <select id="memberPlanFilter"><option value="">Todos</option></select>
+            </label>
+            <label>Turma
+              <select id="memberClassFilter"><option value="">Todas</option></select>
+            </label>
           </div>
           <div id="memberFilterChips" class="filter-chips">
             <button type="button" class="chip active" data-filter="all">Todos</button>
             <button type="button" class="chip" data-filter="active">Ativos</button>
-            <button type="button" class="chip" data-filter="direct_active">Ativos (diretos)</button>
+            <button type="button" class="chip" data-filter="expiring_soon">Vencendo (7d)</button>
+            <button type="button" class="chip" data-filter="in_grace">Em tolerância</button>
+            <button type="button" class="chip" data-filter="expired">Vencidos</button>
+            <button type="button" class="chip" data-filter="has_debt">Com débito</button>
+            <button type="button" class="chip" data-filter="direct_active">Ativos diretos</button>
             <button type="button" class="chip" data-filter="blocked">Bloqueados</button>
             <button type="button" class="chip" data-filter="pending">Pendentes</button>
-            <button type="button" class="chip" data-filter="expired">Vencidos</button>
             <button type="button" class="chip" data-filter="partner">Convênios</button>
             <button type="button" class="chip" data-filter="active_noface">Ativos sem FaceID</button>
             <button type="button" class="chip" data-filter="noface">Sem FaceID</button>
+            <button type="button" class="chip" data-filter="sync_error">Erro catraca</button>
+            <button type="button" class="chip" data-filter="incomplete">Dados pendentes</button>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap members-table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Aluno</th>
                   <th>Modalidade / Plano</th>
-                  <th>Vencimento</th>
-                  <th>FaceID</th>
+                  <th>Vencimento / Débito</th>
+                  <th>Presença / FaceID</th>
                   <th>Status</th>
                   <th>Ações</th>
                 </tr>
@@ -2449,7 +2485,6 @@
           <div class="profile-sidebar-actions">
             <button id="btnProfPay" type="button" class="btn btn-success">Receber Mensalidade</button>
             <button id="btnProfChangePhoto" type="button" class="btn btn-secondary btn-sm">Alterar Foto / FaceID</button>
-            <button id="btnSendFaceLinkWhatsapp" type="button" class="btn btn-secondary btn-sm">📲 Enviar link da foto (WhatsApp)</button>
             <button id="btnStudentResetPassword" type="button" class="btn btn-secondary btn-sm">Gerar / Resetar código do portal</button>
             <div id="studentAccessCodeBox" class="hidden" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);">
               <div style="text-align:left;line-height:1.2;">
@@ -3137,7 +3172,7 @@
   <script src="/exercises.js?v=20261205.2" defer></script>
   <script src="/exercise-catalog.js?v=20261114.5" defer></script>
   <script src="/receipt-print.js?v=20261121.2" defer></script>
-  <script src="/app.js?v=20261205.3" defer></script>
+  <script src="/app.js?v=20261206.1" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
   <script src="/js/finance-reports.js?v=20261125.1" defer></script>
   <script src="/js/settings-ux.js?v=20261205.1" defer></script>

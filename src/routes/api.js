@@ -2114,6 +2114,15 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     }),
   );
 
+  router.post(
+    '/members/:id/sync',
+    requireReception,
+    handle(async (req, res) => {
+      const result = await accessService.syncMemberById(req.params.id);
+      res.json(result);
+    }),
+  );
+
   router.post('/members/:id/freeze', requireReception, handle(async (req, res) => {
     const result = await accessService.freezeMember(req.params.id, req.body || {}, { backgroundSync: true });
     auditService.log({
