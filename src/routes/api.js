@@ -934,6 +934,14 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json(edgeHub.ingestControlIdLinks(req.body?.links || []));
   });
 
+  router.get('/edge/member-photos', requireEdgeToken, (req, res) => {
+    const ids = String(req.query.ids || '')
+      .split(',')
+      .map((v) => Number(v.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    res.json(edgeHub.exportMemberPhotos(ids));
+  });
+
   router.post('/edge/member-photos', requireEdgeToken, (req, res) => {
     res.json(edgeHub.ingestMemberPhotos(req.body?.photos || []));
   });

@@ -1601,8 +1601,11 @@ export class AccessService {
     return null;
   }
 
-  async collectMissingMemberPhotos({ limit = 3 } = {}) {
-    if (!this._photoSyncAttempted) this._photoSyncAttempted = new Set();
+  async collectMissingMemberPhotos({ limit = 5 } = {}) {
+    if (!this._photoSyncAttempted || this._photoSyncAttempted instanceof Set) {
+      this._photoSyncAttempted = new Map();
+    }
+    const now = Date.now();
     const candidates = this.store.all(
       `SELECT id FROM members
        WHERE face_registered = 1
@@ -1613,8 +1616,9 @@ export class AccessService {
     const collected = [];
     for (const row of candidates) {
       if (collected.length >= limit) break;
-      if (this._photoSyncAttempted.has(row.id)) continue;
-      this._photoSyncAttempted.add(row.id);
+      const retryAfter = this._photoSyncAttempted.get(row.id) || 0;
+      if (now < retryAfter) continue;
+      this._photoSyncAttempted.set(row.id, now + 10 * 60 * 1000);
       try {
         await this.getMemberPhoto(row.id);
         const updated = this.store.get('SELECT profile_photo FROM members WHERE id = ?', [row.id]);

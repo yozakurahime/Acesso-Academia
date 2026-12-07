@@ -586,5 +586,70 @@ test('Stage 2: Delta Sync evita trafegar/gravar alunos inalterados e zero-change
   edgeStore.transaction = origTx;
 });
 
+test('Sincronizacao bidirecional de fotos Nuvem <-> Edge: baixa fotos da nuvem e envia fotos faltantes do Edge', async () => {
+  const cloudStore = await DatabaseStore.create(null);
+  const edgeStore = await DatabaseStore.create(null);
+  const sampleDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==';
+
+  const plan = cloudStore.run("INSERT INTO plans (name, duration_days, price_cents) VALUES ('Mensal', 30, 10000)").lastInsertRowid;
+  const mCloudPhoto = cloudStore.run(
+    "INSERT INTO members (name, plan_id, status, valid_until, profile_photo) VALUES ('Aluna Nuvem', ?, 'active', '2026-12-30', ?)",
+    [plan, sampleDataUrl],
+  ).lastInsertRowid;
+  const mEdgePhoto = cloudStore.run(
+    "INSERT INTO members (name, plan_id, status, valid_until, profile_photo) VALUES ('Aluno Edge', ?, 'active', '2026-12-30', NULL)",
+    [plan],
+  ).lastInsertRowid;
+
+  const hub = new EdgeCloudHub(cloudStore);
+  const client = new EdgeSyncClient({
+    store: edgeStore,
+    cloudUrl: 'https://cloud.example',
+    token: 'tok',
+    fetchFn: async (url, init = {}) => {
+      const u = new URL(url);
+      if (u.pathname === '/api/edge/snapshot') {
+        return {
+          ok: true,
+          json: async () => hub.getSnapshot({
+            since: u.searchParams.get('since'),
+            knownCount: u.searchParams.get('knownCount'),
+            knownIdSum: u.searchParams.get('knownIdSum'),
+          }),
+        };
+      }
+      if (u.pathname === '/api/edge/member-photos' && (!init.method || init.method === 'GET')) {
+        const ids = String(u.searchParams.get('ids') || '').split(',').map(Number).filter(Boolean);
+        return { ok: true, json: async () => hub.exportMemberPhotos(ids) };
+      }
+      if (u.pathname === '/api/edge/member-photos' && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        const result = hub.ingestMemberPhotos(body.photos);
+        return { ok: true, json: async () => result };
+      }
+      return { ok: true, json: async () => ({}) };
+    },
+  });
+
+  // Sem foto local inicialmente para ambos no Edge
+  await client.pullSnapshot();
+  // Coloca foto local para mEdgePhoto apenas no Edge
+  edgeStore.run('UPDATE members SET profile_photo = ? WHERE id = ?', [sampleDataUrl, mEdgePhoto]);
+
+  // Novo ciclo: Edge detecta mCloudPhoto falta localmente e mEdgePhoto falta na nuvem
+  await client.syncOnce();
+
+  assert.equal(
+    edgeStore.get('SELECT profile_photo FROM members WHERE id = ?', [mCloudPhoto])?.profile_photo,
+    sampleDataUrl,
+    'Edge deve baixar foto que existia apenas na nuvem',
+  );
+  assert.equal(
+    cloudStore.get('SELECT profile_photo FROM members WHERE id = ?', [mEdgePhoto])?.profile_photo,
+    sampleDataUrl,
+    'Nuvem deve receber foto que existia apenas no Edge',
+  );
+});
+
 
 

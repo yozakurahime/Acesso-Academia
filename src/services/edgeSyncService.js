@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { printReceiptToWindowsPrinter } from './receiptPrinterService.js';
 import { fitnessToday } from './fitnessProgress.js';
-import { saveMemberProfilePhoto } from '../photoStorage.js';
+import { readMemberProfilePhotoDataUrl, saveMemberProfilePhoto } from '../photoStorage.js';
 
 const EDGE_SAFE_SETTINGS = [
   'tolerance_days',
@@ -108,7 +108,8 @@ export class EdgeCloudHub {
     const membersSql = `SELECT id, name, document, manual_access, access_role,
               plan_id, status, valid_until, controlid_user_id, face_registered,
               partner_provider, wellhub_id, frozen_until, frozen_started_at,
-              is_visitor, visitor_expires_at, updated_at
+              is_visitor, visitor_expires_at, updated_at,
+              CASE WHEN COALESCE(profile_photo, '') <> '' THEN 1 ELSE 0 END AS cloud_has_photo
        FROM members${canDelta ? ' WHERE updated_at >= ?' : ''} ORDER BY id ASC`;
     const members = this.store.all(membersSql, canDelta ? [sinceStr] : []).map((m) => {
       if (m.partner_provider !== 'totalpass') {
@@ -243,6 +244,29 @@ export class EdgeCloudHub {
     return { updated };
   }
 
+  exportMemberPhotos(ids = []) {
+    this.markEdgeSeen();
+    const cleanIds = [...new Set(
+      (Array.isArray(ids) ? ids : [])
+        .map((n) => Number(n))
+        .filter((n) => Number.isInteger(n) && n > 0),
+    )].slice(0, 30);
+    if (cleanIds.length === 0) return { photos: [] };
+    const placeholders = cleanIds.map(() => '?').join(', ');
+    const rows = this.store.all(
+      `SELECT id, profile_photo FROM members WHERE id IN (${placeholders}) AND COALESCE(profile_photo, '') <> ''`,
+      cleanIds,
+    );
+    const photos = [];
+    for (const r of rows) {
+      const dataUrl = readMemberProfilePhotoDataUrl(this.store, r.id, r.profile_photo);
+      if (dataUrl && dataUrl.startsWith('data:image/') && dataUrl.length <= 1_500_000) {
+        photos.push({ id: r.id, profile_photo: dataUrl });
+      }
+    }
+    return { photos };
+  }
+
   ingestMemberPhotos(photos = []) {
     this.markEdgeSeen();
     if (!Array.isArray(photos) || photos.length === 0) return { updated: 0 };
@@ -252,7 +276,7 @@ export class EdgeCloudHub {
         const id = Number(item?.id);
         const photo = typeof item?.profile_photo === 'string' ? item.profile_photo : '';
         if (!Number.isInteger(id) || id <= 0) continue;
-        if (!photo.startsWith('data:image/') || photo.length > 750_000) continue;
+        if (!photo.startsWith('data:image/') || photo.length > 1_500_000) continue;
         const storedRef = saveMemberProfilePhoto(this.store, id, photo) || photo;
         const res = this.store.run(
           `UPDATE members
@@ -396,6 +420,9 @@ export class EdgeSyncClient {
     this._deltaPollCount = 0;
     this._lastPlansJson = null;
     this._lastPartnerCheckinsKey = null;
+    this._pendingDownloadPhotoIds = new Set();
+    this._knownMembersWithoutCloudPhoto = new Set();
+    this._photoPullMisses = new Map();
   }
 
   _headers(extra = {}) {
@@ -430,6 +457,30 @@ export class EdgeSyncClient {
     }
     const settingsChanged = Object.keys(safePatch).length > 0;
     const rawMembers = Array.isArray(snapshot.members) ? snapshot.members : [];
+    const localPhotoIds = new Set(
+      this.store.all("SELECT id FROM members WHERE COALESCE(profile_photo, '') <> ''").map((r) => Number(r.id)),
+    );
+    const now = Date.now();
+    if (!snapshot.delta) {
+      this._knownMembersWithoutCloudPhoto.clear();
+    }
+    for (const m of rawMembers) {
+      const id = Number(m.id);
+      if (!Number.isInteger(id) || id <= 0 || m.cloud_has_photo === undefined) continue;
+      const cloudHas = Number(m.cloud_has_photo || 0) === 1;
+      const localHas = localPhotoIds.has(id);
+      if (cloudHas) {
+        this._knownMembersWithoutCloudPhoto.delete(id);
+        if (!localHas && now >= (this._photoPullMisses.get(id) || 0)) {
+          this._pendingDownloadPhotoIds.add(id);
+        } else if (localHas) {
+          this._pendingDownloadPhotoIds.delete(id);
+        }
+      } else {
+        this._knownMembersWithoutCloudPhoto.add(id);
+        this._pendingDownloadPhotoIds.delete(id);
+      }
+    }
     let effectiveMembers = rawMembers;
     if (snapshot.delta && rawMembers.length > 0 && rawMembers.length <= 50) {
       effectiveMembers = rawMembers.filter((m) => {
@@ -821,10 +872,73 @@ export class EdgeSyncClient {
     return { pushed: totalPushed };
   }
 
+  async pullMissingMemberPhotos({ batchSize = 15 } = {}) {
+    if (!this.cloudUrl || !this.token || this._pendingDownloadPhotoIds.size === 0) return { pulled: 0 };
+    const ids = [...this._pendingDownloadPhotoIds].slice(0, batchSize);
+    for (const id of ids) this._pendingDownloadPhotoIds.delete(id);
+
+    const res = await this.fetchFn(
+      `${this.cloudUrl}/api/edge/member-photos?ids=${encodeURIComponent(ids.join(','))}`,
+      {
+        method: 'GET',
+        headers: this._headers(),
+        signal: AbortSignal.timeout(20000),
+      },
+    );
+    if (!res.ok) {
+      for (const id of ids) this._pendingDownloadPhotoIds.add(id);
+      throw new Error(`Falha ao baixar fotos (${res.status})`);
+    }
+    const data = await res.json();
+    const photos = Array.isArray(data?.photos) ? data.photos : [];
+    const receivedIds = new Set();
+    let pulled = 0;
+    this.store.transaction(() => {
+      for (const item of photos) {
+        const id = Number(item?.id);
+        const photo = typeof item?.profile_photo === 'string' ? item.profile_photo : '';
+        if (!Number.isInteger(id) || id <= 0 || !photo.startsWith('data:image/')) continue;
+        receivedIds.add(id);
+        const storedRef = saveMemberProfilePhoto(this.store, id, photo) || photo;
+        const upd = this.store.run(
+          `UPDATE members SET profile_photo = ?
+           WHERE id = ? AND (profile_photo IS NULL OR profile_photo = '')`,
+          [storedRef, id],
+        );
+        if (upd.changes > 0) pulled += 1;
+      }
+    });
+    const backoffUntil = Date.now() + 10 * 60 * 1000;
+    for (const id of ids) {
+      if (!receivedIds.has(id)) this._photoPullMisses.set(id, backoffUntil);
+    }
+    return { pulled };
+  }
+
   async pushMissingMemberPhotos() {
     if (!this.cloudUrl || !this.token) return { pushed: 0 };
-    if (typeof this.accessService?.collectMissingMemberPhotos !== 'function') return { pushed: 0 };
-    const photos = await this.accessService.collectMissingMemberPhotos({ limit: 3 });
+    const byId = new Map();
+    if (this._knownMembersWithoutCloudPhoto.size > 0) {
+      const localRows = this.store.all("SELECT id, profile_photo FROM members WHERE COALESCE(profile_photo, '') <> ''");
+      for (const row of localRows) {
+        if (byId.size >= 10) break;
+        const id = Number(row.id);
+        if (!this._knownMembersWithoutCloudPhoto.has(id)) continue;
+        const dataUrl = readMemberProfilePhotoDataUrl(this.store, id, row.profile_photo);
+        if (dataUrl && dataUrl.startsWith('data:image/') && dataUrl.length <= 1_500_000) {
+          byId.set(id, { id, profile_photo: dataUrl });
+        }
+      }
+    }
+    if (typeof this.accessService?.collectMissingMemberPhotos === 'function') {
+      const fromDevice = await this.accessService.collectMissingMemberPhotos({ limit: 5 });
+      for (const p of fromDevice) {
+        if (p?.id && p?.profile_photo && !byId.has(Number(p.id))) {
+          byId.set(Number(p.id), p);
+        }
+      }
+    }
+    const photos = [...byId.values()];
     if (photos.length === 0) return { pushed: 0 };
 
     const res = await this.fetchFn(`${this.cloudUrl}/api/edge/member-photos`, {
@@ -835,6 +949,9 @@ export class EdgeSyncClient {
     });
     if (!res.ok) {
       throw new Error(`Falha ao enviar fotos (${res.status})`);
+    }
+    for (const p of photos) {
+      this._knownMembersWithoutCloudPhoto.delete(Number(p.id));
     }
     return { pushed: photos.length };
   }
@@ -879,6 +996,7 @@ export class EdgeSyncClient {
       if (this.getPendingOutboxCount() === 0) {
         await this.pullSnapshot();
       }
+      await this.pullMissingMemberPhotos().catch(() => {});
       await this.pushMissingMemberPhotos().catch(() => {});
     } catch (err) {
       this.lastError = err.message;
