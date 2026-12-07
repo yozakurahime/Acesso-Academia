@@ -1090,7 +1090,7 @@ export class AccessService {
     );
     if (!summary) return members.map(withoutPortalCredentials);
     const nextCharges = new Map();
-    for (const charge of this.store.all('SELECT id, member_id, due, amount FROM membership_charges WHERE payment_id IS NULL ORDER BY due, id')) {
+    for (const charge of this.store.all('SELECT id, member_id, due, amount, source FROM membership_charges WHERE payment_id IS NULL ORDER BY due, id')) {
       if (!nextCharges.has(charge.member_id)) nextCharges.set(charge.member_id, charge);
     }
     const openDebts = new Map();
@@ -1165,7 +1165,7 @@ export class AccessService {
     );
     if (!member) return null;
     const nextCharge = this.store.get(
-      'SELECT id, member_id, due, amount FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1',
+      'SELECT id, member_id, due, amount, source FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1',
       [member.id],
     );
     member.next_charge = nextCharge || null;
@@ -1752,6 +1752,9 @@ export class AccessService {
       }
       endsOn = endStr;
     }
+    const defaultEndsOn = addDays(starts_on, Math.max(0, Number(plan.duration_days) - 1));
+    const hasCustomEndsOn = Boolean(ends_on && endsOn !== defaultEndsOn);
+    const desiredChargeSource = hasCustomEndsOn ? 'enrollment_fixed' : 'auto';
     const chargeDue = starts_on >= addDays(today, -2) ? starts_on : today;
     let createdCharge = null;
     this.store.transaction(() => {
@@ -1763,20 +1766,38 @@ export class AccessService {
 
       if (!member.partner_provider && Number(plan.duration_days) > 1 && Number(plan.price_cents) > 0) {
         const openCharge = this.store.get(
-          'SELECT id, due, amount FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1',
+          'SELECT id, due, amount, source FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1',
           [member.id],
         );
         if (openCharge) {
-          if (openCharge.amount !== plan.price_cents) {
-            this.store.run('UPDATE membership_charges SET amount = ? WHERE id = ?', [plan.price_cents, openCharge.id]);
+          const nextSource = hasCustomEndsOn
+            ? 'enrollment_fixed'
+            : (openCharge.source === 'enrollment_fixed' ? 'auto' : openCharge.source);
+          if (openCharge.amount !== plan.price_cents || nextSource !== openCharge.source) {
+            this.store.run(
+              'UPDATE membership_charges SET amount = ?, source = COALESCE(?, source) WHERE id = ?',
+              [plan.price_cents, nextSource, openCharge.id],
+            );
           }
-          createdCharge = { id: openCharge.id, member_id: member.id, due: openCharge.due, amount: plan.price_cents };
+          createdCharge = {
+            id: openCharge.id,
+            member_id: member.id,
+            due: openCharge.due,
+            amount: plan.price_cents,
+            source: nextSource || 'auto',
+          };
         } else if (!this.store.get('SELECT id FROM membership_charges WHERE member_id = ? AND due = ?', [member.id, chargeDue])) {
           const ins = this.store.run(
-            'INSERT INTO membership_charges (member_id, due, amount) VALUES (?, ?, ?)',
-            [member.id, chargeDue, plan.price_cents],
+            'INSERT INTO membership_charges (member_id, due, amount, source) VALUES (?, ?, ?, ?)',
+            [member.id, chargeDue, plan.price_cents, desiredChargeSource],
           );
-          createdCharge = { id: ins.lastInsertRowid, member_id: member.id, due: chargeDue, amount: plan.price_cents };
+          createdCharge = {
+            id: ins.lastInsertRowid,
+            member_id: member.id,
+            due: chargeDue,
+            amount: plan.price_cents,
+            source: desiredChargeSource,
+          };
         }
       }
     });
@@ -1955,7 +1976,8 @@ export class AccessService {
     const matchesOpen = reconcileOpenCharge && !exactCharge && charge && charge_id == null &&
       Number(amount_cents) === charge.amount && (!plan_id || Number(plan_id) === member.plan_id);
     const matchesEnrollment = !exactCharge && charge && charge_id == null &&
-      charge.source === 'enrollment' && (!plan_id || Number(plan_id) === member.plan_id);
+      (charge.source === 'enrollment' || charge.source === 'enrollment_fixed') &&
+      (!plan_id || Number(plan_id) === member.plan_id);
     if ((charge || charge_id) && Number(charge_id) !== charge?.id && !matchesOpen && !matchesEnrollment) {
       const err = new Error('Selecione a primeira mensalidade em aberto e atualize a tela se necessário.');
       err.statusCode = 409;
@@ -2008,20 +2030,23 @@ export class AccessService {
       }
     }
 
+    const isFixedEnrollmentCharge = charge?.source === 'enrollment_fixed' && !planChangedOnReconcile;
     const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
     const enrollment = this.getPlanEnrollment(member.id);
     const currentDue = [enrollment?.ends_on, member.valid_until]
       .filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
       .sort()
       .pop() || null;
-    const chargeDue = charge?.source !== 'enrollment' && charge?.due && /^\d{4}-\d{2}-\d{2}$/.test(charge.due)
+    const chargeDue = charge?.source !== 'enrollment' && !isFixedEnrollmentCharge && charge?.due && /^\d{4}-\d{2}-\d{2}$/.test(charge.due)
       ? charge.due
       : null;
     const baseDue = chargeDue || currentDue;
     const extendsCurrent = Boolean(baseDue && baseDue >= today);
-    const newValidUntil = extendsCurrent
-      ? addDays(baseDue, plan.duration_days)
-      : addDays(today, plan.duration_days > 1 ? plan.duration_days : 0);
+    const newValidUntil = isFixedEnrollmentCharge && currentDue && currentDue >= today
+      ? currentDue
+      : (extendsCurrent
+          ? addDays(baseDue, plan.duration_days)
+          : addDays(today, plan.duration_days > 1 ? plan.duration_days : 0));
 
     const availableCredit = Number(member.credit_cents || 0);
     const creditUsedCents = use_credit && availableCredit > 0 ? Math.min(availableCredit, finalAmount) : 0;

@@ -1451,4 +1451,43 @@ test('listMembers summary inclui ultima presenca, turmas, modalidades, has_photo
   assert.equal(syncRes.member.last_sync_error, null);
 });
 
+test('savePlanEnrollment com vencimento customizado preserva data escolhida ao pagar cobrança inicial', async () => {
+  const { store, service } = await createTestEnv();
+  const plan = service.createPlan({ name: 'Mensal Customizado', price_cents: 10000, duration_days: 30 });
+  const today = store.get("SELECT date('now', 'localtime') AS today").today;
+  const customShortEnd = store.get("SELECT date('now', 'localtime', '+11 days') AS d").d;
+  const customLongEnd = store.get("SELECT date('now', 'localtime', '+42 days') AS d").d;
+
+  const m1 = await service.createMember({ name: 'Aluna Dia 18 Curto', document: nextCpf() });
+  const enr1 = await service.savePlanEnrollment(m1.id, { plan_id: plan.id, starts_on: today, ends_on: customShortEnd });
+  assert.equal(enr1.enrollment.ends_on, customShortEnd);
+  assert.equal(enr1.charge?.source, 'enrollment_fixed');
+  assert.equal(enr1.member.next_charge?.source, 'enrollment_fixed');
+
+  const paid1 = await service.recordPayment({
+    member_id: m1.id,
+    plan_id: plan.id,
+    charge_id: enr1.charge.id,
+    amount_cents: plan.price_cents,
+    method: 'pix',
+  }, { requireOpenCash: false });
+  assert.equal(paid1.member.valid_until, customShortEnd);
+  assert.equal(service.getPlanEnrollment(m1.id).ends_on, customShortEnd);
+  assert.equal(paid1.payment.enrollment_ends_on, customShortEnd);
+
+  const m2 = await service.createMember({ name: 'Aluna Dia 18 Longo', document: nextCpf() });
+  const enr2 = await service.savePlanEnrollment(m2.id, { plan_id: plan.id, starts_on: today, ends_on: customLongEnd });
+  assert.equal(enr2.charge?.source, 'enrollment_fixed');
+  const paid2 = await service.recordPayment({
+    member_id: m2.id,
+    plan_id: plan.id,
+    amount_cents: plan.price_cents,
+    method: 'pix',
+  }, { requireOpenCash: false, reconcileOpenCharge: true });
+  assert.equal(paid2.member.valid_until, customLongEnd);
+  assert.equal(service.getPlanEnrollment(m2.id).ends_on, customLongEnd);
+  assert.equal(paid2.payment.enrollment_ends_on, customLongEnd);
+});
+
+
 

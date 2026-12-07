@@ -2636,6 +2636,8 @@ function renderBillingSummary() {
   const expired = due && due < today;
   const planChanged = Boolean(charge && plan && Number(plan.id) !== Number(member?.plan_id));
   const baseAmount = (charge && !changingPlan && !planChanged) ? charge.amount : amount;
+  const isFixedEnrollmentCharge = Boolean(!team && !changingPlan && !planChanged && charge?.source === 'enrollment_fixed' && member?.valid_until && member.valid_until >= today);
+  const displayDue = isFixedEnrollmentCharge ? member.valid_until : due;
   const creditCents = Number(member?.credit_cents || 0);
   const creditBox = document.getElementById('pCreditBox');
   const useCreditChk = document.getElementById('pUseCredit');
@@ -2665,10 +2667,14 @@ function renderBillingSummary() {
       ? (expired ? 'Vencimento em aberto (vencida)' : 'Vencimento em aberto')
       : (expired ? 'Mensalidade vencida' : (due && due >= today ? 'Em dia · Pagamento futuro (adiantado)' : 'Nova cobrança'));
     const baseStartIso = due && due >= today ? due : today;
-    const projectedEndIso = plan?.duration_days ? addDaysIso(baseStartIso, plan.duration_days) : '';
-    const projectedSub = plan?.duration_days
-      ? `Após pagar: válido por +${plan.duration_days} dias${projectedEndIso ? ` (até ${fmtDate(projectedEndIso)})` : ''}`
-      : 'Selecione o plano abaixo para calcular a nova validade';
+    const projectedEndIso = isFixedEnrollmentCharge
+      ? member.valid_until
+      : (plan?.duration_days ? addDaysIso(baseStartIso, plan.duration_days) : '');
+    const projectedSub = isFixedEnrollmentCharge
+      ? `Após pagar: mantém vencimento definido em ${fmtDate(member.valid_until)}`
+      : (plan?.duration_days
+          ? `Após pagar: válido por +${plan.duration_days} dias${projectedEndIso ? ` (até ${fmtDate(projectedEndIso)})` : ''}`
+          : 'Selecione o plano abaixo para calcular a nova validade');
     const displayAmountLabel = effectiveCreditUsed > 0
       ? `${fmtMoney(finalDisplayAmount)} (c/ crédito)`
       : fmtMoney(baseAmount);
@@ -2696,7 +2702,7 @@ function renderBillingSummary() {
           </div>
           <div class="billing-kpi-box ${expired ? 'is-expired' : 'is-ok'}">
             <span class="billing-kpi-label">VALIDADE DA MATRÍCULA</span>
-            <strong class="billing-kpi-value">${escapeHtml(statusLabel)}${due ? ` · ${escapeHtml(fmtDate(due))}` : ' · Sem data'}</strong>
+            <strong class="billing-kpi-value">${escapeHtml(statusLabel)}${displayDue ? ` · ${escapeHtml(fmtDate(displayDue))}` : ' · Sem data'}</strong>
             <span class="billing-kpi-sub">${escapeHtml(projectedSub)}</span>
           </div>
           <div class="billing-kpi-box ${openDebtCents > 0 ? 'is-warning' : ''}">
@@ -2809,7 +2815,9 @@ function renderBillingSummary() {
     asidePlan.textContent = member && !team ? (plan?.name || member.plan_name || 'Selecione um plano') : '—';
   }
   if (asideValidity) {
-    if (member && !team && plan?.duration_days) {
+    if (isFixedEnrollmentCharge) {
+      asideValidity.textContent = `Até ${fmtDate(member.valid_until)} (definido na matrícula)`;
+    } else if (member && !team && plan?.duration_days) {
       const baseStartIso = due && due >= today ? due : today;
       const projectedEndIso = addDaysIso(baseStartIso, plan.duration_days);
       asideValidity.textContent = projectedEndIso ? `Até ${fmtDate(projectedEndIso)} (+${plan.duration_days}d)` : `+${plan.duration_days} dias`;
