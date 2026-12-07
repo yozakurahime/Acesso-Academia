@@ -284,7 +284,7 @@ export class ToletusClient {
 
         const old = this._wsClients.get(serial);
         if (old && old.socket !== socket) {
-          disconnectReason = 'replaced';
+          old.markReplaced?.();
           try { old.socket.destroy(); } catch {}
         }
 
@@ -338,7 +338,17 @@ export class ToletusClient {
         }, pingIntervalMs);
         keepAlive.unref?.();
 
-        const client = { socket, serial, ip: remoteIp, port: remotePort, connectedAt, keepAlive };
+        const client = {
+          socket,
+          serial,
+          ip: remoteIp,
+          port: remotePort,
+          connectedAt,
+          keepAlive,
+          markReplaced: () => {
+            disconnectReason = 'replaced';
+          },
+        };
         this._wsClients.set(serial, client);
         if (remoteIp) {
           this._ipToSerial.set(remoteIp, serial);
@@ -439,28 +449,26 @@ export class ToletusClient {
           const finalReason = disconnectReason === 'close' ? evReason : disconnectReason;
           const uptimeSec = Number(((Date.now() - connectedAt) / 1000).toFixed(1));
           const targetIp = remoteIp || this._findIpBySerial(serial);
-          if (finalReason !== 'replaced') {
-            const event = {
-              at: new Date().toISOString(),
-              ip: targetIp || null,
-              port: remotePort || null,
-              serial,
-              uptimeSec,
-              reason: finalReason,
-            };
-            this._disconnectHistory.push(event);
-            if (this._disconnectHistory.length > this._maxDisconnectHistory) {
-              this._disconnectHistory.shift();
-            }
-            if (targetIp) {
-              this._bumpTelemetry(targetIp, (t) => ({
-                ...t,
-                lastDisconnectReason: finalReason,
-                lastDisconnectAt: event.at,
-              }));
-            }
-            try { this.onDisconnect?.(event); } catch {}
+          const event = {
+            at: new Date().toISOString(),
+            ip: targetIp || null,
+            port: remotePort || null,
+            serial,
+            uptimeSec,
+            reason: finalReason === 'replaced' ? 'replaced_half_open' : finalReason,
+          };
+          this._disconnectHistory.push(event);
+          if (this._disconnectHistory.length > this._maxDisconnectHistory) {
+            this._disconnectHistory.shift();
           }
+          if (targetIp) {
+            this._bumpTelemetry(targetIp, (t) => ({
+              ...t,
+              lastDisconnectReason: event.reason,
+              lastDisconnectAt: event.at,
+            }));
+          }
+          try { this.onDisconnect?.(event); } catch {}
           if (process.env.NODE_ENV !== 'test') {
             console.log(`[LITENET3 WS] Desconectada: serial=${serial} ip=${remoteIp}:${remotePort} uptime=${uptimeSec.toFixed(1)}s reason=${finalReason}`);
           }

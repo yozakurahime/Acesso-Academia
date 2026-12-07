@@ -716,3 +716,44 @@ test('ToletusClient LiteNet3 tolera 1 falha de Pong, registra historico de queda
     toletus.close();
   }
 });
+
+test('ToletusClient LiteNet3 registra replaced_half_open quando placa reconecta apos queda silenciosa', async () => {
+  const toletus = new ToletusClient(() => ({
+    toletus_enabled: 'true',
+    controlid_mock_mode: 'false',
+  }));
+  toletus._wsPingIntervalMs = 5000;
+  toletus._wsPongTimeoutMs = 5000;
+  toletus._wsReconnectDelayMs = 5000;
+  const disconnectEvents = [];
+  toletus.onDisconnect = (ev) => disconnectEvents.push(ev);
+
+  const wsPort = await toletus._ensureWsServer();
+  const connectRaw = () => new Promise((resolve, reject) => {
+    const s = net.connect(wsPort, '127.0.0.1', () => {
+      s.write(
+        'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+        + 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n'
+        + 'serial: LN3-HALF\r\n\r\n',
+      );
+    });
+    s.once('data', (chunk) => {
+      if (chunk.toString('utf8').includes('101 Switching Protocols')) resolve(s);
+    });
+    s.on('error', reject);
+  });
+
+  const s1 = await connectRaw();
+  const s2 = await connectRaw();
+  await new Promise((r) => setTimeout(r, 40));
+
+  try {
+    assert.equal(disconnectEvents.length, 1);
+    assert.equal(disconnectEvents[0].reason, 'replaced_half_open');
+    assert.equal(toletus.getTurnstileTelemetry('127.0.0.1', 7878).lastDisconnectReason, 'replaced_half_open');
+  } finally {
+    s1.destroy();
+    s2.destroy();
+    toletus.close();
+  }
+});
