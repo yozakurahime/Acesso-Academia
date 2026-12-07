@@ -285,6 +285,29 @@ export class GatewayService {
     return err;
   }
 
+  _applyChargeDiscount(chargeId, paidCents) {
+    if (!chargeId || !(Number(paidCents) > 0)) return;
+    const openCharge = this.store.get(
+      'SELECT id, amount FROM membership_charges WHERE id = ? AND payment_id IS NULL',
+      [chargeId],
+    );
+    if (openCharge && Number(paidCents) < Number(openCharge.amount)) {
+      this.store.run(
+        'UPDATE membership_charges SET amount = ? WHERE id = ? AND payment_id IS NULL',
+        [Number(paidCents), openCharge.id],
+      );
+    }
+  }
+
+  _normalizePointLowerMode(lowerMode, debtDueDate = null) {
+    const mode = String(lowerMode || '').trim().toLowerCase();
+    const normalizedMode = ['discount', 'debt', 'partial'].includes(mode) ? mode : null;
+    const dueStr = normalizedMode === 'debt' && typeof debtDueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(debtDueDate.trim())
+      ? debtDueDate.trim()
+      : null;
+    return { lowerMode: normalizedMode, debtDueDate: dueStr };
+  }
+
   resolveBillableMember(member, planId, amount, { allowPlanChange = false } = {}) {
     if (!member || member.access_role !== 'student') throw this._badRequest('Selecione um aluno para cobrar.');
     const requestedPlanId = planId ? Number(planId) : null;
@@ -693,19 +716,7 @@ export class GatewayService {
       }
     }
 
-    const applyChargeDiscount = (chargeId, paidCents) => {
-      if (!chargeId || !(Number(paidCents) > 0)) return;
-      const openCharge = this.store.get(
-        'SELECT id, amount FROM membership_charges WHERE id = ? AND payment_id IS NULL',
-        [chargeId],
-      );
-      if (openCharge && Number(paidCents) < Number(openCharge.amount)) {
-        this.store.run(
-          'UPDATE membership_charges SET amount = ? WHERE id = ? AND payment_id IS NULL',
-          [Number(paidCents), openCharge.id],
-        );
-      }
-    };
+    const applyChargeDiscount = (chargeId, paidCents) => this._applyChargeDiscount(chargeId, paidCents);
 
     if (batchItems) {
       const canSyncTx = typeof this.accessService.recordPaymentSync === 'function';
@@ -1514,8 +1525,25 @@ export class GatewayService {
     const isIntentionalPlanChange = Boolean(
       order.plan_id && Number(order.plan_id) !== Number(currentMember?.plan_id || 0),
     );
+    const { lowerMode } = this._normalizePointLowerMode(order.lower_mode, order.debt_due_date);
+    const isUnderOpenCharge = Boolean(
+      openCharge && !isIntentionalPlanChange && Number(order.amount_cents) > 0 && Number(order.amount_cents) < Number(openCharge.amount),
+    );
 
-    if (openCharge && !isIntentionalPlanChange && Number(order.amount_cents) > 0 && Number(order.amount_cents) < Number(openCharge.amount)) {
+    if (isUnderOpenCharge && lowerMode === 'discount') {
+      // Desconto concedido na maquininha reduz o valor da cobrança para renovar a vigência imediatamente.
+      this._applyChargeDiscount(openCharge.id, order.amount_cents);
+    }
+
+    const planForDebt = !openCharge && lowerMode === 'debt' && order.plan_id
+      ? this.store.get('SELECT id, price_cents FROM plans WHERE id = ?', [order.plan_id])
+      : null;
+    const expectedTotalForDebt = openCharge ? Number(openCharge.amount) : Number(planForDebt?.price_cents || 0);
+    const isDebtMode = Boolean(
+      lowerMode === 'debt' && !isIntentionalPlanChange && Number(order.amount_cents) > 0 && expectedTotalForDebt > Number(order.amount_cents),
+    );
+
+    if (isUnderOpenCharge && lowerMode !== 'discount' && lowerMode !== 'debt') {
       const existingPartial = externalId
         ? this.store.get('SELECT * FROM payments WHERE external_id = ?', [externalId])
         : null;
@@ -1585,19 +1613,33 @@ export class GatewayService {
       };
     }
 
+    const chargeIdForRecord = openCharge?.id ?? order.membership_charge_id ?? null;
+    const paymentPayload = isDebtMode
+      ? {
+          member_id: order.member_id,
+          plan_id: order.plan_id,
+          amount_cents: expectedTotalForDebt,
+          debt_cents: expectedTotalForDebt - Number(order.amount_cents),
+          debt_due_date: order.debt_due_date || null,
+          method,
+          external_id: externalId,
+          charge_id: chargeIdForRecord,
+          notes,
+        }
+      : {
+          member_id: order.member_id,
+          plan_id: order.plan_id,
+          amount_cents: order.amount_cents,
+          method,
+          external_id: externalId,
+          charge_id: chargeIdForRecord,
+          notes,
+        };
     const paymentResult = await this.accessService.recordPayment(
+      paymentPayload,
       {
-        member_id: order.member_id,
-        plan_id: order.plan_id,
-        amount_cents: order.amount_cents,
-        method,
-        external_id: externalId,
-        charge_id: order.membership_charge_id,
-        notes,
-      },
-      {
-        reconcileOpenCharge: true,
-        exactCharge: Boolean(order.membership_charge_id),
+        reconcileOpenCharge: !isDebtMode,
+        exactCharge: Boolean(chargeIdForRecord),
         autoPrint: true,
         onRecorded: (paymentId) => this.store.run(
           `UPDATE point_orders SET status = 'paid', payment_method = ?, payment_id = ?, paid_at = COALESCE(paid_at, datetime('now', 'localtime')) WHERE id = ? AND status <> 'paid'`,
@@ -1637,10 +1679,15 @@ export class GatewayService {
     items = null,
     order_kind = null,
     customer_name = null,
+    lower_mode = null,
+    debt_due_date = null,
   }) {
     const settings = this.store.getSettings();
     const isDayPass = String(order_kind || '').trim().toLowerCase() === 'day_pass'
       || (member_id == null && !Array.isArray(items) && customer_name !== undefined && customer_name !== null);
+    const { lowerMode: normalizedLowerMode, debtDueDate: normalizedDebtDueDate } = isDayPass || Array.isArray(items)
+      ? { lowerMode: null, debtDueDate: null }
+      : this._normalizePointLowerMode(lower_mode, debt_due_date);
     const activeProvider = this.resolvePosProvider(provider, settings);
     if (activeProvider === 'stone') {
       if (Array.isArray(items)) {
@@ -1655,6 +1702,8 @@ export class GatewayService {
         settings,
         order_kind: isDayPass ? 'day_pass' : 'membership',
         customer_name,
+        lower_mode: normalizedLowerMode,
+        debt_due_date: normalizedDebtDueDate,
       });
     }
     const headers = this.getPointAuth(settings);
@@ -1716,7 +1765,7 @@ export class GatewayService {
 
       if (primaryCharge?.id) {
         const existingPending = this.store.get(
-          `SELECT id, order_id, terminal_id, plan_id, amount_cents, payment_method FROM point_orders
+          `SELECT id, order_id, terminal_id, plan_id, amount_cents, payment_method, lower_mode, debt_due_date FROM point_orders
            WHERE member_id = ? AND membership_charge_id = ? AND status = 'pending' AND provider = 'mercadopago'
            ORDER BY id DESC LIMIT 1`,
           [primaryMember.id, primaryCharge.id],
@@ -1737,7 +1786,9 @@ export class GatewayService {
               existingPending.amount_cents === finalAmount &&
               Number(existingPending.plan_id || 0) === Number(primaryPlan?.id || 0) &&
               existingPending.terminal_id === chosenTerminal &&
-              existingPending.payment_method === String(payment_method || 'credit')
+              existingPending.payment_method === String(payment_method || 'credit') &&
+              (existingPending.lower_mode || null) === (normalizedLowerMode || null) &&
+              (existingPending.debt_due_date || null) === (normalizedDebtDueDate || null)
             ) {
               shouldReuse = true;
             } else {
@@ -1812,8 +1863,8 @@ export class GatewayService {
     }
 
     const ins = this.store.run(
-      `INSERT INTO point_orders (order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status, membership_charge_id, provider, batch_items_json, order_kind, customer_name)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, 'mercadopago', ?, ?, ?)`,
+      `INSERT INTO point_orders (order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status, membership_charge_id, provider, batch_items_json, order_kind, customer_name, lower_mode, debt_due_date)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, 'mercadopago', ?, ?, ?, ?, ?)`,
       [
         String(data.id),
         chosenTerminal,
@@ -1825,6 +1876,8 @@ export class GatewayService {
         resolvedBatch ? JSON.stringify(resolvedBatch) : null,
         isDayPass ? 'day_pass' : 'membership',
         cleanCustomerName,
+        normalizedLowerMode,
+        normalizedDebtDueDate,
       ],
     );
 
@@ -1840,6 +1893,8 @@ export class GatewayService {
     settings,
     order_kind = 'membership',
     customer_name = null,
+    lower_mode = null,
+    debt_due_date = null,
   }) {
     const headers = this.getStoneAuth(settings);
     const chosenSerial = this.getStoneSerial(terminal_id, settings);
@@ -1875,7 +1930,7 @@ export class GatewayService {
       stoneType = payment_method === 'debit' ? 'debit' : payment_method === 'pix' ? 'pix' : 'credit';
       if (charge?.id) {
         const existingPending = this.store.get(
-          `SELECT id, plan_id, amount_cents, terminal_id, payment_method FROM point_orders WHERE member_id = ? AND membership_charge_id = ? AND status = 'pending' AND COALESCE(provider, 'mercadopago') = 'stone' ORDER BY id DESC LIMIT 1`,
+          `SELECT id, plan_id, amount_cents, terminal_id, payment_method, lower_mode, debt_due_date FROM point_orders WHERE member_id = ? AND membership_charge_id = ? AND status = 'pending' AND COALESCE(provider, 'mercadopago') = 'stone' ORDER BY id DESC LIMIT 1`,
           [member.id, charge.id],
         );
         if (
@@ -1883,7 +1938,9 @@ export class GatewayService {
           Number(existingPending.amount_cents) === Number(finalAmount) &&
           Number(existingPending.plan_id || 0) === Number(plan?.id || 0) &&
           existingPending.terminal_id === chosenSerial &&
-          existingPending.payment_method === stoneType
+          existingPending.payment_method === stoneType &&
+          (existingPending.lower_mode || null) === (lower_mode || null) &&
+          (existingPending.debt_due_date || null) === (debt_due_date || null)
         ) {
           return this.getPointOrderById(existingPending.id);
         }
@@ -1932,8 +1989,8 @@ export class GatewayService {
     }
 
     const ins = this.store.run(
-      `INSERT INTO point_orders (order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status, membership_charge_id, provider, order_kind, customer_name)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, 'stone', ?, ?)`,
+      `INSERT INTO point_orders (order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status, membership_charge_id, provider, order_kind, customer_name, lower_mode, debt_due_date)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, 'stone', ?, ?, ?, ?)`,
       [
         String(data.id),
         chosenSerial,
@@ -1944,6 +2001,8 @@ export class GatewayService {
         isDayPass ? null : (charge?.id ?? null),
         isDayPass ? 'day_pass' : 'membership',
         cleanCustomerName,
+        isDayPass ? null : (lower_mode || null),
+        isDayPass ? null : (debt_due_date || null),
       ],
     );
 

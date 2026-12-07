@@ -1199,6 +1199,8 @@ export class DatabaseStore {
       order_kind: "TEXT NOT NULL DEFAULT 'membership'",
       customer_name: 'TEXT',
       sale_id: 'INTEGER REFERENCES sales(id)',
+      lower_mode: 'TEXT',
+      debt_due_date: 'TEXT',
     });
     const pointOrdersMemberCol = this.all('PRAGMA table_info(point_orders)').find((c) => c.name === 'member_id');
     if (pointOrdersMemberCol?.notnull) {

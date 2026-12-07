@@ -8877,6 +8877,12 @@ document.getElementById('btnSendPointOrder')?.addEventListener('click', async (e
   const paymentMethod = splitTarget.active && splitTarget.single
     ? splitTarget.single.method
     : (document.getElementById('pMethod')?.value || 'credit');
+  const lowerMode = splitTarget.active
+    ? 'partial'
+    : (document.querySelector('input[name="billingLowerMode"]:checked')?.value || state.billingLowerMode || 'discount');
+  const debtDueDate = lowerMode === 'debt'
+    ? (document.getElementById('billingDiffDebtDueDate')?.value || state.billingDiffDebtDueDate || null)
+    : null;
   const btn = e.currentTarget;
   const memberObj = state.allMembers.find((m) => Number(m.id) === Number(memberId));
 
@@ -8884,7 +8890,14 @@ document.getElementById('btnSendPointOrder')?.addEventListener('click', async (e
     try {
       const order = await api('/api/gateways/mp/point-orders', {
         method: 'POST',
-        body: JSON.stringify({ member_id: memberId, plan_id: planId, amount_cents: amountCents, payment_method: paymentMethod }),
+        body: JSON.stringify({
+          member_id: memberId,
+          plan_id: planId,
+          amount_cents: amountCents,
+          payment_method: paymentMethod,
+          lower_mode: lowerMode,
+          ...(debtDueDate ? { debt_due_date: debtDueDate } : {}),
+        }),
       });
       openPointWaitModal(order, memberObj?.name || order.member_name || `Aluno #${memberId}`);
       await loadPointOrders();

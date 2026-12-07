@@ -1325,3 +1325,107 @@ test('Diária Avulsa na maquininha: envia Pix/Crédito/Débito sem aluno, rejeit
   assert.equal(cash.movements[0].method, 'pix');
   assert.equal(cash.movements[0].amount_cents, 2000);
 });
+
+test('Point Smart com lower_mode discount ou debt renova matricula e desbloqueia acesso em vez de virar Parcela parcial', async () => {
+  const store = await DatabaseStore.create(null);
+  store.updateSettings({
+    controlid_mock_mode: 'true',
+    mp_access_token: 'APP_USR_TEST',
+    mp_point_terminal_id: 'NEWLAND_N950__BALCAO',
+  });
+  const controlId = new ControlIdClient(() => store.getSettings());
+  const access = new AccessService(store, controlId);
+
+  const plan120 = access.createPlan({ name: 'Completo 120', duration_days: 30, price_cents: 12000 });
+  const mDiscount = await access.createMember({
+    name: 'Aluna Desconto Maquininha',
+    document: '52998224725',
+    plan_id: plan120.id,
+  });
+  const mDebt = await access.createMember({
+    name: 'Aluno Fiado Maquininha',
+    document: '11144477735',
+    plan_id: plan120.id,
+  });
+
+  // Simula cobrança vencida em aberto (R$ 120,00) + matrícula bloqueada para ambos
+  for (const m of [mDiscount, mDebt]) {
+    store.run("UPDATE members SET valid_until = '2026-11-30', status = 'blocked' WHERE id = ?", [m.id]);
+    store.run('DELETE FROM membership_charges WHERE member_id = ? AND payment_id IS NULL', [m.id]);
+    store.run("INSERT INTO membership_charges (member_id, due, amount) VALUES (?, '2026-12-01', 12000)", [m.id]);
+  }
+  assert.equal(access.getAccessDenial(access.getMember(mDiscount.id)), 'Matrícula vencida');
+  assert.equal(access.getAccessDenial(access.getMember(mDebt.id)), 'Matrícula vencida');
+
+  let seq = 0;
+  let lastCreatedAmount = '100.00';
+  const gw = new GatewayService(store, access, {
+    fetchFn: async (url, options = {}) => {
+      if (url === 'https://api.mercadopago.com/v1/orders' && options.method === 'POST') {
+        seq += 1;
+        const body = JSON.parse(options.body);
+        lastCreatedAmount = body.transactions.payments[0].amount;
+        return { ok: true, json: async () => ({ id: `ORD_LOW_${seq}`, status: 'created' }) };
+      }
+      if (url.startsWith('https://api.mercadopago.com/v1/orders/ORD_LOW_')) {
+        return {
+          ok: true,
+          json: async () => ({
+            id: url.split('/').pop(),
+            status: 'processed',
+            transactions: {
+              payments: [{ id: `PAY_LOW_${seq}`, status: 'processed', amount: lastCreatedAmount, payment_method: { type: 'qr' } }],
+            },
+          }),
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  // 1) Desconto na maquininha: paga R$ 100,00 numa cobrança de R$ 120,00 -> renova na hora e quita cobrança
+  const ordDiscount = await gw.createPointOrder({
+    member_id: mDiscount.id,
+    plan_id: plan120.id,
+    amount_cents: 10000,
+    payment_method: 'pix',
+    lower_mode: 'discount',
+  });
+  assert.equal(ordDiscount.lower_mode, 'discount');
+  const resDiscount = await gw.checkPointOrder(ordDiscount.id);
+  assert.equal(resDiscount.paid, true);
+  assert.equal(Boolean(resDiscount.partial), false);
+  const afterDiscount = access.getMember(mDiscount.id);
+  const enrDiscount = access.getPlanEnrollment(mDiscount.id);
+  assert.equal(afterDiscount.status, 'active');
+  assert.equal(access.getAccessDenial(afterDiscount), null);
+  assert.ok(enrDiscount.ends_on && enrDiscount.ends_on >= store.get("SELECT date('now', 'localtime') AS t").t);
+  assert.equal(store.get('SELECT COUNT(*) AS c FROM membership_charges WHERE member_id = ? AND payment_id IS NULL', [mDiscount.id]).c, 0);
+  const payDiscount = store.get('SELECT * FROM payments WHERE id = ?', [resDiscount.paymentResult.payment.id]);
+  assert.equal(payDiscount.amount_cents, 10000);
+  assert.ok(!String(payDiscount.notes || '').includes('Parcela parcial'));
+  assert.equal(payDiscount.enrollment_ends_on, enrDiscount.ends_on);
+
+  // 2) Fiado na maquininha: paga R$ 100,00 + R$ 20,00 fiado -> renova na hora e cria member_debts de R$ 20,00
+  const ordDebt = await gw.createPointOrder({
+    member_id: mDebt.id,
+    plan_id: plan120.id,
+    amount_cents: 10000,
+    payment_method: 'pix',
+    lower_mode: 'debt',
+    debt_due_date: '2026-12-20',
+  });
+  assert.equal(ordDebt.lower_mode, 'debt');
+  assert.equal(ordDebt.debt_due_date, '2026-12-20');
+  const resDebt = await gw.checkPointOrder(ordDebt.id);
+  assert.equal(resDebt.paid, true);
+  assert.equal(Boolean(resDebt.partial), false);
+  const afterDebt = access.getMember(mDebt.id);
+  assert.equal(afterDebt.status, 'active');
+  assert.equal(access.getAccessDenial(afterDebt), null);
+  assert.equal(store.get('SELECT COUNT(*) AS c FROM membership_charges WHERE member_id = ? AND payment_id IS NULL', [mDebt.id]).c, 0);
+  const createdDebt = store.get("SELECT * FROM member_debts WHERE member_id = ? AND status = 'open'", [mDebt.id]);
+  assert.ok(createdDebt);
+  assert.equal(createdDebt.amount_cents, 2000);
+  assert.equal(createdDebt.due_date, '2026-12-20');
+});
