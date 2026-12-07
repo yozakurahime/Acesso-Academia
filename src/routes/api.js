@@ -19,6 +19,12 @@ import { AuditService } from '../services/auditService.js';
 import { EdgeCloudHub, enqueueOfflineOperation, isSyncableOutboxRequest } from '../services/edgeSyncService.js';
 import { PushService } from '../services/pushService.js';
 import { listErrorLogs, recordError } from '../services/errorLogService.js';
+import {
+  listTurnstileThemesForYear,
+  parseCustomTurnstileThemes,
+  resolveActiveTurnstileTheme,
+  THEME_STYLE_PRESETS,
+} from '../services/holidayThemes.js';
 
 const SECRET_SETTING_KEYS = [
   'controlid_password',
@@ -118,6 +124,9 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'turnstile_direction',
   'turnstile_free_side',
   'turnstile_notices',
+  'turnstile_theme_mode',
+  'turnstile_theme_manual_id',
+  'turnstile_holiday_custom_json',
   'ranking_holidays',
   'workout_expiry_days',
   'referral_reward_note',
@@ -760,15 +769,78 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       const settings = store.getSettings() || {};
       const notices = resolveGymNotices(settings);
       const streakRanking = consecutiveDaysRanking(store, undefined, 5);
+      const themeState = resolveActiveTurnstileTheme(settings);
       return res.set('Cache-Control', 'no-store').json({
         ranking,
         streakRanking,
         occupancy: occ ? { count: occ.count, maxCapacity: occ.maxCapacity } : null,
         notices,
         gymName: settings.gym_name || 'Academia Oxigênio',
+        theme: { ...themeState.theme, mode: themeState.mode, date: themeState.date },
       });
     }
     res.set('Cache-Control', 'no-store').json({ ranking });
+  }));
+
+  const buildTurnstileThemesResponse = (settings, { year = null, date = null } = {}) => {
+    const resolved = resolveActiveTurnstileTheme(settings, date || undefined);
+    const targetYear = Number(year) || Number(resolved.date.slice(0, 4));
+    return {
+      mode: resolved.mode,
+      date: resolved.date,
+      manualId: settings.turnstile_theme_manual_id || 'default',
+      activeTheme: resolved.theme,
+      themes: listTurnstileThemesForYear(settings, targetYear),
+      customThemes: parseCustomTurnstileThemes(settings.turnstile_holiday_custom_json),
+      presets: Object.entries(THEME_STYLE_PRESETS).map(([id, p]) => ({
+        id,
+        label: p.label,
+        accent: p.palette.accent,
+        accentWarm: p.palette.accentWarm,
+        particleMode: p.particleMode,
+        logoUrl: p.logoUrl,
+      })),
+    };
+  };
+
+  router.get('/turnstile/themes', requireReception, handle((req, res) => {
+    const settings = store.getSettings() || {};
+    res.set('Cache-Control', 'no-store').json(
+      buildTurnstileThemesResponse(settings, {
+        year: req.query?.year || null,
+        date: req.query?.date || null,
+      }),
+    );
+  }));
+
+  router.put('/turnstile/themes', requireReception, handle((req, res) => {
+    const raw = req.body && typeof req.body === 'object' ? req.body : {};
+    const patch = {};
+    if (raw.mode !== undefined) {
+      const mode = String(raw.mode || 'auto').trim().toLowerCase();
+      if (!['auto', 'manual', 'off'].includes(mode)) {
+        throw Object.assign(new Error('Modo de tema da catraca inválido.'), { statusCode: 400 });
+      }
+      patch.turnstile_theme_mode = mode;
+    }
+    if (raw.manualId !== undefined) {
+      patch.turnstile_theme_manual_id = String(raw.manualId || 'default').trim().slice(0, 80) || 'default';
+    }
+    if (raw.customThemes !== undefined) {
+      const normalized = parseCustomTurnstileThemes(raw.customThemes);
+      patch.turnstile_holiday_custom_json = JSON.stringify(normalized);
+    }
+    if (Object.keys(patch).length > 0) {
+      store.updateSettings(patch);
+      auditService?.log({
+        actorUser: req.authUser,
+        actorRole: req.authRole,
+        action: 'turnstile.themes.update',
+        entity: 'settings',
+        details: { mode: patch.turnstile_theme_mode, manualId: patch.turnstile_theme_manual_id },
+      });
+    }
+    res.json(buildTurnstileThemesResponse(store.getSettings() || {}));
   }));
 
   router.get('/public/push-vapid-key', (_req, res) => {
@@ -1622,6 +1694,16 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       if (payload.controlid_port !== undefined) validatePort(payload.controlid_port, 'Porta da Control iD');
       if (payload.toletus_port !== undefined && String(payload.toletus_port).trim() !== '') {
         validatePort(payload.toletus_port, 'Porta da Toletus');
+      }
+      if (payload.turnstile_theme_mode !== undefined) {
+        const mode = String(payload.turnstile_theme_mode || 'auto').trim().toLowerCase();
+        payload.turnstile_theme_mode = ['auto', 'manual', 'off'].includes(mode) ? mode : 'auto';
+      }
+      if (payload.turnstile_theme_manual_id !== undefined) {
+        payload.turnstile_theme_manual_id = String(payload.turnstile_theme_manual_id || 'default').trim().slice(0, 80) || 'default';
+      }
+      if (payload.turnstile_holiday_custom_json !== undefined) {
+        payload.turnstile_holiday_custom_json = JSON.stringify(parseCustomTurnstileThemes(payload.turnstile_holiday_custom_json));
       }
       if (payload.mp_point_terminal_id !== undefined) {
         payload.mp_point_terminal_id = String(payload.mp_point_terminal_id || '').trim().slice(0, 128);

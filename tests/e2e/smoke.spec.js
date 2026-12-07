@@ -632,3 +632,49 @@ test('Modal FaceID: ajusta webcam automaticamente em ambiente escuro ou claro e 
 
   expect(errors).toEqual([]);
 });
+
+test('Tela da catraca: exibe temas sazonais de Goiania/GO e troca entre automatico e manual', async ({ page }) => {
+  const errors = trackErrors(page);
+
+  await page.goto('/');
+  await page.locator('button.tab[data-tab="settings"]').click();
+  await page.locator('#settingsNav button[data-settings-cat="devices"]').click();
+  await page.locator('#settingsSubNav button.settings-subnav-btn', { hasText: /Temas & Datas Comemorativas/ }).click();
+  await expect(page.locator('#settings-turnstile-themes')).toBeVisible();
+
+  // Ativa Natal manualmente e confirma logo festiva + particulas de neve na tela da catraca
+  await page.locator('#turnstileThemeMode').selectOption('manual');
+  await page.locator('#turnstileThemeManualId').selectOption('natal');
+  await page.locator('#turnstileThemeForm button[type="submit"]').click();
+  await expect(page.locator('#turnstileThemeActiveBadge')).toContainText('Natal');
+
+  await page.goto('/catraca.html');
+  await expect(page.locator('#displayBrandLogo')).toHaveAttribute('src', '/oxigenio-natal.jpg');
+  await expect(page.locator('#displayThemeBadge')).toContainText('Natal');
+  await expect(page.locator('#displayHolidayGreeting')).toContainText('Natal');
+  await expect(page.locator('body')).toHaveAttribute('data-particles', 'snow');
+
+  // Troca manualmente para Aniversario de Goiania usando o calendario na UI
+  await page.goto('/');
+  await page.locator('button.tab[data-tab="settings"]').click();
+  await page.locator('#settingsNav button[data-settings-cat="devices"]').click();
+  await page.locator('#settingsSubNav button.settings-subnav-btn', { hasText: /Temas & Datas Comemorativas/ }).click();
+  await page.locator('#turnstileHolidayCalendarDetails summary').click();
+  await page.locator('[data-activate-turnstile-theme="aniversario_goiania"]').click();
+  await expect(page.locator('#turnstileThemeActiveBadge')).toContainText('Goiânia');
+
+  await page.goto('/catraca.html');
+  await expect(page.locator('#displayThemeBadge')).toContainText('Goiânia');
+  await expect(page.locator('#displayBrandLogo')).toHaveAttribute('src', '/oxigenio.jpg');
+
+  // Volta para o modo automatico
+  await page.evaluate(async () => {
+    await fetch('/api/turnstile/themes', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'auto', manualId: 'default' }),
+    });
+  });
+
+  expect(errors).toEqual([]);
+});

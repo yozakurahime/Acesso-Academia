@@ -28,6 +28,9 @@ const noticeCounterEl = document.getElementById('displayNoticeCounter');
 const occupancyBadge = document.getElementById('displayOccupancy');
 const birthdayBanner = document.getElementById('displayBirthday');
 const weatherBadge = document.getElementById('displayWeather');
+const brandLogoEl = document.getElementById('displayBrandLogo');
+const themeBadgeEl = document.getElementById('displayThemeBadge');
+const holidayGreetingEl = document.getElementById('displayHolidayGreeting');
 const portalQrBox = document.getElementById('displayPortalQr');
 const quoteBox = document.getElementById('displayQuote');
 const quoteTextEl = document.getElementById('displayQuoteText');
@@ -525,6 +528,7 @@ function render(state, event) {
   }
 
   renderOccupancyBadge(event?.occupancyInfo ?? event?.occupancy);
+  syncHolidayGreetingVisibility(state);
   updateIdleWidgetsVisibility();
 
   const rawRemainingMs = Number(event?.remainingMs);
@@ -548,6 +552,62 @@ function render(state, event) {
       render('idle');
     }, effectiveRemainingMs);
   }
+}
+
+let activeHolidayTheme = null;
+let lastAppliedThemeKey = '';
+
+function syncHolidayGreetingVisibility(currentState = display?.dataset?.state) {
+  if (!holidayGreetingEl) return;
+  const greeting = activeHolidayTheme?.id && activeHolidayTheme.id !== 'default'
+    ? String(activeHolidayTheme.greeting || '').trim()
+    : '';
+  const show = Boolean(greeting) && currentState === 'idle';
+  holidayGreetingEl.textContent = show ? greeting : '';
+  holidayGreetingEl.hidden = !show;
+}
+
+function applyTurnstileTheme(theme) {
+  const next = theme && typeof theme === 'object' ? theme : null;
+  const themeId = next?.id || 'default';
+  const key = `${themeId}|${next?.badge || ''}|${next?.greeting || ''}|${next?.logoUrl || ''}|${next?.particleMode || ''}`;
+  activeHolidayTheme = next;
+  if (key !== lastAppliedThemeKey) {
+    lastAppliedThemeKey = key;
+    const rootStyle = document.documentElement.style;
+    const p = next?.palette || {};
+    if (themeId === 'default' || !next) {
+      delete document.body.dataset.theme;
+      document.body.dataset.particles = 'embers';
+      rootStyle.removeProperty('--theme-accent');
+      rootStyle.removeProperty('--theme-accent-warm');
+      rootStyle.removeProperty('--theme-orb-a');
+      rootStyle.removeProperty('--theme-orb-b');
+      rootStyle.removeProperty('--theme-bg-tint');
+      rootStyle.removeProperty('--theme-border');
+    } else {
+      document.body.dataset.theme = themeId;
+      document.body.dataset.particles = next.particleMode || 'embers';
+      if (p.accent) rootStyle.setProperty('--theme-accent', p.accent);
+      if (p.accentWarm) rootStyle.setProperty('--theme-accent-warm', p.accentWarm);
+      if (p.orbA) rootStyle.setProperty('--theme-orb-a', p.orbA);
+      if (p.orbB) rootStyle.setProperty('--theme-orb-b', p.orbB);
+      if (p.bgTint) rootStyle.setProperty('--theme-bg-tint', p.bgTint);
+      if (p.border) rootStyle.setProperty('--theme-border', p.border);
+    }
+    if (brandLogoEl) {
+      const wantedLogo = next?.logoUrl || '/oxigenio.jpg';
+      if (brandLogoEl.getAttribute('src') !== wantedLogo) {
+        brandLogoEl.setAttribute('src', wantedLogo);
+      }
+    }
+    if (themeBadgeEl) {
+      const badgeText = themeId !== 'default' ? String(next?.badge || '').trim() : '';
+      themeBadgeEl.textContent = badgeText;
+      themeBadgeEl.hidden = !badgeText;
+    }
+  }
+  syncHolidayGreetingVisibility(display?.dataset?.state);
 }
 
 function renderNotice(advance = false) {
@@ -615,20 +675,27 @@ const DAILY_QUOTES = [
   'Mais um dia pago! Foco no movimento, na respiração e no seu ritmo.',
 ];
 
+function getActiveQuotePool() {
+  const seasonal = Array.isArray(activeHolidayTheme?.quotes) ? activeHolidayTheme.quotes.filter(Boolean) : [];
+  return seasonal.length ? [...seasonal, ...DAILY_QUOTES] : DAILY_QUOTES;
+}
+
 let quoteIndex = Math.floor(Date.now() / 86_400_000) % DAILY_QUOTES.length;
 let quoteFadeTimer = null;
 function renderDailyQuote(advance = false) {
   if (!quoteTextEl) return;
+  const pool = getActiveQuotePool();
   clearTimeout(quoteFadeTimer);
   if (!advance) {
+    quoteIndex %= pool.length;
     quoteTextEl.classList.remove('is-fading');
-    quoteTextEl.textContent = `“${DAILY_QUOTES[quoteIndex]}”`;
+    quoteTextEl.textContent = `“${pool[quoteIndex]}”`;
     return;
   }
-  quoteIndex = (quoteIndex + 1) % DAILY_QUOTES.length;
+  quoteIndex = (quoteIndex + 1) % pool.length;
   quoteTextEl.classList.add('is-fading');
   quoteFadeTimer = setTimeout(() => {
-    quoteTextEl.textContent = `“${DAILY_QUOTES[quoteIndex]}”`;
+    quoteTextEl.textContent = `“${pool[quoteIndex]}”`;
     quoteTextEl.classList.remove('is-fading');
   }, 280);
 }
@@ -725,6 +792,9 @@ async function pollRanking() {
     }
     if (data?.gymName && gymNameEl) {
       gymNameEl.textContent = data.gymName;
+    }
+    if (data?.theme) {
+      applyTurnstileTheme(data.theme);
     }
     if (data?.occupancy) {
       idleOccupancy = data.occupancy;

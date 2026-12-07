@@ -1730,6 +1730,69 @@
               </section>
             </div>
 
+            <section class="panel settings-card" id="settings-turnstile-themes" data-settings-cat="devices" data-settings-keywords="datas comemorativas natal ano novo goiania goias feriados tema tela catraca automatico manual logo">
+              <div class="settings-card-head">
+                <div>
+                  <h3>Temas &amp; Datas Comemorativas da Catraca (Goiânia / GO)</h3>
+                  <p class="muted">Troca automática pelo calendário de Goiânia, Goiás e feriados nacionais — ou escolha manualmente o tema da tela da catraca.</p>
+                </div>
+                <span id="turnstileThemeActiveBadge" class="badge badge-active">Carregando...</span>
+              </div>
+              <form id="turnstileThemeForm" class="form-grid">
+                <label>Modo de troca
+                  <select id="turnstileThemeMode">
+                    <option value="auto">Automático (calendário Goiânia / GO e Brasil)</option>
+                    <option value="manual">Manual (fixar tema escolhido)</option>
+                    <option value="off">Desativado (tema padrão sempre)</option>
+                  </select>
+                </label>
+                <label id="turnstileThemeManualWrap">Tema escolhido (Manual)
+                  <select id="turnstileThemeManualId">
+                    <option value="default">Padrão Academia Oxigênio</option>
+                  </select>
+                </label>
+                <div class="inline-actions" style="grid-column: 1 / -1;">
+                  <button type="submit" class="btn btn-primary">Aplicar na Tela da Catraca</button>
+                  <a class="btn btn-secondary display-link" href="/catraca.html" target="_blank" rel="noopener">Abrir Tela da Catraca</a>
+                </div>
+              </form>
+              <details id="turnstileHolidayCalendarDetails" style="margin-top:14px;">
+                <summary style="cursor:pointer;font-weight:600;color:var(--text);">📅 Calendário de Goiânia / GO &amp; Datas Personalizadas</summary>
+                <div id="turnstileHolidayList" class="simple-list" style="margin-top:10px;max-height:280px;overflow:auto;"></div>
+                <form id="turnstileCustomThemeForm" class="form-grid" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+                  <h4 style="grid-column: 1 / -1;margin:0 0 4px;">+ Adicionar Data Comemorativa Personalizada</h4>
+                  <label>Nome da data / campanha
+                    <input type="text" id="tCustomName" placeholder="Ex.: Aniversário da Oxigênio" maxlength="80" required />
+                  </label>
+                  <label>Início
+                    <input type="date" id="tCustomStart" required />
+                  </label>
+                  <label>Fim
+                    <input type="date" id="tCustomEnd" required />
+                  </label>
+                  <label>Estilo visual
+                    <select id="tCustomStyle">
+                      <option value="gold">Festa / Dourado &amp; Champanhe</option>
+                      <option value="natal">Natal (Vermelho, Verde e Neve)</option>
+                      <option value="goiania">Goiânia / Cerrado (Esmeralda &amp; Ouro)</option>
+                      <option value="brasil">Brasil (Verde &amp; Amarelo)</option>
+                      <option value="carnaval">Carnaval / Energia</option>
+                      <option value="rosa">Rosa / Carinho</option>
+                      <option value="azul_fe">Azul-Real &amp; Luz</option>
+                      <option value="junino">Arraiá / São João</option>
+                      <option value="halloween">Halloween</option>
+                    </select>
+                  </label>
+                  <label style="grid-column: 1 / -1;">Mensagem na tela da catraca
+                    <input type="text" id="tCustomGreeting" placeholder="Ex.: 🎉 Parabéns Academia Oxigênio! Treino especial hoje!" maxlength="180" />
+                  </label>
+                  <div class="inline-actions" style="grid-column: 1 / -1;">
+                    <button type="submit" class="btn btn-secondary">Adicionar Data Personalizada</button>
+                  </div>
+                </form>
+              </details>
+            </section>
+
             <section class="panel settings-card" id="settings-hardware-health" data-settings-cat="devices" data-settings-keywords="saude hardware diagnostico latencia reconexao wal sqlite catraca leitor">
               <div class="settings-card-head">
                 <div>

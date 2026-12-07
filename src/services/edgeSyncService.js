@@ -13,6 +13,9 @@ const EDGE_SAFE_SETTINGS = [
   'totalpass_enabled',
   'totalpass_require_checkin',
   'ranking_holidays',
+  'turnstile_theme_mode',
+  'turnstile_theme_manual_id',
+  'turnstile_holiday_custom_json',
 ];
 
 export const SYNCABLE_OUTBOX_PREFIX = /^\/(members|payments|sales|partners|partner-checkins|partner-requests|cash|expenses|classes|workouts|plans|modalities|products|enrollments)(\/|$|\?)/;

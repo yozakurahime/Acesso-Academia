@@ -355,6 +355,7 @@ function activateSettingsCategory(category = 'general', subIndex = 0) {
   if (category === 'devices') {
     loadOnce(loadDevices).catch(() => {});
     loadHardwareHealth().catch(() => {});
+    if (typeof loadTurnstileThemes === 'function') loadTurnstileThemes().catch(() => {});
   } else if (category === 'structure') Promise.all([loadOnce(loadGymStructure), loadOnce(loadPlans)]).catch(() => {});
   else if (category === 'whatsapp') loadWhatsappStatus().catch(() => {});
   else if (category === 'system') {

@@ -6424,6 +6424,7 @@ async function loadSettings() {
   } else {
     statusText.textContent = 'FaceID sem configuração';
   }
+  loadTurnstileThemes().catch(() => {});
 }
 
 const DIRECTION_LABELS = { entry: 'Entrada', exit: 'Saída', both: 'Ambos' };
@@ -9601,6 +9602,182 @@ document.getElementById('turnstilePreviewForm').addEventListener('submit', async
       });
       showToast('Teste enviado à tela da catraca.');
     } catch (err) { showToast(err.message, true); }
+  });
+});
+
+let cachedTurnstileThemesData = null;
+
+function formatThemeScopeLabel(scope) {
+  if (scope === 'goiania') return 'Goiânia';
+  if (scope === 'goias') return 'Goiás';
+  if (scope === 'nacional') return 'Nacional';
+  if (scope === 'personalizada') return 'Personalizada';
+  return 'Comemorativa';
+}
+
+function renderTurnstileThemesPanel(data) {
+  cachedTurnstileThemesData = data;
+  const badgeEl = document.getElementById('turnstileThemeActiveBadge');
+  const modeSel = document.getElementById('turnstileThemeMode');
+  const manualSel = document.getElementById('turnstileThemeManualId');
+  const manualWrap = document.getElementById('turnstileThemeManualWrap');
+  const listEl = document.getElementById('turnstileHolidayList');
+  if (!modeSel || !manualSel) return;
+
+  modeSel.value = data?.mode || 'auto';
+  if (manualWrap) manualWrap.style.opacity = modeSel.value === 'off' ? '0.5' : '1';
+
+  const themes = Array.isArray(data?.themes) ? data.themes : [];
+  const optionsHtml = ['<option value="default">Padrão Academia Oxigênio</option>'].concat(
+    themes.map((t) => {
+      const range = t.startDate
+        ? (t.startDate === t.endDate ? fmtDate(t.startDate) : `${fmtDate(t.startDate)} a ${fmtDate(t.endDate)}`)
+        : '';
+      return `<option value="${escapeHtml(t.id)}">${escapeHtml(t.badge || t.name)} · ${escapeHtml(t.name)}${range ? ` (${escapeHtml(range)})` : ''}</option>`;
+    }),
+  );
+  manualSel.innerHTML = optionsHtml.join('');
+  manualSel.value = data?.manualId && manualSel.querySelector(`option[value="${CSS.escape(data.manualId)}"]`)
+    ? data.manualId
+    : (data?.activeTheme?.id || 'default');
+
+  if (badgeEl) {
+    const active = data?.activeTheme;
+    const modeTag = data?.mode === 'manual' ? 'Manual' : (data?.mode === 'off' ? 'Desativado' : 'Automático');
+    badgeEl.textContent = active && active.id !== 'default'
+      ? `Ativo (${modeTag}): ${active.badge || active.name}`
+      : `Ativo (${modeTag}): Padrão Oxigênio`;
+  }
+
+  if (listEl) {
+    if (!themes.length) {
+      listEl.innerHTML = '<div class="muted">Nenhuma data comemorativa carregada.</div>';
+    } else {
+      listEl.innerHTML = themes.map((t) => {
+        const range = t.startDate === t.endDate
+          ? fmtDate(t.startDate)
+          : `${fmtDate(t.startDate)} até ${fmtDate(t.endDate)}`;
+        const isCurrent = data?.activeTheme?.id === t.id;
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 4px;border-bottom:1px solid var(--border);flex-wrap:wrap;">
+            <div>
+              <strong>${escapeHtml(t.name)}</strong>
+              <span class="badge ${isCurrent ? 'badge-active' : 'badge-neutral'}" style="margin-left:6px;">${escapeHtml(formatThemeScopeLabel(t.scope))}</span>
+              <div class="muted" style="font-size:12px;">${escapeHtml(range)} · ${escapeHtml(t.badge || '')}</div>
+            </div>
+            <div class="inline-actions" style="gap:6px;">
+              <button type="button" class="btn btn-secondary btn-sm" data-activate-turnstile-theme="${escapeHtml(t.id)}">Usar agora</button>
+              ${t.isCustom ? `<button type="button" class="btn btn-danger btn-sm" data-delete-custom-theme="${escapeHtml(t.id)}">Excluir</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+}
+
+async function loadTurnstileThemes() {
+  if (!document.getElementById('turnstileThemeForm')) return;
+  const data = await api('/api/turnstile/themes');
+  renderTurnstileThemesPanel(data);
+}
+
+document.getElementById('turnstileThemeMode')?.addEventListener('change', (e) => {
+  const wrap = document.getElementById('turnstileThemeManualWrap');
+  if (wrap) wrap.style.opacity = e.target.value === 'off' ? '0.5' : '1';
+});
+
+document.getElementById('turnstileThemeForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await withLoading(e.currentTarget, async () => {
+    try {
+      const mode = document.getElementById('turnstileThemeMode')?.value || 'auto';
+      const manualId = document.getElementById('turnstileThemeManualId')?.value || 'default';
+      const updated = await api('/api/turnstile/themes', {
+        method: 'PUT',
+        body: JSON.stringify({ mode, manualId }),
+      });
+      renderTurnstileThemesPanel(updated);
+      showToast('Tema da tela da catraca atualizado!');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
+
+document.getElementById('turnstileHolidayList')?.addEventListener('click', async (e) => {
+  const activateBtn = e.target.closest('[data-activate-turnstile-theme]');
+  if (activateBtn) {
+    const themeId = activateBtn.dataset.activateTurnstileTheme;
+    await withLoading(activateBtn, async () => {
+      try {
+        const updated = await api('/api/turnstile/themes', {
+          method: 'PUT',
+          body: JSON.stringify({ mode: 'manual', manualId: themeId }),
+        });
+        renderTurnstileThemesPanel(updated);
+        showToast('Tema ativado manualmente na catraca!');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+    return;
+  }
+  const delBtn = e.target.closest('[data-delete-custom-theme]');
+  if (delBtn) {
+    const delId = delBtn.dataset.deleteCustomTheme;
+    const currentCustom = Array.isArray(cachedTurnstileThemesData?.customThemes)
+      ? cachedTurnstileThemesData.customThemes.filter((c) => c.id !== delId)
+      : [];
+    await withLoading(delBtn, async () => {
+      try {
+        const updated = await api('/api/turnstile/themes', {
+          method: 'PUT',
+          body: JSON.stringify({ customThemes: currentCustom }),
+        });
+        renderTurnstileThemesPanel(updated);
+        showToast('Data personalizada removida.');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  }
+});
+
+document.getElementById('turnstileCustomThemeForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await withLoading(e.currentTarget, async () => {
+    try {
+      const name = document.getElementById('tCustomName').value.trim();
+      const startDate = document.getElementById('tCustomStart').value;
+      const endDate = document.getElementById('tCustomEnd').value || startDate;
+      const style = document.getElementById('tCustomStyle').value || 'gold';
+      const greeting = document.getElementById('tCustomGreeting').value.trim();
+      const existing = Array.isArray(cachedTurnstileThemesData?.customThemes)
+        ? cachedTurnstileThemesData.customThemes
+        : [];
+      const nextCustom = [
+        ...existing,
+        {
+          id: `custom_${Date.now()}`,
+          name,
+          startDate,
+          endDate,
+          style,
+          badge: `🎉 ${name}`,
+          greeting: greeting || `🎉 ${name} na Academia Oxigênio! Bom treino!`,
+        },
+      ];
+      const updated = await api('/api/turnstile/themes', {
+        method: 'PUT',
+        body: JSON.stringify({ customThemes: nextCustom }),
+      });
+      renderTurnstileThemesPanel(updated);
+      e.currentTarget.reset();
+      showToast('Data comemorativa adicionada ao calendário!');
+    } catch (err) {
+      showToast(err.message, true);
+    }
   });
 });
 

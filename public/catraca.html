@@ -6,7 +6,7 @@
   <title>Academia Oxigênio | Tela da catraca</title>
   <link rel="icon" href="/oxigenio.jpg" />
   <meta name="theme-color" content="#07080b" />
-  <link rel="stylesheet" href="/catraca.css?v=20261128.1" />
+  <link rel="stylesheet" href="/catraca.css?v=20261207.1" />
 </head>
 <body class="turnstile" data-state="idle">
   <div class="turnstile-embers" aria-hidden="true">
@@ -19,13 +19,14 @@
   </div>
   <header class="turnstile-header">
     <div class="turnstile-brand">
-      <img src="/oxigenio.jpg" width="64" height="64" alt="" />
+      <img id="displayBrandLogo" src="/oxigenio.jpg" width="64" height="64" alt="" />
       <div>
         <strong id="displayGymName">Academia Oxigênio</strong>
         <span class="turnstile-location">Entrada da academia</span>
       </div>
     </div>
     <div class="turnstile-header-right">
+      <span id="displayThemeBadge" class="turnstile-theme-badge" hidden></span>
       <span id="displayWeather" class="turnstile-weather-badge" hidden></span>
       <span id="displayOccupancy" class="turnstile-occ-badge" hidden></span>
       <div class="turnstile-time">
@@ -45,6 +46,7 @@
         <p id="displayPreview" class="turnstile-preview" hidden>Teste de tela</p>
         <p id="displayBirthday" class="turnstile-birthday" hidden>Feliz aniversário! Tudo de bom no seu dia.</p>
         <p id="displayStatus" class="turnstile-status">Controle de acesso</p>
+        <p id="displayHolidayGreeting" class="turnstile-holiday-greeting" hidden></p>
         <h1 id="displayTitle">Olhe para o leitor facial</h1>
         <p id="displayPlanLine" class="turnstile-plan-line" hidden></p>
         <p id="displayMessage" class="turnstile-message">Aguarde a confirmação para passar.</p>
@@ -99,6 +101,6 @@
       </div>
     </div>
   </section>
-  <script src="/catraca.js?v=20261128.1" defer></script>
+  <script src="/catraca.js?v=20261207.1" defer></script>
 </body>
 </html>

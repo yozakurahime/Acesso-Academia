@@ -94,6 +94,23 @@
   }
 }
 
+@keyframes snowFall {
+  0% {
+    transform: translate3d(0, -10vh, 0) scale(0.75);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(var(--drift, 28px), 108vh, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
 @keyframes confettiBurst {
   0% {
     opacity: 1;
@@ -138,9 +155,9 @@ body {
   padding: clamp(12px, 1.8vh, 22px) var(--space) clamp(14px, 2vh, 24px);
   gap: clamp(12px, 1.8vh, 22px);
   background:
-    radial-gradient(circle at 12% 14%, rgba(255, 106, 0, 0.18), transparent 44%),
-    radial-gradient(circle at 88% 18%, rgba(255, 157, 66, 0.15), transparent 46%),
-    radial-gradient(circle at 50% 92%, rgba(255, 106, 0, 0.10), transparent 52%),
+    radial-gradient(circle at 12% 14%, var(--theme-bg-tint, rgba(255, 106, 0, 0.18)), transparent 44%),
+    radial-gradient(circle at 88% 18%, var(--theme-orb-b, rgba(255, 157, 66, 0.15)), transparent 46%),
+    radial-gradient(circle at 50% 92%, var(--theme-bg-tint, rgba(255, 106, 0, 0.10)), transparent 52%),
     linear-gradient(180deg, #07080b 0%, #0d0f16 54%, #07080b 100%);
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
@@ -164,7 +181,7 @@ body::before {
   height: 48vmax;
   top: -16vmax;
   left: -12vmax;
-  background: radial-gradient(circle, rgba(255, 130, 36, 0.34) 0%, transparent 70%);
+  background: radial-gradient(circle, var(--theme-orb-a, rgba(255, 130, 36, 0.34)) 0%, transparent 70%);
 }
 
 body::after {
@@ -172,7 +189,7 @@ body::after {
   height: 50vmax;
   bottom: -18vmax;
   right: -12vmax;
-  background: radial-gradient(circle, rgba(255, 92, 0, 0.30) 0%, transparent 70%);
+  background: radial-gradient(circle, var(--theme-orb-b, rgba(255, 92, 0, 0.30)) 0%, transparent 70%);
   animation-name: orbDriftAlt;
   animation-duration: 22s;
 }
@@ -250,6 +267,7 @@ body[data-state="offline"]::after {
   gap: 12px;
 }
 
+.turnstile-theme-badge,
 .turnstile-weather-badge,
 .turnstile-occ-badge,
 .turnstile-fullscreen {
@@ -264,6 +282,27 @@ body[data-state="offline"]::after {
   font-size: clamp(14px, 1.2vw, 20px);
   font-weight: 700;
   white-space: nowrap;
+}
+
+.turnstile-theme-badge {
+  border-color: var(--theme-border, rgba(255, 255, 255, 0.22));
+  background: linear-gradient(135deg, var(--theme-bg-tint, rgba(255, 106, 0, 0.22)), rgba(255, 255, 255, 0.08));
+  color: #fff;
+}
+
+.turnstile-holiday-greeting {
+  margin: 4px 0 6px;
+  padding: 6px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--theme-border, rgba(255, 255, 255, 0.2));
+  background: var(--theme-bg-tint, rgba(255, 106, 0, 0.16));
+  color: #fff;
+  font-size: clamp(14px, 1.35vw, 22px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .turnstile-occ-badge.badge-active {
@@ -1051,6 +1090,28 @@ body[data-state="unrecognized"] .turnstile-timer-fill { background: #fbbf24; }
   background: radial-gradient(circle, rgba(255, 210, 150, 0.95) 0%, rgba(255, 118, 24, 0.55) 55%, transparent 100%);
   will-change: transform, opacity;
   animation: emberFloat var(--dur, 13s) linear var(--delay, 0s) infinite;
+}
+
+body[data-particles="snow"] .turnstile-embers span {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(226, 232, 240, 0.55) 55%, transparent 100%);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+  animation-name: snowFall;
+}
+
+body[data-particles="gold_sparks"] .turnstile-embers span {
+  background: radial-gradient(circle, rgba(254, 243, 199, 0.96) 0%, rgba(245, 158, 11, 0.58) 55%, transparent 100%);
+}
+
+body[data-particles="confetti_embers"] .turnstile-embers span:nth-child(3n+1) {
+  background: radial-gradient(circle, rgba(167, 243, 208, 0.95) 0%, rgba(34, 197, 94, 0.58) 55%, transparent 100%);
+}
+
+body[data-particles="confetti_embers"] .turnstile-embers span:nth-child(3n+2) {
+  background: radial-gradient(circle, rgba(254, 240, 138, 0.95) 0%, rgba(250, 204, 21, 0.58) 55%, transparent 100%);
+}
+
+body[data-particles="petals"] .turnstile-embers span {
+  background: radial-gradient(circle, rgba(251, 207, 232, 0.96) 0%, rgba(236, 72, 153, 0.56) 55%, transparent 100%);
 }
 
 body[data-state="allowed"] .turnstile-embers span {
