@@ -9660,10 +9660,13 @@ function renderTurnstileThemesPanel(data) {
         const isCurrent = data?.activeTheme?.id === t.id;
         return `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 4px;border-bottom:1px solid var(--border);flex-wrap:wrap;">
-            <div>
-              <strong>${escapeHtml(t.name)}</strong>
-              <span class="badge ${isCurrent ? 'badge-active' : 'badge-neutral'}" style="margin-left:6px;">${escapeHtml(formatThemeScopeLabel(t.scope))}</span>
-              <div class="muted" style="font-size:12px;">${escapeHtml(range)} · ${escapeHtml(t.badge || '')}</div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <img src="${escapeHtml(t.logoUrl || '/oxigenio.jpg')}" alt="" width="36" height="36" style="width:36px;height:36px;border-radius:8px;object-fit:cover;border:2px solid ${escapeHtml(t.palette?.accent || '#ff6a00')};flex:none;" />
+              <div>
+                <strong>${escapeHtml(t.name)}</strong>
+                <span class="badge ${isCurrent ? 'badge-active' : 'badge-neutral'}" style="margin-left:6px;">${escapeHtml(formatThemeScopeLabel(t.scope))}</span>
+                <div class="muted" style="font-size:12px;">${escapeHtml(range)} · ${escapeHtml(t.badge || '')}</div>
+              </div>
             </div>
             <div class="inline-actions" style="gap:6px;">
               <button type="button" class="btn btn-secondary btn-sm" data-activate-turnstile-theme="${escapeHtml(t.id)}">Usar agora</button>

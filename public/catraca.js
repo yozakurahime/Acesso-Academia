@@ -31,6 +31,7 @@ const weatherBadge = document.getElementById('displayWeather');
 const brandLogoEl = document.getElementById('displayBrandLogo');
 const themeBadgeEl = document.getElementById('displayThemeBadge');
 const holidayGreetingEl = document.getElementById('displayHolidayGreeting');
+const garlandEl = document.getElementById('themeGarland');
 const portalQrBox = document.getElementById('displayPortalQr');
 const quoteBox = document.getElementById('displayQuote');
 const quoteTextEl = document.getElementById('displayQuoteText');
@@ -396,7 +397,9 @@ function render(state, event) {
     delete display.dataset.role;
     delete document.body.dataset.role;
   }
-  icon.textContent = symbol;
+  icon.textContent = (state === 'idle' && activeHolidayTheme?.id && activeHolidayTheme.id !== 'default' && activeHolidayTheme.heroIcon)
+    ? activeHolidayTheme.heroIcon
+    : symbol;
   preview.hidden = !event?.preview;
   statusLabel.textContent = copy.status;
   renderTurnstileTitle(title, copy.title, state, event);
@@ -471,7 +474,7 @@ function render(state, event) {
     displayBadges.hidden = displayBadges.childElementCount === 0;
   }
 
-  // Confetes leves somente em marcos reais
+  // Confetes leves somente em marcos reais + celebração temática na liberação
   if (isNewEvent && state === 'allowed') {
     const streakVal = Number(event?.streak || 0);
     const goalMet = Boolean(event?.progress?.visits && event?.progress?.goal && event.progress.visits >= event.progress.goal);
@@ -479,7 +482,11 @@ function render(state, event) {
     if (event?.isBirthday || goalMet || streakMilestone) {
       launchConfetti();
     }
+    if (activeHolidayTheme?.scene && activeHolidayTheme.scene !== 'default') {
+      window.TurnstileSceneEngine?.triggerBurst?.(activeHolidayTheme.scene);
+    }
   }
+  window.TurnstileSceneEngine?.setAccessState?.(state);
 
   // Progresso da meta semanal + bolinhas visuais
   const goal = state === 'allowed' ? event?.progress : null;
@@ -567,10 +574,58 @@ function syncHolidayGreetingVisibility(currentState = display?.dataset?.state) {
   holidayGreetingEl.hidden = !show;
 }
 
+function renderThemeGarland(garlandType) {
+  if (!garlandEl) return;
+  const type = String(garlandType || 'none');
+  if (garlandEl.dataset.garland === type) return;
+  garlandEl.dataset.garland = type;
+  garlandEl.replaceChildren();
+  if (!type || type === 'none') {
+    garlandEl.hidden = true;
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  if (type === 'lights') {
+    const colors = ['#ef4444', '#22c55e', '#fde047', '#38bdf8'];
+    for (let i = 0; i < 18; i += 1) {
+      const bulb = document.createElement('span');
+      bulb.className = 'turnstile-garland-bulb';
+      bulb.style.setProperty('--bulb-color', colors[i % colors.length]);
+      bulb.style.setProperty('--bulb-dur', `${1.8 + (i % 4) * 0.35}s`);
+      bulb.style.setProperty('--bulb-delay', `${-(i % 5) * 0.4}s`);
+      frag.appendChild(bulb);
+    }
+  } else if (type === 'bunting') {
+    const colors = ['#f97316', '#facc15', '#22c55e', '#38bdf8', '#ef4444', '#ec4899'];
+    for (let i = 0; i < 20; i += 1) {
+      const flag = document.createElement('span');
+      flag.className = 'turnstile-garland-flag';
+      flag.style.setProperty('--flag-color', colors[i % colors.length]);
+      flag.style.setProperty('--flag-dur', `${2.4 + (i % 3) * 0.45}s`);
+      flag.style.setProperty('--flag-delay', `${-(i % 4) * 0.5}s`);
+      frag.appendChild(flag);
+    }
+  } else if (type === 'ipe' || type === 'stars') {
+    const glyph = type === 'ipe' ? '🌼' : '✦';
+    const colors = type === 'ipe' ? ['#facc15', '#fbbf24', '#34d399'] : ['#fde047', '#ffffff', '#38bdf8'];
+    for (let i = 0; i < 14; i += 1) {
+      const star = document.createElement('span');
+      star.className = 'turnstile-garland-star';
+      star.textContent = glyph;
+      star.style.setProperty('--star-color', colors[i % colors.length]);
+      star.style.setProperty('--bulb-dur', `${2.2 + (i % 4) * 0.4}s`);
+      star.style.setProperty('--bulb-delay', `${-(i % 5) * 0.45}s`);
+      frag.appendChild(star);
+    }
+  }
+  garlandEl.appendChild(frag);
+  garlandEl.hidden = false;
+}
+
 function applyTurnstileTheme(theme) {
   const next = theme && typeof theme === 'object' ? theme : null;
   const themeId = next?.id || 'default';
-  const key = `${themeId}|${next?.badge || ''}|${next?.greeting || ''}|${next?.logoUrl || ''}|${next?.particleMode || ''}`;
+  const key = `${themeId}|${next?.badge || ''}|${next?.greeting || ''}|${next?.logoUrl || ''}|${next?.particleMode || ''}|${next?.scene || ''}|${next?.garland || ''}|${next?.heroIcon || ''}`;
   activeHolidayTheme = next;
   if (key !== lastAppliedThemeKey) {
     lastAppliedThemeKey = key;
@@ -585,6 +640,9 @@ function applyTurnstileTheme(theme) {
       rootStyle.removeProperty('--theme-orb-b');
       rootStyle.removeProperty('--theme-bg-tint');
       rootStyle.removeProperty('--theme-border');
+      rootStyle.removeProperty('--theme-card-bg');
+      renderThemeGarland('none');
+      window.TurnstileSceneEngine?.setScene?.('default');
     } else {
       document.body.dataset.theme = themeId;
       document.body.dataset.particles = next.particleMode || 'embers';
@@ -594,6 +652,10 @@ function applyTurnstileTheme(theme) {
       if (p.orbB) rootStyle.setProperty('--theme-orb-b', p.orbB);
       if (p.bgTint) rootStyle.setProperty('--theme-bg-tint', p.bgTint);
       if (p.border) rootStyle.setProperty('--theme-border', p.border);
+      if (p.cardBg) rootStyle.setProperty('--theme-card-bg', p.cardBg);
+      else rootStyle.removeProperty('--theme-card-bg');
+      renderThemeGarland(next.garland || 'none');
+      window.TurnstileSceneEngine?.setScene?.(next.scene || 'default');
     }
     if (brandLogoEl) {
       const wantedLogo = next?.logoUrl || '/oxigenio.jpg';
@@ -605,6 +667,9 @@ function applyTurnstileTheme(theme) {
       const badgeText = themeId !== 'default' ? String(next?.badge || '').trim() : '';
       themeBadgeEl.textContent = badgeText;
       themeBadgeEl.hidden = !badgeText;
+    }
+    if (icon && display?.dataset?.state === 'idle') {
+      icon.textContent = themeId !== 'default' && next?.heroIcon ? next.heroIcon : screens.idle[0];
     }
   }
   syncHolidayGreetingVisibility(display?.dataset?.state);

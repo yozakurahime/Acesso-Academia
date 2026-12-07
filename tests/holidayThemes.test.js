@@ -59,7 +59,9 @@ test('respeita modo manual, desativado e datas comemorativas personalizadas', ()
   }, '2026-12-07');
   assert.equal(manual.mode, 'manual');
   assert.equal(manual.theme.id, 'aniversario_goiania');
-  assert.equal(manual.theme.logoUrl, '/oxigenio.jpg');
+  assert.equal(manual.theme.logoUrl, '/themes/oxigenio-goiania.jpg');
+  assert.equal(manual.theme.scene, 'goiania_ipe');
+  assert.equal(manual.theme.garland, 'ipe');
 
   const off = resolveActiveTurnstileTheme({ turnstile_theme_mode: 'off' }, '2026-12-25');
   assert.equal(off.mode, 'off');

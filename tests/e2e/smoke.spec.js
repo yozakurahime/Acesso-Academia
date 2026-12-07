@@ -652,7 +652,10 @@ test('Tela da catraca: exibe temas sazonais de Goiania/GO e troca entre automati
   await expect(page.locator('#displayBrandLogo')).toHaveAttribute('src', '/oxigenio-natal.jpg');
   await expect(page.locator('#displayThemeBadge')).toContainText('Natal');
   await expect(page.locator('#displayHolidayGreeting')).toContainText('Natal');
-  await expect(page.locator('body')).toHaveAttribute('data-particles', 'snow');
+  await expect(page.locator('#themeSceneCanvas')).toHaveAttribute('data-scene', 'natal');
+  await expect(page.locator('#themeGarland')).toBeVisible();
+  await expect(page.locator('#themeGarland')).toHaveAttribute('data-garland', 'lights');
+  await expect(page.locator('#displayIcon')).toContainText('🎄');
 
   // Troca manualmente para Aniversario de Goiania usando o calendario na UI
   await page.goto('/');
@@ -665,7 +668,9 @@ test('Tela da catraca: exibe temas sazonais de Goiania/GO e troca entre automati
 
   await page.goto('/catraca.html');
   await expect(page.locator('#displayThemeBadge')).toContainText('Goiânia');
-  await expect(page.locator('#displayBrandLogo')).toHaveAttribute('src', '/oxigenio.jpg');
+  await expect(page.locator('#displayBrandLogo')).toHaveAttribute('src', '/themes/oxigenio-goiania.jpg');
+  await expect(page.locator('#themeSceneCanvas')).toHaveAttribute('data-scene', 'goiania_ipe');
+  await expect(page.locator('#themeGarland')).toHaveAttribute('data-garland', 'ipe');
 
   // Volta para o modo automatico
   await page.evaluate(async () => {

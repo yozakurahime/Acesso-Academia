@@ -1053,6 +1053,115 @@ body[data-state="unrecognized"] .turnstile-timer-fill { background: #fbbf24; }
   .turnstile-portal-qr-body { flex-direction: column; align-items: flex-start; }
 }
 
+.turnstile-scene-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.turnstile-garland {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  padding: 0 18px;
+  pointer-events: none;
+  z-index: 6;
+  overflow: hidden;
+  transition: opacity 280ms ease;
+}
+
+body[data-state="denied"] .turnstile-garland,
+body[data-state="error"] .turnstile-garland {
+  opacity: 0.15;
+}
+
+.turnstile-garland::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+}
+
+@keyframes bulbTwinkle {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); filter: brightness(0.9); }
+  50% { opacity: 1; transform: scale(1.16); filter: brightness(1.35); }
+}
+
+@keyframes flagSway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+
+.turnstile-garland-bulb {
+  width: 11px;
+  height: 15px;
+  margin-top: 5px;
+  border-radius: 50% 50% 55% 55%;
+  background: var(--bulb-color, #fde047);
+  box-shadow: 0 0 14px 3px var(--bulb-color, #fde047);
+  animation: bulbTwinkle var(--bulb-dur, 2.2s) ease-in-out var(--bulb-delay, 0s) infinite;
+}
+
+.turnstile-garland-flag {
+  width: 22px;
+  height: 26px;
+  margin-top: 4px;
+  background: var(--flag-color, #facc15);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  transform-origin: top center;
+  opacity: 0.88;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+  animation: flagSway var(--flag-dur, 3s) ease-in-out var(--flag-delay, 0s) infinite;
+}
+
+.turnstile-garland-star {
+  margin-top: 4px;
+  font-size: 16px;
+  color: var(--star-color, #fde047);
+  text-shadow: 0 0 12px var(--star-color, #fde047);
+  animation: bulbTwinkle var(--bulb-dur, 2.6s) ease-in-out var(--bulb-delay, 0s) infinite;
+}
+
+body[data-theme] .turnstile-header {
+  border-color: var(--theme-border, var(--glass-border));
+}
+
+body[data-theme][data-state="idle"] .turnstile-main-card {
+  border-color: var(--theme-border, var(--glass-border));
+  background: var(--theme-card-bg, var(--glass-bg));
+  box-shadow:
+    0 24px 60px -18px rgba(0, 0, 0, 0.72),
+    0 0 42px -12px var(--theme-orb-a, rgba(255, 106, 0, 0.25)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30);
+}
+
+body[data-theme][data-state="idle"] .turnstile-icon {
+  border-color: var(--theme-border, rgba(255, 140, 50, 0.45));
+  box-shadow: 0 0 36px -6px var(--theme-orb-a, rgba(255, 106, 0, 0.42));
+}
+
+body[data-theme][data-state="idle"] .turnstile-ranking,
+body[data-theme][data-state="idle"] .turnstile-notice,
+body[data-theme][data-state="idle"] .turnstile-portal-qr,
+body[data-theme][data-state="idle"] .turnstile-quote {
+  border-color: var(--theme-border, var(--glass-border));
+}
+
+body[data-theme] .turnstile-embers {
+  opacity: 0.35;
+}
+
 .turnstile-confetti-layer {
   position: fixed;
   inset: 0;
@@ -1140,5 +1249,5 @@ body[data-state="error"] .turnstile-embers span {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
-  .turnstile-confetti-layer, .turnstile-embers { display: none !important; }
+  .turnstile-confetti-layer, .turnstile-embers, .turnstile-scene-canvas, .turnstile-garland { display: none !important; }
 }

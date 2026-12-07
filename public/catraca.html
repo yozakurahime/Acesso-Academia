@@ -6,9 +6,11 @@
   <title>Academia Oxigênio | Tela da catraca</title>
   <link rel="icon" href="/oxigenio.jpg" />
   <meta name="theme-color" content="#07080b" />
-  <link rel="stylesheet" href="/catraca.css?v=20261207.1" />
+  <link rel="stylesheet" href="/catraca.css?v=20261207.2" />
 </head>
 <body class="turnstile" data-state="idle">
+  <canvas id="themeSceneCanvas" class="turnstile-scene-canvas" aria-hidden="true"></canvas>
+  <div id="themeGarland" class="turnstile-garland" aria-hidden="true" hidden></div>
   <div class="turnstile-embers" aria-hidden="true">
     <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
     <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
@@ -101,6 +103,7 @@
       </div>
     </div>
   </section>
-  <script src="/catraca.js?v=20261207.1" defer></script>
+  <script src="/catraca-scenes.js?v=20261207.2" defer></script>
+  <script src="/catraca.js?v=20261207.2" defer></script>
 </body>
 </html>
