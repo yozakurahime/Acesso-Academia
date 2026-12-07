@@ -671,14 +671,17 @@ export class DatabaseStore {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         order_id TEXT NOT NULL UNIQUE,
         terminal_id TEXT NOT NULL,
-        member_id INTEGER NOT NULL REFERENCES members(id),
+        member_id INTEGER REFERENCES members(id),
         plan_id INTEGER REFERENCES plans(id),
         amount_cents INTEGER NOT NULL,
         payment_method TEXT NOT NULL DEFAULT 'credit',
         status TEXT NOT NULL DEFAULT 'pending',
         payment_id INTEGER REFERENCES payments(id),
         created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-        paid_at TEXT
+        paid_at TEXT,
+        order_kind TEXT NOT NULL DEFAULT 'membership',
+        customer_name TEXT,
+        sale_id INTEGER REFERENCES sales(id)
       );
       CREATE INDEX IF NOT EXISTS idx_point_orders_status ON point_orders(status, id);
 
@@ -1193,6 +1196,57 @@ export class DatabaseStore {
       membership_charge_id: 'INTEGER REFERENCES membership_charges(id)',
       provider: "TEXT NOT NULL DEFAULT 'mercadopago'",
       batch_items_json: 'TEXT',
+      order_kind: "TEXT NOT NULL DEFAULT 'membership'",
+      customer_name: 'TEXT',
+      sale_id: 'INTEGER REFERENCES sales(id)',
+    });
+    const pointOrdersMemberCol = this.all('PRAGMA table_info(point_orders)').find((c) => c.name === 'member_id');
+    if (pointOrdersMemberCol?.notnull) {
+      this.db.run('PRAGMA foreign_keys = OFF');
+      try {
+        this.transaction(() => {
+          this.db.run(`
+            CREATE TABLE point_orders_v2 (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              order_id TEXT NOT NULL UNIQUE,
+              terminal_id TEXT NOT NULL,
+              member_id INTEGER REFERENCES members(id),
+              plan_id INTEGER REFERENCES plans(id),
+              amount_cents INTEGER NOT NULL,
+              payment_method TEXT NOT NULL DEFAULT 'credit',
+              status TEXT NOT NULL DEFAULT 'pending',
+              payment_id INTEGER REFERENCES payments(id),
+              created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+              paid_at TEXT,
+              membership_charge_id INTEGER REFERENCES membership_charges(id),
+              provider TEXT NOT NULL DEFAULT 'mercadopago',
+              batch_items_json TEXT,
+              order_kind TEXT NOT NULL DEFAULT 'membership',
+              customer_name TEXT,
+              sale_id INTEGER REFERENCES sales(id)
+            );
+            INSERT INTO point_orders_v2 (
+              id, order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status,
+              payment_id, created_at, paid_at, membership_charge_id, provider, batch_items_json,
+              order_kind, customer_name, sale_id
+            )
+            SELECT
+              id, order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status,
+              payment_id, created_at, paid_at, membership_charge_id, provider, batch_items_json,
+              COALESCE(order_kind, 'membership'), customer_name, sale_id
+            FROM point_orders;
+            DROP TABLE point_orders;
+            ALTER TABLE point_orders_v2 RENAME TO point_orders;
+            CREATE INDEX IF NOT EXISTS idx_point_orders_status ON point_orders(status, id);
+          `);
+        });
+      } finally {
+        this.db.run('PRAGMA foreign_keys = ON');
+      }
+    }
+    this.ensureColumns('sales', {
+      customer_name: 'TEXT',
+      notes: 'TEXT',
     });
     this.ensureColumns('access_logs', {
       edge_event_id: 'TEXT',

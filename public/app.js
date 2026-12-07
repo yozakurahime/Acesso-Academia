@@ -5232,6 +5232,7 @@ document.getElementById('closeCashAmount').addEventListener('input', updateClose
 
 let returnToBillingAfterOpening = false;
 let pendingBillingAutoSubmit = false;
+let pendingAfterCashOpenCallback = null;
 
 function syncBillingOpenCashStaffOptions() {
   const selectEl = document.getElementById('billingOpenCashStaff');
@@ -5304,6 +5305,7 @@ document.getElementById('btnOpenCashForPayment').addEventListener('click', () =>
 });
 document.getElementById('btnCloseBillingOpenCash')?.addEventListener('click', () => {
   pendingBillingAutoSubmit = false;
+  pendingAfterCashOpenCallback = null;
   hideModal('billingOpenCashModal');
 });
 document.getElementById('billingOpenCashForm')?.addEventListener('submit', async (e) => {
@@ -5322,9 +5324,13 @@ document.getElementById('billingOpenCashForm')?.addEventListener('submit', async
       await loadCurrentCash().catch(() => {});
       if (tabRequests.has('cash')) loadCash().catch(() => {});
       const shouldAutoSubmit = pendingBillingAutoSubmit;
+      const callback = pendingAfterCashOpenCallback;
       pendingBillingAutoSubmit = false;
+      pendingAfterCashOpenCallback = null;
       hideModal('billingOpenCashModal', false);
-      if (shouldAutoSubmit) {
+      if (typeof callback === 'function') {
+        await callback();
+      } else if (shouldAutoSubmit) {
         document.getElementById('paymentForm')?.requestSubmit();
       } else {
         const submitBtn = document.getElementById('btnSubmitPayment');
@@ -8041,11 +8047,13 @@ function stopPaymentAutoPoll() {
 
 let activePointWaitOrderId = null;
 let activePointWaitIsCart = false;
+let activePointWaitIsDayPass = false;
 
-function openPointWaitModal(order, targetLabel, { isCart = false } = {}) {
+function openPointWaitModal(order, targetLabel, { isCart = false, isDayPass = false } = {}) {
   if (!order?.id) return;
   activePointWaitOrderId = order.id;
   activePointWaitIsCart = Boolean(isCart);
+  activePointWaitIsDayPass = Boolean(isDayPass || order?.order_kind === 'day_pass');
   const amountEl = document.getElementById('pointWaitAmount');
   const subtitleEl = document.getElementById('pointWaitSubtitle');
   const targetEl = document.getElementById('pointWaitTarget');
@@ -8065,17 +8073,19 @@ function openPointWaitModal(order, targetLabel, { isCart = false } = {}) {
 function closePointWaitModal(restoreFocus = false) {
   activePointWaitOrderId = null;
   activePointWaitIsCart = false;
+  activePointWaitIsDayPass = false;
   hideModal('pointWaitModal', restoreFocus);
 }
 
-function startPaymentAutoPoll({ type, id, stayOnMember = false, isCart = false }) {
+function startPaymentAutoPoll({ type, id, stayOnMember = false, isCart = false, isDayPass = false }) {
   stopPaymentAutoPoll();
   if (!id) return;
   paymentPollDeadline = Date.now() + 2 * 60 * 1000;
 
   const tick = async () => {
     paymentPollTimer = null;
-    if (Date.now() > paymentPollDeadline || state.activeTab !== 'billing') {
+    const stillPollingPoint = type === 'point' && Number(activePointWaitOrderId) === Number(id);
+    if (Date.now() > paymentPollDeadline || (state.activeTab !== 'billing' && !stillPollingPoint)) {
       stopPaymentAutoPoll();
       return;
     }
@@ -8096,7 +8106,21 @@ function startPaymentAutoPoll({ type, id, stayOnMember = false, isCart = false }
         if (res.paid) {
           stopPaymentAutoPoll();
           const wasCart = isCart || activePointWaitIsCart;
+          const wasDayPass = Boolean(isDayPass || activePointWaitIsDayPass || res.order?.order_kind === 'day_pass');
           closePointWaitModal(false);
+          if (wasDayPass) {
+            showToast(`Diária avulsa confirmada (${fmtMoney(res.order?.amount_cents || res.sale?.total_cents || 2000)})!`);
+            await Promise.all([
+              loadPointOrders().catch(() => {}),
+              loadCurrentCash().catch(() => {}),
+              loadDashboard().catch(() => {}),
+              tabRequests.has('products') ? loadProducts().catch(() => {}) : Promise.resolve(),
+            ]);
+            if (!res.directPrinted && isAutoPrintReceiptEnabled() && res.sale) {
+              openSaleReceipt(res.sale, null, { autoPrint: true });
+            }
+            return;
+          }
           if (wasCart) {
             state.billingCart = [];
             renderBillingCart();
@@ -8123,7 +8147,8 @@ function startPaymentAutoPoll({ type, id, stayOnMember = false, isCart = false }
     } catch {
       // Transient error during background polling; retry until deadline.
     }
-    if (Date.now() <= paymentPollDeadline && state.activeTab === 'billing') {
+    const continuePointPoll = type === 'point' && Number(activePointWaitOrderId) === Number(id);
+    if (Date.now() <= paymentPollDeadline && (state.activeTab === 'billing' || continuePointPoll)) {
       paymentPollTimer = setTimeout(tick, 3000);
     }
   };
@@ -8734,7 +8759,19 @@ document.getElementById('btnPointWaitCheck')?.addEventListener('click', async (e
       if (res.paid) {
         stopPaymentAutoPoll();
         const wasCart = activePointWaitIsCart;
+        const wasDayPass = Boolean(activePointWaitIsDayPass || res.order?.order_kind === 'day_pass');
         closePointWaitModal(false);
+        if (wasDayPass) {
+          showToast(`Diária avulsa confirmada (${fmtMoney(res.order?.amount_cents || res.sale?.total_cents || 2000)})!`);
+          await Promise.all([
+            loadPointOrders().catch(() => {}),
+            loadCurrentCash().catch(() => {}),
+            loadDashboard().catch(() => {}),
+            tabRequests.has('products') ? loadProducts().catch(() => {}) : Promise.resolve(),
+          ]);
+          if (isAutoPrintReceiptEnabled() && res.sale) openSaleReceipt(res.sale, null, { autoPrint: true });
+          return;
+        }
         if (wasCart) {
           state.billingCart = [];
           renderBillingCart();
@@ -8853,6 +8890,132 @@ document.getElementById('btnSendPointOrder')?.addEventListener('click', async (e
       await loadPointOrders();
       if (order?.id) startPaymentAutoPoll({ type: 'point', id: order.id });
     } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
+
+function updateDayPassPosInfo(settings = null) {
+  const infoEl = document.getElementById('dayPassPosInfo');
+  if (!infoEl) return;
+  const provider = String(settings?.pos_provider || document.getElementById('gwPosProvider')?.value || 'mercadopago').toLowerCase();
+  if (provider === 'stone') {
+    const serial = String(settings?.stone_terminal_serial || document.getElementById('gwStoneSerial')?.value || '').trim();
+    infoEl.innerHTML = serial
+      ? `Maquininha ativa: <strong>Stone (${escapeHtml(serial)})</strong>`
+      : 'Maquininha Stone selecionada. Configure o serial em Configurações.';
+    return;
+  }
+  const activeId = String(settings?.mp_point_terminal_id || state.mpPointActiveTerminalId || document.getElementById('gwMpPointTerminalId')?.value || '').trim();
+  if (activeId) {
+    infoEl.innerHTML = `Maquininha ativa: <strong>${escapeHtml(getPointTerminalDisplayName(activeId))}</strong>`;
+  } else {
+    infoEl.innerHTML = 'Nenhuma maquininha ativa configurada para Pix/cartão. Você ainda pode receber em dinheiro manualmente.';
+  }
+}
+
+function openDayPassModal() {
+  const nameEl = document.getElementById('dayPassCustomerName');
+  const amountEl = document.getElementById('dayPassAmount');
+  if (nameEl) nameEl.value = '';
+  if (amountEl) amountEl.value = '20.00';
+  updateDayPassPosInfo();
+  showModal('dayPassModal', 'dayPassCustomerName');
+  if (!state.mpPointActiveTerminalId) {
+    api('/api/settings')
+      .then((s) => {
+        if (s?.mp_point_terminal_id) state.mpPointActiveTerminalId = s.mp_point_terminal_id;
+        if (s?.mp_point_terminals_json && typeof parseSavedPointTerminalsJson === 'function') {
+          state.mpPointTerminals = parseSavedPointTerminalsJson(s.mp_point_terminals_json);
+        }
+        updateDayPassPosInfo(s);
+      })
+      .catch(() => {});
+  }
+}
+
+function closeDayPassModal(restoreFocus = true) {
+  hideModal('dayPassModal', restoreFocus);
+}
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-open-day-pass]')) {
+    openDayPassModal();
+  }
+});
+
+document.getElementById('btnCloseDayPassModal')?.addEventListener('click', () => closeDayPassModal(true));
+
+document.querySelectorAll('#dayPassModal [data-day-pass-point]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const paymentMethod = btn.dataset.dayPassPoint;
+    const amountCents = toCents(document.getElementById('dayPassAmount')?.value);
+    if (!amountCents || amountCents <= 0) {
+      showToast('Informe um valor válido para a diária.', true);
+      document.getElementById('dayPassAmount')?.focus();
+      return;
+    }
+    const customerName = document.getElementById('dayPassCustomerName')?.value.trim() || null;
+    await withLoading(btn, async () => {
+      try {
+        const order = await api('/api/day-pass/point-order', {
+          method: 'POST',
+          body: JSON.stringify({
+            amount_cents: amountCents,
+            payment_method: paymentMethod,
+            customer_name: customerName,
+          }),
+        });
+        closeDayPassModal(false);
+        const label = customerName ? `Diária Avulsa · ${customerName}` : 'Diária Avulsa (Sem cadastro)';
+        openPointWaitModal(order, label, { isDayPass: true });
+        await loadPointOrders().catch(() => {});
+        if (order?.id) startPaymentAutoPoll({ type: 'point', id: order.id, isDayPass: true });
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  });
+});
+
+async function submitManualDayPassCash({ amountCents, customerName }) {
+  const res = await api('/api/day-pass', {
+    method: 'POST',
+    body: JSON.stringify({
+      amount_cents: amountCents,
+      method: 'cash',
+      customer_name: customerName,
+    }),
+  });
+  closeDayPassModal(false);
+  showToast(`Diária avulsa em dinheiro confirmada (${fmtMoney(res?.sale?.total_cents || amountCents)})!`);
+  await Promise.all([
+    loadCurrentCash().catch(() => {}),
+    loadDashboard().catch(() => {}),
+    tabRequests.has('products') ? loadProducts().catch(() => {}) : Promise.resolve(),
+  ]);
+  if (isAutoPrintReceiptEnabled() && res?.sale) {
+    openSaleReceipt(res.sale, null, { autoPrint: true });
+  }
+}
+
+document.getElementById('btnDayPassCash')?.addEventListener('click', async (e) => {
+  const amountCents = toCents(document.getElementById('dayPassAmount')?.value);
+  if (!amountCents || amountCents <= 0) {
+    showToast('Informe um valor válido para a diária.', true);
+    document.getElementById('dayPassAmount')?.focus();
+    return;
+  }
+  const customerName = document.getElementById('dayPassCustomerName')?.value.trim() || null;
+  await withLoading(e.currentTarget, async () => {
+    try {
+      await submitManualDayPassCash({ amountCents, customerName });
+    } catch (err) {
+      if (err.code === 'CASH_CLOSED') {
+        pendingAfterCashOpenCallback = () => submitManualDayPassCash({ amountCents, customerName }).catch((retryErr) => showToast(retryErr.message, true));
+        await openCashFromBilling({ autoSubmit: false });
+        return;
+      }
       showToast(err.message, true);
     }
   });
@@ -9987,7 +10150,7 @@ document.getElementById('btnSyncControlIdUsers').addEventListener('click', async
 });
 
 // Fechar modais ao clicar fora (apenas se mousedown também começou no backdrop) ou pressionar Escape
-['profileModal', 'faceModal', 'receiptPreviewModal', 'billingOpenCashModal', 'newEnrollmentModal'].forEach((modalId) => {
+['profileModal', 'faceModal', 'receiptPreviewModal', 'billingOpenCashModal', 'newEnrollmentModal', 'dayPassModal'].forEach((modalId) => {
   const modalEl = document.getElementById(modalId);
   let backdropPressed = false;
   modalEl?.addEventListener('mousedown', (e) => {
@@ -9998,8 +10161,12 @@ document.getElementById('btnSyncControlIdUsers').addEventListener('click', async
       if (modalId === 'faceModal') closeFaceModal();
       else if (modalId === 'profileModal') closeProfileModal();
       else if (modalId === 'newEnrollmentModal') closeNewEnrollmentModal();
+      else if (modalId === 'dayPassModal') closeDayPassModal();
       else {
-        if (modalId === 'billingOpenCashModal') pendingBillingAutoSubmit = false;
+        if (modalId === 'billingOpenCashModal') {
+          pendingBillingAutoSubmit = false;
+          pendingAfterCashOpenCallback = null;
+        }
         hideModal(modalId);
       }
     }
@@ -10009,15 +10176,18 @@ document.getElementById('btnSyncControlIdUsers').addEventListener('click', async
 
 document.addEventListener('keydown', (e) => {
   const modal = document.querySelector('#loginOverlay:not(.hidden)') ||
+    document.querySelector('#dayPassModal:not(.hidden)') ||
     document.querySelector('#newEnrollmentModal:not(.hidden)') ||
     document.querySelector('#billingOpenCashModal:not(.hidden)') ||
     document.querySelector('#receiptPreviewModal:not(.hidden)') ||
     document.querySelector('#faceModal:not(.hidden)') ||
     document.querySelector('#profileModal:not(.hidden)');
   if (e.key === 'Escape') {
+    if (modal?.id === 'dayPassModal') closeDayPassModal();
     if (modal?.id === 'newEnrollmentModal') closeNewEnrollmentModal();
     if (modal?.id === 'billingOpenCashModal') {
       pendingBillingAutoSubmit = false;
+      pendingAfterCashOpenCallback = null;
       hideModal(modal.id);
     }
     if (modal?.id === 'receiptPreviewModal') hideModal(modal.id);
@@ -11286,7 +11456,7 @@ function openPaymentReceipt(payment, memberObj = null, { autoPrint = false } = {
   showReceiptModal(html);
 }
 
-function openSaleReceipt(sale, memberObj = null) {
+function openSaleReceipt(sale, memberObj = null, { autoPrint = false } = {}) {
   window.__currentReceiptPaymentId = null;
   if (!window.MP4200_RECEIPT || !sale) return;
   const product = (state.products || []).find((p) => Number(p.id) === Number(sale.product_id));
@@ -11308,6 +11478,11 @@ function openSaleReceipt(sale, memberObj = null) {
     totalCents: sale.total_cents,
     paymentMethod: methodName(sale.method),
   });
+  currentReceiptHtml = html;
+  if (autoPrint) {
+    window.MP4200_RECEIPT.printReceiptHtml(html);
+    return;
+  }
   showReceiptModal(html);
 }
 

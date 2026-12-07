@@ -1222,3 +1222,106 @@ test('Mercado Pago Point multi-maquininha: ativa PDV em todas, preserva apelidos
   assert.equal(ord2.terminal_alias, 'Balcão 2');
   assert.equal(createdOrders[1].config.point.terminal_id, 'NEWLAND_N950__SMART02');
 });
+
+test('Diária Avulsa na maquininha: envia Pix/Crédito/Débito sem aluno, rejeita dinheiro e liquida venda de R$ 20 sem duplicar', async () => {
+  const store = await DatabaseStore.create(null);
+  store.updateSettings({
+    controlid_mock_mode: 'true',
+    mp_point_access_token: 'APP_USR-DAYPASS',
+    mp_point_terminal_id: 'NEWLAND_N950__BALCAO',
+    mp_point_terminals_json: JSON.stringify([
+      { id: 'NEWLAND_N950__BALCAO', alias: 'Balcão Principal', operating_mode: 'PDV' },
+    ]),
+  });
+  const controlId = new ControlIdClient(() => store.getSettings());
+  const accessService = new AccessService(store, controlId);
+  const { GymService } = await import('../src/services/gymService.js');
+  const gymService = new GymService(store);
+  const staff = gymService.createStaff({ name: 'Caixa Dia', role: 'recepcao' });
+  gymService.openCashSession({ staff_id: staff.id, opening_cents: 0 });
+
+  const createdPayloads = [];
+  let orderStatus = 'created';
+  let paidMpType = 'qr';
+  const fetchMock = async (url, opts = {}) => {
+    const method = opts.method || 'GET';
+    if (url.endsWith('/v1/orders') && method === 'POST') {
+      const body = JSON.parse(opts.body || '{}');
+      createdPayloads.push(body);
+      return { ok: true, status: 201, json: async () => ({ id: `ORD_DAYPASS_${createdPayloads.length}`, status: 'created' }) };
+    }
+    if (url.includes('/v1/orders/ORD_DAYPASS_1') && method === 'GET') {
+      if (orderStatus === 'processed') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'ORD_DAYPASS_1',
+            status: 'processed',
+            transactions: {
+              payments: [{ amount: '20.00', status: 'processed', payment_method: { type: paidMpType } }],
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ id: 'ORD_DAYPASS_1', status: 'created' }) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  const gw = new GatewayService(store, accessService, { gymService, fetchFn: fetchMock });
+
+  // Dinheiro não vai para a maquininha
+  await assert.rejects(
+    () => gw.createPointOrder({ order_kind: 'day_pass', payment_method: 'cash', amount_cents: 2000 }),
+    /manualmente/i,
+  );
+
+  // Envia Pix de R$ 20,00 sem cadastro
+  const order = await gw.createPointOrder({
+    order_kind: 'day_pass',
+    payment_method: 'pix',
+    customer_name: 'Maria Visitante',
+  });
+  assert.equal(order.order_kind, 'day_pass');
+  assert.equal(order.member_id, null);
+  assert.equal(order.amount_cents, 2000);
+  assert.equal(order.member_name, 'Maria Visitante');
+  assert.equal(order.terminal_id, 'NEWLAND_N950__BALCAO');
+  assert.equal(createdPayloads[0].config.payment_method.default_type, 'qr');
+  assert.equal(createdPayloads[0].transactions.payments[0].amount, '20.00');
+
+  // listPointOrders lista sem JOIN quebrado mesmo com member_id = NULL
+  const ordersList = gw.listPointOrders(10);
+  assert.equal(ordersList.length, 1);
+  assert.equal(ordersList[0].member_name, 'Maria Visitante');
+  assert.equal(ordersList[0].plan_name, 'Diária Avulsa');
+
+  // Ainda pendente
+  const pendingCheck = await gw.checkPointOrder(order.id);
+  assert.equal(pendingCheck.paid, false);
+
+  // Pagou na maquininha -> liquida venda e movimentação no caixa
+  orderStatus = 'processed';
+  const paidCheck = await gw.checkPointOrder(order.id);
+  assert.equal(paidCheck.paid, true);
+  assert.equal(paidCheck.alreadyPaid, false);
+  assert.equal(paidCheck.order.status, 'paid');
+  assert.equal(paidCheck.sale.total_cents, 2000);
+  assert.equal(paidCheck.sale.method, 'pix');
+  assert.equal(paidCheck.sale.member_id, null);
+  assert.equal(paidCheck.sale.member_name, 'Maria Visitante');
+
+  // Reconsulta é idempotente e não duplica venda
+  const secondCheck = await gw.checkPointOrder(order.id);
+  assert.equal(secondCheck.paid, true);
+  assert.equal(secondCheck.alreadyPaid, true);
+  assert.equal(secondCheck.sale.id, paidCheck.sale.id);
+  assert.equal(store.get('SELECT COUNT(*) AS c FROM sales').c, 1);
+
+  const cash = gymService.getCurrentCashSession();
+  assert.equal(cash.total_in_cents, 2000);
+  assert.equal(cash.expected_cents, 0);
+  assert.equal(cash.movements[0].method, 'pix');
+  assert.equal(cash.movements[0].amount_cents, 2000);
+});

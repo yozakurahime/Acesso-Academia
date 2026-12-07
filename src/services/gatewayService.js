@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { normalizeBrPhone } from './whatsappService.js';
 import { calculatePaymentFee } from './feeUtils.js';
+import { GymService } from './gymService.js';
 
 function digitsOnly(str) {
   return String(str || '').replace(/\D/g, '');
@@ -36,10 +37,11 @@ function mapPreapprovalStatus(status) {
 }
 
 export class GatewayService {
-  constructor(store, accessService, { whatsappService = null, fetchFn = globalThis.fetch } = {}) {
+  constructor(store, accessService, { whatsappService = null, gymService = null, fetchFn = globalThis.fetch } = {}) {
     this.store = store;
     this.accessService = accessService;
     this.whatsappService = whatsappService;
+    this.gymService = gymService || new GymService(store);
     this.fetch = fetchFn;
     this.checkoutRequests = new Map();
     this.pixRequests = new Map();
@@ -1322,9 +1324,11 @@ export class GatewayService {
   listPointOrders(limit = 20) {
     const settings = this.store.getSettings();
     const rows = this.store.all(
-      `SELECT po.*, m.name AS member_name, p.name AS plan_name
+      `SELECT po.*,
+              COALESCE(m.name, po.customer_name, CASE WHEN po.order_kind = 'day_pass' THEN 'Diária Avulsa' ELSE 'Avulso' END) AS member_name,
+              COALESCE(p.name, CASE WHEN po.order_kind = 'day_pass' THEN 'Diária Avulsa' END) AS plan_name
        FROM point_orders po
-       JOIN members m ON m.id = po.member_id
+       LEFT JOIN members m ON m.id = po.member_id
        LEFT JOIN plans p ON p.id = po.plan_id
        ORDER BY CASE WHEN po.status = 'pending' THEN 0 ELSE 1 END, po.id DESC
        LIMIT ?`,
@@ -1335,9 +1339,11 @@ export class GatewayService {
 
   getPointOrderById(id) {
     const row = this.store.get(
-      `SELECT po.*, m.name AS member_name, p.name AS plan_name
+      `SELECT po.*,
+              COALESCE(m.name, po.customer_name, CASE WHEN po.order_kind = 'day_pass' THEN 'Diária Avulsa' ELSE 'Avulso' END) AS member_name,
+              COALESCE(p.name, CASE WHEN po.order_kind = 'day_pass' THEN 'Diária Avulsa' END) AS plan_name
        FROM point_orders po
-       JOIN members m ON m.id = po.member_id
+       LEFT JOIN members m ON m.id = po.member_id
        LEFT JOIN plans p ON p.id = po.plan_id
        WHERE po.id = ?`,
       [Number(id)],
@@ -1373,6 +1379,35 @@ export class GatewayService {
   }
 
   async _markPointOrderPaid(order, method, externalId, notes) {
+    if (order.order_kind === 'day_pass') {
+      const { alreadyPaid, sale } = this.store.transaction(() => {
+        const latest = this.store.get('SELECT * FROM point_orders WHERE id = ?', [order.id]);
+        if (latest?.status === 'paid' && latest.sale_id) {
+          return { alreadyPaid: true, sale: this.gymService.getSaleById(latest.sale_id) };
+        }
+        const recordedSale = this.gymService.recordDayPassSale({
+          amount_cents: order.amount_cents,
+          method,
+          customer_name: order.customer_name || null,
+          notes: `${notes || 'Maquininha'} · Ordem ${order.order_id}`,
+          requireOpenCash: false,
+        });
+        this.store.run(
+          `UPDATE point_orders
+           SET status = 'paid', payment_method = ?, sale_id = ?, paid_at = COALESCE(paid_at, datetime('now', 'localtime'))
+           WHERE id = ? AND status <> 'paid'`,
+          [method, recordedSale.id, order.id],
+        );
+        return { alreadyPaid: false, sale: recordedSale };
+      });
+      return {
+        paid: true,
+        alreadyPaid,
+        order: this.getPointOrderById(order.id),
+        sale,
+      };
+    }
+
     let batchItems = null;
     if (order.batch_items_json) {
       try {
@@ -1581,14 +1616,46 @@ export class GatewayService {
     };
   }
 
-  async createPointOrder({ member_id = null, plan_id = null, amount_cents = null, terminal_id = null, payment_method = 'credit', provider = null, items = null }) {
+  _normalizeDayPassPointMethod(paymentMethod) {
+    const raw = String(paymentMethod || 'credit').trim().toLowerCase();
+    if (raw === 'cash' || raw === 'dinheiro') {
+      throw this._badRequest('Dinheiro deve ser confirmado manualmente (não enviado à maquininha).');
+    }
+    if (raw === 'pix' || raw === 'qr') return 'pix';
+    if (raw === 'debit' || raw === 'debit_card') return 'debit';
+    if (raw === 'credit' || raw === 'credit_card') return 'credit';
+    throw this._badRequest('Forma de pagamento inválida para maquininha. Use Pix, Crédito ou Débito.');
+  }
+
+  async createPointOrder({
+    member_id = null,
+    plan_id = null,
+    amount_cents = null,
+    terminal_id = null,
+    payment_method = 'credit',
+    provider = null,
+    items = null,
+    order_kind = null,
+    customer_name = null,
+  }) {
     const settings = this.store.getSettings();
+    const isDayPass = String(order_kind || '').trim().toLowerCase() === 'day_pass'
+      || (member_id == null && !Array.isArray(items) && customer_name !== undefined && customer_name !== null);
     const activeProvider = this.resolvePosProvider(provider, settings);
     if (activeProvider === 'stone') {
       if (Array.isArray(items)) {
         throw this._badRequest('Carrinho na maquininha disponível apenas para Point Smart Mercado Pago.');
       }
-      return this._createStoneOrder({ member_id, plan_id, amount_cents, terminal_id, payment_method, settings });
+      return this._createStoneOrder({
+        member_id,
+        plan_id,
+        amount_cents,
+        terminal_id,
+        payment_method,
+        settings,
+        order_kind: isDayPass ? 'day_pass' : 'membership',
+        customer_name,
+      });
     }
     const headers = this.getPointAuth(settings);
     const productionTerminal = this.getPointTerminalId(terminal_id, settings);
@@ -1597,14 +1664,24 @@ export class GatewayService {
       throw this._badRequest('Configure o ID da maquininha Point Smart em Configurações.');
     }
 
-    let primaryMember;
-    let primaryPlan;
-    let primaryCharge;
+    let primaryMember = null;
+    let primaryPlan = null;
+    let primaryCharge = null;
     let finalAmount;
     let resolvedBatch = null;
     let description;
+    const cleanCustomerName = isDayPass ? (String(customer_name || '').trim().slice(0, 80) || null) : null;
+    let normalizedMethod = payment_method;
 
-    if (Array.isArray(items) && items.length > 0) {
+    if (isDayPass) {
+      normalizedMethod = this._normalizeDayPassPointMethod(payment_method);
+      const dayPassCents = amount_cents == null || amount_cents === '' ? 2000 : Number(amount_cents);
+      if (!Number.isSafeInteger(dayPassCents) || dayPassCents <= 0 || dayPassCents > 10000000) {
+        throw this._badRequest('Valor inválido para diária avulsa.');
+      }
+      finalAmount = dayPassCents;
+      description = `${settings.gym_name || 'Academia'} - Diária Avulsa${cleanCustomerName ? ` (${cleanCustomerName})` : ''}`.slice(0, 100);
+    } else if (Array.isArray(items) && items.length > 0) {
       resolvedBatch = [];
       let sum = 0;
       for (const raw of items) {
@@ -1687,7 +1764,7 @@ export class GatewayService {
       voucher: 'voucher_card',
       voucher_card: 'voucher_card',
     };
-    const defaultType = pointMethodMap[String(payment_method || '').trim().toLowerCase()] || null;
+    const defaultType = pointMethodMap[String(normalizedMethod || '').trim().toLowerCase()] || null;
     const orderConfig = {
       point: {
         terminal_id: chosenTerminal,
@@ -1703,7 +1780,9 @@ export class GatewayService {
         : {}),
     };
 
-    const idempotencyKey = `point_order:${member.id}:${charge?.id || 'adhoc'}:${chosenTerminal}:${finalAmount}:${Date.now()}`;
+    const idempotencyKey = isDayPass
+      ? `point_order:day_pass:${chosenTerminal}:${finalAmount}:${Date.now()}`
+      : `point_order:${member.id}:${charge?.id || 'adhoc'}:${chosenTerminal}:${finalAmount}:${Date.now()}`;
     const res = await this.fetch('https://api.mercadopago.com/v1/orders', {
       method: 'POST',
       headers: {
@@ -1713,7 +1792,7 @@ export class GatewayService {
       signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
         type: 'point',
-        external_reference: String(member.id),
+        external_reference: isDayPass ? `day_pass:${Date.now()}` : String(member.id),
         expiration_time: 'PT16M',
         description,
         config: orderConfig,
@@ -1733,53 +1812,85 @@ export class GatewayService {
     }
 
     const ins = this.store.run(
-      `INSERT INTO point_orders (order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status, membership_charge_id, provider, batch_items_json)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, 'mercadopago', ?)`,
+      `INSERT INTO point_orders (order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status, membership_charge_id, provider, batch_items_json, order_kind, customer_name)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, 'mercadopago', ?, ?, ?)`,
       [
         String(data.id),
         chosenTerminal,
-        member.id,
-        plan.id,
+        isDayPass ? null : member.id,
+        isDayPass ? null : plan.id,
         finalAmount,
-        String(payment_method || 'credit'),
-        resolvedBatch ? null : (charge?.id ?? null),
+        String(normalizedMethod || 'credit'),
+        isDayPass || resolvedBatch ? null : (charge?.id ?? null),
         resolvedBatch ? JSON.stringify(resolvedBatch) : null,
+        isDayPass ? 'day_pass' : 'membership',
+        cleanCustomerName,
       ],
     );
 
     return this.getPointOrderById(ins.lastInsertRowid);
   }
 
-  async _createStoneOrder({ member_id, plan_id = null, amount_cents = null, terminal_id = null, payment_method = 'credit', settings }) {
+  async _createStoneOrder({
+    member_id = null,
+    plan_id = null,
+    amount_cents = null,
+    terminal_id = null,
+    payment_method = 'credit',
+    settings,
+    order_kind = 'membership',
+    customer_name = null,
+  }) {
     const headers = this.getStoneAuth(settings);
     const chosenSerial = this.getStoneSerial(terminal_id, settings);
     if (!chosenSerial) {
       throw this._badRequest('Configure o serial da maquininha Stone em Configurações.');
     }
 
-    const member = this.store.get('SELECT * FROM members WHERE id = ?', [Number(member_id)]);
-    if (!member) throw this._badRequest('Aluno não encontrado.');
+    const isDayPass = order_kind === 'day_pass';
+    let member = null;
+    let plan = null;
+    let charge = null;
+    let finalAmount;
+    let stoneType;
+    let description;
+    let doc = '';
+    const cleanCustomerName = isDayPass ? (String(customer_name || '').trim().slice(0, 80) || null) : null;
 
-    const { plan, cents: finalAmount, charge } = this.resolveBillableMember(member, plan_id, amount_cents, { allowPlanChange: true });
-    const stoneType = payment_method === 'debit' ? 'debit' : payment_method === 'pix' ? 'pix' : 'credit';
-    if (charge?.id) {
-      const existingPending = this.store.get(
-        `SELECT id, plan_id, amount_cents, terminal_id, payment_method FROM point_orders WHERE member_id = ? AND membership_charge_id = ? AND status = 'pending' AND COALESCE(provider, 'mercadopago') = 'stone' ORDER BY id DESC LIMIT 1`,
-        [member.id, charge.id],
-      );
-      if (
-        existingPending &&
-        Number(existingPending.amount_cents) === Number(finalAmount) &&
-        Number(existingPending.plan_id || 0) === Number(plan?.id || 0) &&
-        existingPending.terminal_id === chosenSerial &&
-        existingPending.payment_method === stoneType
-      ) {
-        return this.getPointOrderById(existingPending.id);
+    if (isDayPass) {
+      const normalized = this._normalizeDayPassPointMethod(payment_method);
+      stoneType = normalized;
+      finalAmount = amount_cents == null || amount_cents === '' ? 2000 : Number(amount_cents);
+      if (!Number.isSafeInteger(finalAmount) || finalAmount <= 0 || finalAmount > 10000000) {
+        throw this._badRequest('Valor inválido para diária avulsa.');
       }
+      description = `${settings.gym_name || 'Academia'} - Diária Avulsa${cleanCustomerName ? ` (${cleanCustomerName})` : ''}`.slice(0, 100);
+    } else {
+      member = this.store.get('SELECT * FROM members WHERE id = ?', [Number(member_id)]);
+      if (!member) throw this._badRequest('Aluno não encontrado.');
+      const resolved = this.resolveBillableMember(member, plan_id, amount_cents, { allowPlanChange: true });
+      plan = resolved.plan;
+      finalAmount = resolved.cents;
+      charge = resolved.charge;
+      stoneType = payment_method === 'debit' ? 'debit' : payment_method === 'pix' ? 'pix' : 'credit';
+      if (charge?.id) {
+        const existingPending = this.store.get(
+          `SELECT id, plan_id, amount_cents, terminal_id, payment_method FROM point_orders WHERE member_id = ? AND membership_charge_id = ? AND status = 'pending' AND COALESCE(provider, 'mercadopago') = 'stone' ORDER BY id DESC LIMIT 1`,
+          [member.id, charge.id],
+        );
+        if (
+          existingPending &&
+          Number(existingPending.amount_cents) === Number(finalAmount) &&
+          Number(existingPending.plan_id || 0) === Number(plan?.id || 0) &&
+          existingPending.terminal_id === chosenSerial &&
+          existingPending.payment_method === stoneType
+        ) {
+          return this.getPointOrderById(existingPending.id);
+        }
+      }
+      description = `${settings.gym_name || 'Academia'} - ${plan?.name || 'Mensalidade'} (${member.name})`.slice(0, 100);
+      doc = digitsOnly(member.document || member.guardian_cpf);
     }
-
-    const description = `${settings.gym_name || 'Academia'} - ${plan?.name || 'Mensalidade'} (${member.name})`.slice(0, 100);
-    const doc = digitsOnly(member.document || member.guardian_cpf);
 
     const res = await this.fetch('https://api.pagar.me/core/v5/orders', {
       method: 'POST',
@@ -1788,9 +1899,9 @@ export class GatewayService {
       body: JSON.stringify({
         closed: false,
         customer: {
-          name: member.name,
+          name: isDayPass ? (cleanCustomerName || 'Diária Avulsa') : member.name,
           type: 'individual',
-          ...(doc.length >= 11 ? { document: doc } : {}),
+          ...(!isDayPass && doc.length >= 11 ? { document: doc } : {}),
         },
         items: [{ amount: finalAmount, description, quantity: 1 }],
         poi_payment_settings: {
@@ -1802,11 +1913,16 @@ export class GatewayService {
             installments: 1,
           },
         },
-        metadata: {
-          member_id: String(member.id),
-          plan_id: String(plan.id),
-          ...(charge?.id ? { membership_charge_id: String(charge.id) } : {}),
-        },
+        metadata: isDayPass
+          ? {
+              order_kind: 'day_pass',
+              ...(cleanCustomerName ? { customer_name: cleanCustomerName } : {}),
+            }
+          : {
+              member_id: String(member.id),
+              plan_id: String(plan.id),
+              ...(charge?.id ? { membership_charge_id: String(charge.id) } : {}),
+            },
       }),
     });
 
@@ -1816,9 +1932,19 @@ export class GatewayService {
     }
 
     const ins = this.store.run(
-      `INSERT INTO point_orders (order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status, membership_charge_id, provider)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, 'stone')`,
-      [String(data.id), chosenSerial, member.id, plan.id, finalAmount, String(payment_method || 'credit'), charge?.id ?? null],
+      `INSERT INTO point_orders (order_id, terminal_id, member_id, plan_id, amount_cents, payment_method, status, membership_charge_id, provider, order_kind, customer_name)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, 'stone', ?, ?)`,
+      [
+        String(data.id),
+        chosenSerial,
+        isDayPass ? null : member.id,
+        isDayPass ? null : plan.id,
+        finalAmount,
+        String(stoneType || 'credit'),
+        isDayPass ? null : (charge?.id ?? null),
+        isDayPass ? 'day_pass' : 'membership',
+        cleanCustomerName,
+      ],
     );
 
     return this.getPointOrderById(ins.lastInsertRowid);
@@ -1828,7 +1954,12 @@ export class GatewayService {
     const order = this.store.get('SELECT * FROM point_orders WHERE id = ?', [Number(id)]);
     if (!order) throw this._badRequest('Cobrança da maquininha não encontrada.');
     if (order.status === 'paid') {
-      return { paid: true, alreadyPaid: true, order: this.getPointOrderById(order.id) };
+      return {
+        paid: true,
+        alreadyPaid: true,
+        order: this.getPointOrderById(order.id),
+        ...(order.sale_id ? { sale: this.gymService.getSaleById(order.sale_id) } : {}),
+      };
     }
 
     if (order.provider === 'stone') {

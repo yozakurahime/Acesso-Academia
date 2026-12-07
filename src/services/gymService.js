@@ -757,13 +757,87 @@ export class GymService {
 
   listSales(limit = 30) {
     return this.store.all(
-      `SELECT s.*, p.name AS product_name, m.name AS member_name, m.document AS member_document
+      `SELECT s.*, p.name AS product_name, COALESCE(m.name, s.customer_name) AS member_name, m.document AS member_document
        FROM sales s
        JOIN products p ON p.id = s.product_id
        LEFT JOIN members m ON m.id = s.member_id
        ORDER BY s.id DESC LIMIT ?`,
       [Number(limit)],
     );
+  }
+
+  getSaleById(id) {
+    return this.store.get(
+      `SELECT s.*, p.name AS product_name, COALESCE(m.name, s.customer_name) AS member_name, m.document AS member_document
+       FROM sales s
+       JOIN products p ON p.id = s.product_id
+       LEFT JOIN members m ON m.id = s.member_id
+       WHERE s.id = ?`,
+      [Number(id)],
+    );
+  }
+
+  ensureDayPassProduct() {
+    const existing = this.store.get(
+      `SELECT * FROM products WHERE LOWER(name) = LOWER('Diária Avulsa') ORDER BY id ASC LIMIT 1`,
+    );
+    if (existing) {
+      if (existing.active === 0) {
+        this.store.run('UPDATE products SET active = 1 WHERE id = ?', [existing.id]);
+        return this.store.get('SELECT * FROM products WHERE id = ?', [existing.id]);
+      }
+      return existing;
+    }
+    const res = this.store.run(
+      `INSERT INTO products (name, category, price_cents, stock, active) VALUES ('Diária Avulsa', 'Serviço', 2000, 999999, 1)`,
+    );
+    return this.store.get('SELECT * FROM products WHERE id = ?', [res.lastInsertRowid]);
+  }
+
+  recordDayPassSale({
+    amount_cents = 2000,
+    method = 'cash',
+    customer_name = null,
+    staff_id = null,
+    notes = null,
+    requireOpenCash = false,
+  } = {}) {
+    const cents = amount_cents == null || amount_cents === '' ? 2000 : Number(amount_cents);
+    if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 10000000) {
+      throw Object.assign(new Error('Valor inválido para diária avulsa.'), { statusCode: 400 });
+    }
+    const normalizedMethod = String(method || 'cash').trim().toLowerCase();
+    if (!['cash', 'pix', 'credit', 'debit'].includes(normalizedMethod)) {
+      throw Object.assign(new Error('Forma de pagamento inválida para diária avulsa.'), { statusCode: 400 });
+    }
+    if (requireOpenCash) {
+      const openCash = this.store.get("SELECT id FROM cash_sessions WHERE status = 'open' ORDER BY id DESC LIMIT 1");
+      if (!openCash) {
+        throw Object.assign(new Error('Caixa fechado. Abra o caixa para registrar a diária.'), {
+          statusCode: 409,
+          code: 'CASH_CLOSED',
+        });
+      }
+    }
+
+    const cleanName = String(customer_name || '').trim().slice(0, 80) || null;
+    const cleanNotes = String(notes || '').trim().slice(0, 200) || null;
+    const saleId = this.store.transaction(() => {
+      const product = this.ensureDayPassProduct();
+      const res = this.store.run(
+        'INSERT INTO sales (product_id, member_id, quantity, total_cents, method, staff_id, customer_name, notes) VALUES (?, NULL, 1, ?, ?, ?, ?, ?)',
+        [product.id, cents, normalizedMethod, staff_id ? Number(staff_id) : null, cleanName, cleanNotes],
+      );
+      this.recordCashMovementIfOpen({
+        type: 'sale',
+        amount_cents: cents,
+        method: normalizedMethod,
+        description: `Diária Avulsa${cleanName ? ` · ${cleanName}` : ''}`,
+      });
+      return res.lastInsertRowid;
+    });
+
+    return this.getSaleById(saleId);
   }
 
   recordSale({ product_id, member_id = null, quantity = 1, method = 'pix', staff_id = null }) {

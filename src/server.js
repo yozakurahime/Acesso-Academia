@@ -59,7 +59,7 @@ async function start() {
   const whatsappService = new WhatsappService(store, { authDir: path.join(dataDir, 'whatsapp-auth') });
   const whatsappBotService = new WhatsappBotService(store);
   const receiptService = new ReceiptService(store, accessService, { whatsappService });
-  const gatewayService = new GatewayService(store, accessService, { whatsappService });
+  const gatewayService = new GatewayService(store, accessService, { whatsappService, gymService });
   const authService = new AuthService(store);
   const studentPortalService = new StudentPortalService(store, gymService);
   const financeService = new FinanceService(store);

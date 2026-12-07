@@ -357,3 +357,87 @@ test('Aba Alunos: remove link WhatsApp facial, exibe KPIs clicaveis, ordenacao, 
 
   expect(errors).toEqual([]);
 });
+
+test('Diária Avulsa: recebe em dinheiro manual no caixa e envia Pix/cartão para a maquininha ativa', async ({ page, request }) => {
+  const errors = trackErrors(page);
+
+  // Garante caixa aberto para recebimento manual em dinheiro
+  const cashRes = await request.get('/api/cash/current');
+  const currentCash = await cashRes.json();
+  if (!currentCash) {
+    const openRes = await request.post('/api/cash/open', { data: { opening_cents: 0, notes: 'Caixa E2E Diária' } });
+    expect(openRes.ok()).toBe(true);
+  }
+
+  await page.goto('/');
+  await page.locator('#btnOpenDayPassDash').click();
+  await expect(page.locator('#dayPassModal')).toBeVisible();
+  await expect(page.locator('#dayPassAmount')).toHaveValue('20.00');
+
+  // 1) Recebimento manual em dinheiro (real no backend)
+  await page.locator('#dayPassCustomerName').fill('Visitante Dinheiro E2E');
+  await page.locator('#btnDayPassCash').click();
+  await expect(page.locator('#toast')).toContainText(/Diária avulsa em dinheiro confirmada/i);
+  await expect(page.locator('#dayPassModal')).toHaveClass(/hidden/);
+
+  // 2) Envio para maquininha (Pix) via modal em Cobranças
+  await page.route('**/api/day-pass/point-order', async (route) => {
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 99901,
+        order_id: 'ORD_E2E_DAYPASS',
+        terminal_id: 'PAX_A910__E2E',
+        terminal_alias: 'Balcão E2E',
+        amount_cents: 2000,
+        payment_method: 'pix',
+        status: 'pending',
+        order_kind: 'day_pass',
+        customer_name: 'Visitante Pix E2E',
+        member_name: 'Visitante Pix E2E',
+      }),
+    });
+  });
+
+  await page.route('**/api/gateways/mp/point-orders/99901/check', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        paid: true,
+        alreadyPaid: false,
+        order: {
+          id: 99901,
+          order_kind: 'day_pass',
+          amount_cents: 2000,
+          status: 'paid',
+          customer_name: 'Visitante Pix E2E',
+          member_name: 'Visitante Pix E2E',
+        },
+        sale: {
+          id: 88801,
+          product_name: 'Diária Avulsa',
+          quantity: 1,
+          total_cents: 2000,
+          method: 'pix',
+          member_name: 'Visitante Pix E2E',
+        },
+      }),
+    });
+  });
+
+  await page.locator('.tab[data-tab="billing"]').click();
+  await page.locator('#btnOpenDayPassBilling').click();
+  await expect(page.locator('#dayPassModal')).toBeVisible();
+  await page.locator('#dayPassCustomerName').fill('Visitante Pix E2E');
+  await page.locator('#dayPassModal [data-day-pass-point="pix"]').click();
+
+  await expect(page.locator('#pointWaitModal')).toBeVisible();
+  await expect(page.locator('#pointWaitAmount')).toHaveText(/20,00/);
+  await page.locator('#btnPointWaitCheck').click();
+  await expect(page.locator('#toast')).toContainText(/Diária avulsa confirmada/i);
+  await expect(page.locator('#pointWaitModal')).toHaveClass(/hidden/);
+
+  expect(errors).toEqual([]);
+});

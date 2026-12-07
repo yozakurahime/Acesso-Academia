@@ -399,3 +399,38 @@ test('listMemberAccessLogs pagina e filtra acessos especificos do aluno (todos, 
   }
 });
 
+test('Diária Avulsa manual (dinheiro): exige caixa aberto quando configurado, registra venda sem aluno e movimenta caixa', async () => {
+  const { store, gymService } = await createEnv();
+  const initialMembersCount = store.get('SELECT COUNT(*) AS c FROM members').c;
+
+  // Com caixa fechado e requireOpenCash: true -> lança CASH_CLOSED
+  assert.throws(
+    () => gymService.recordDayPassSale({ method: 'cash', customer_name: 'Visitante Teste', requireOpenCash: true }),
+    (err) => err.code === 'CASH_CLOSED' && err.statusCode === 409,
+  );
+
+  // Abre o caixa e confirma diária avulsa de R$ 20,00 em dinheiro
+  const staff = gymService.createStaff({ name: 'Atendente Diária', role: 'recepcao' });
+  gymService.openCashSession({ staff_id: staff.id, opening_cents: 5000 });
+
+  const sale = gymService.recordDayPassSale({
+    method: 'cash',
+    customer_name: 'Carlos Visitante',
+    staff_id: staff.id,
+  });
+
+  assert.equal(sale.total_cents, 2000);
+  assert.equal(sale.method, 'cash');
+  assert.equal(sale.member_id, null);
+  assert.equal(sale.member_name, 'Carlos Visitante');
+  assert.equal(sale.product_name, 'Diária Avulsa');
+  // Não cria nenhum registro em members
+  assert.equal(store.get('SELECT COUNT(*) AS c FROM members').c, initialMembersCount);
+
+  // Movimentou o caixa aberto corretamente
+  const cash = gymService.getCurrentCashSession();
+  assert.equal(cash.total_in_cents, 2000);
+  assert.equal(cash.expected_cents, 7000);
+  assert.equal(cash.movements[0].description, 'Diária Avulsa · Carlos Visitante');
+});
+

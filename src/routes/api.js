@@ -2652,6 +2652,66 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     handle(async (req, res) => res.status(201).json(gymService.recordSale(req.body))),
   );
 
+  // Diária Avulsa (sem cadastro)
+  router.post(
+    '/day-pass',
+    requireReception,
+    handle(async (req, res) => {
+      const method = String(req.body?.method || 'cash').trim().toLowerCase();
+      const sale = gymService.recordDayPassSale({
+        amount_cents: req.body?.amount_cents ?? 2000,
+        method,
+        customer_name: req.body?.customer_name ?? null,
+        staff_id: req.body?.staff_id ?? null,
+        notes: req.body?.notes || 'Recebimento manual no balcão',
+        requireOpenCash: method === 'cash' || req.body?.requireOpenCash === true,
+      });
+      auditService?.log({
+        actorUser: req.authUser,
+        actorRole: req.authRole,
+        action: 'day_pass.create',
+        entity: 'sale',
+        entityId: sale.id,
+        details: {
+          amount_cents: sale.total_cents,
+          method: sale.method,
+          customer_name: sale.customer_name || null,
+        },
+      });
+      res.status(201).json({ sale });
+    }),
+  );
+
+  router.post(
+    '/day-pass/point-order',
+    requireReception,
+    handle(async (req, res) => {
+      if (!gatewayService) throw new Error('Gateway de pagamento não inicializado.');
+      const order = await gatewayService.createPointOrder({
+        order_kind: 'day_pass',
+        amount_cents: req.body?.amount_cents ?? 2000,
+        payment_method: req.body?.payment_method || 'credit',
+        customer_name: req.body?.customer_name ?? null,
+        terminal_id: req.body?.terminal_id || null,
+        provider: req.body?.provider || null,
+      });
+      auditService?.log({
+        actorUser: req.authUser,
+        actorRole: req.authRole,
+        action: 'day_pass.point_order',
+        entity: 'point_order',
+        entityId: order.id,
+        details: {
+          amount_cents: order.amount_cents,
+          payment_method: order.payment_method,
+          terminal_id: order.terminal_id,
+          customer_name: order.customer_name || null,
+        },
+      });
+      res.status(201).json(order);
+    }),
+  );
+
   // Caixa Completo
   router.get('/cash/current', requireReception, (_req, res) => res.json(gymService.getCurrentCashSession()));
   router.get('/cash/history', requireReception, (_req, res) => res.json(gymService.listCashHistory()));

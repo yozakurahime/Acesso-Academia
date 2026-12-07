@@ -8,7 +8,7 @@
   <link rel="manifest" href="/admin-manifest.json" />
   <link rel="icon" href="/oxigenio.jpg" />
   <link rel="stylesheet" href="/styles.css?v=20261206.1" />
-  <link rel="stylesheet" href="/admin.css?v=20261121.2" />
+  <link rel="stylesheet" href="/admin.css?v=20261207.1" />
   <link rel="stylesheet" href="/admin-operations.css?v=20261121.2" />
 </head>
 <body class="workspace-app">
@@ -185,6 +185,14 @@
             <span class="dash-hero-cta-text">
               <strong>RECEBER PAGAMENTO</strong>
               <small>Mensalidade, Pix, cartão ou dinheiro</small>
+            </span>
+            <svg class="icon dash-hero-cta-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </button>
+          <button type="button" id="btnOpenDayPassDash" class="dash-hero-cta dash-hero-cta--daypass" data-open-day-pass>
+            <span class="dash-hero-cta-icon"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg></span>
+            <span class="dash-hero-cta-text">
+              <strong>DIÁRIA AVULSA</strong>
+              <small>R$ 20,00 sem cadastro · Pix, cartão ou dinheiro</small>
             </span>
             <svg class="icon dash-hero-cta-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
           </button>
@@ -774,6 +782,7 @@
             <h2>Receber mensalidade</h2>
           </div>
           <div class="inline-actions">
+            <button type="button" id="btnOpenDayPassBilling" class="btn btn-primary btn-sm" data-open-day-pass>Diária avulsa · R$ 20,00</button>
             <span id="billingCashStatusBadge" class="badge badge-pending">Caixa: Fechado</span>
             <button type="button" class="btn btn-secondary btn-sm" data-switch-tab="cash">Ver caixa</button>
           </div>
@@ -3138,6 +3147,55 @@
     </div>
   </div>
 
+  <div id="dayPassModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="dayPassTitle">
+    <div class="modal-card" style="max-width:540px;">
+      <div class="panel-header" style="margin-bottom:10px;">
+        <div>
+          <h2 id="dayPassTitle" style="margin:0;">Diária avulsa (sem cadastro)</h2>
+          <p class="muted" style="margin:4px 0 0;font-size:13px;">Pix, crédito e débito vão para a maquininha ativa; dinheiro confirma manualmente.</p>
+        </div>
+        <button type="button" id="btnCloseDayPassModal" class="btn btn-secondary btn-sm">Fechar</button>
+      </div>
+      <div id="dayPassPosInfo" class="muted" style="font-size:12.5px;margin-bottom:12px;">Maquininha ativa: verificando…</div>
+      <div class="form-grid" style="margin-bottom:14px;">
+        <label>Nome / identificação (opcional)
+          <input type="text" id="dayPassCustomerName" maxlength="80" placeholder="Visitante / Diária Avulsa" autocomplete="off" />
+        </label>
+        <label>Valor da diária (R$)
+          <input type="number" id="dayPassAmount" step="0.01" min="0.01" value="20.00" required />
+        </label>
+      </div>
+      <div class="daypass-section-label">Enviar para a maquininha</div>
+      <div class="daypass-method-grid" style="margin-bottom:14px;">
+        <button type="button" class="billing-method-card daypass-point-btn" data-day-pass-point="pix">
+          <span class="billing-method-icon" aria-hidden="true">💠</span>
+          <span class="billing-method-body">
+            <span class="billing-method-name">Pix</span>
+            <span class="billing-method-hint">QR Code na maquininha</span>
+          </span>
+        </button>
+        <button type="button" class="billing-method-card daypass-point-btn" data-day-pass-point="credit">
+          <span class="billing-method-icon" aria-hidden="true">💳</span>
+          <span class="billing-method-body">
+            <span class="billing-method-name">Crédito</span>
+            <span class="billing-method-hint">Passar na maquininha</span>
+          </span>
+        </button>
+        <button type="button" class="billing-method-card daypass-point-btn" data-day-pass-point="debit">
+          <span class="billing-method-icon" aria-hidden="true">🏧</span>
+          <span class="billing-method-body">
+            <span class="billing-method-name">Débito</span>
+            <span class="billing-method-hint">Passar na maquininha</span>
+          </span>
+        </button>
+      </div>
+      <div class="daypass-section-label">Recebimento manual</div>
+      <button type="button" id="btnDayPassCash" class="btn btn-success btn-block daypass-cash-btn">
+        💵 Confirmar recebimento em Dinheiro (Manual)
+      </button>
+    </div>
+  </div>
+
   <div id="pointWaitModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pointWaitTitle">
     <div class="modal-card" style="max-width:460px;text-align:center;">
       <div class="point-wait-spinner" aria-hidden="true"></div>
@@ -3171,8 +3229,8 @@
   </dialog>
   <script src="/exercises.js?v=20261205.2" defer></script>
   <script src="/exercise-catalog.js?v=20261114.5" defer></script>
-  <script src="/receipt-print.js?v=20261121.2" defer></script>
-  <script src="/app.js?v=20261206.1" defer></script>
+  <script src="/receipt-print.js?v=20261207.1" defer></script>
+  <script src="/app.js?v=20261207.1" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
   <script src="/js/finance-reports.js?v=20261125.1" defer></script>
   <script src="/js/settings-ux.js?v=20261205.1" defer></script>
