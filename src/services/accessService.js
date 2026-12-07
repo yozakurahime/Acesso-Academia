@@ -8,6 +8,7 @@ import { matchesDeviceIdentity } from './controlIdClient.js';
 import { fitnessToday, memberStreak, monthlyVisits, receptionFitnessSummary, weeklyGoal, weeklyVisits } from './fitnessProgress.js';
 import { calculatePaymentFee, resolvePaymentChannel } from './feeUtils.js';
 import { readMemberProfilePhotoBuffer, readMemberProfilePhotoDataUrl, saveMemberProfilePhoto } from '../photoStorage.js';
+import { autoEnrollTotalpassAquaticClass } from './aquaticClassMatcher.js';
 
 function withoutPortalCredentials(member) {
   if (!member) return member;
@@ -689,6 +690,21 @@ export class AccessService {
         }
       }
 
+      let aquaticEnrollment = null;
+      if (targetProvider === 'totalpass') {
+        aquaticEnrollment = autoEnrollTotalpassAquaticClass(this.store, {
+          memberId: member.id,
+          modalityText: rawItem?.modality || '',
+          timeText: rawItem?.time_text || '',
+          checkinDate: checkin?.checkin_date || null,
+        });
+        if (aquaticEnrollment?.enrolled && aquaticEnrollment.overCapacity) {
+          console.warn(
+            `[TOTALPASS AQUÁTICAS] Aluno #${member.id} (${member.name}) incluído em ${aquaticEnrollment.className} com vaga excedente (${aquaticEnrollment.enrolledCount}/${aquaticEnrollment.capacity}).`,
+          );
+        }
+      }
+
       matched.push({
         member_id: member.id,
         name: member.name,
@@ -696,6 +712,7 @@ export class AccessService {
         approved_request: Boolean(pendingReq),
         created_member: createdNow,
         checkin_id: checkin?.id || null,
+        aquatic_enrollment: aquaticEnrollment?.enrolled ? aquaticEnrollment : null,
       });
     }
 
@@ -1198,7 +1215,13 @@ export class AccessService {
         allowEmptyLegacyCpf: Boolean(partner.partner_provider) && !String(document || '').trim(),
       });
       const modalityId = modality_id ? Number(modality_id) : null;
-      const classId = class_id ? Number(class_id) : null;
+      let classId = class_id ? Number(class_id) : null;
+      if (modalityId !== null && classId === null) {
+        const singleClass = gym.resolveSingleClassForModality(modalityId);
+        if (singleClass && singleClass.allow_new_enrollments !== 0) {
+          classId = singleClass.id;
+        }
+      }
       if (modalityId !== null || classId !== null) {
         gym.validateEnrollment(0, modalityId, classId, {
           allowOverCapacity: Boolean(allowOverCapacity || allow_over_capacity),
@@ -1230,7 +1253,8 @@ export class AccessService {
         ],
       );
       const id = res.lastInsertRowid;
-      if (classId !== null) this.store.run('INSERT INTO class_enrollments (class_id, member_id) VALUES (?, ?)', [classId, id]);
+      if (modalityId !== null) this.store.run('INSERT OR IGNORE INTO member_modalities (member_id, modality_id) VALUES (?, ?)', [id, modalityId]);
+      if (classId !== null) this.store.run('INSERT OR IGNORE INTO class_enrollments (class_id, member_id) VALUES (?, ?)', [classId, id]);
       this.store.run('UPDATE members SET controlid_user_id = ? WHERE id = ?', [id, id]);
       const chosenPlanId = partner.partner_provider ? null : (plan_id ? Number(plan_id) : null);
       if (access_role === 'student' && !partner.partner_provider && chosenPlanId) {

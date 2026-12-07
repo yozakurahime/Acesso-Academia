@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { normalizeCpf } from '../utils/cpf.js';
+import { autoEnrollTotalpassAquaticClass } from './aquaticClassMatcher.js';
 
 export const PARTNER_PROVIDERS = ['wellhub', 'totalpass'];
 
@@ -334,7 +335,23 @@ export class PartnerService {
       rawPayload: payload,
     });
 
-    return { ok: true, matched: Boolean(member), member_id: member?.id || null, confirmed, checkin };
+    const aquaticEnrollment = member?.id
+      ? autoEnrollTotalpassAquaticClass(this.store, {
+          memberId: member.id,
+          modalityText: payload?.modality || payload?.plan_name || payload?.activity || payload?.service || '',
+          timeText: payload?.checkin_time || payload?.time || payload?.time_text || '',
+          checkinDate: checkin?.checkin_date || null,
+        })
+      : null;
+
+    return {
+      ok: true,
+      matched: Boolean(member),
+      member_id: member?.id || null,
+      confirmed,
+      checkin,
+      aquatic_enrollment: aquaticEnrollment?.enrolled ? aquaticEnrollment : null,
+    };
   }
 
   listCheckins({ date = null, provider = null, limit = 50 } = {}) {

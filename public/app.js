@@ -2088,7 +2088,8 @@ function renderClassOptions(modalityField, classField, selected = '') {
     return `<option value="${cls.id}" data-full="${full ? '1' : '0'}" data-enrolled="${enrolled}" data-capacity="${capacity}">${escapeHtml(cls.name)} · ${escapeHtml(cls.schedule)}${escapeHtml(capText)}</option>`;
   }).join('');
   select.disabled = classes.length === 0;
-  select.value = selected;
+  const autoSelected = (!selected && classes.length === 1) ? String(classes[0].id) : selected;
+  select.value = autoSelected;
   if (select.selectedIndex < 0) select.selectedIndex = 0;
 }
 

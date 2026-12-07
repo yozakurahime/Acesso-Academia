@@ -997,6 +997,12 @@ test('Natacao Infantil/Baby exige turma e recepcao pode cadastrar em turma lotad
     schedule: 'Ter/Qui 16:00',
     capacity: 1,
   });
+  gym.createClass({
+    name: 'Infantil 17h',
+    modality_id: kidsMod.id,
+    schedule: 'Ter/Qui 17:00',
+    capacity: 5,
+  });
 
   await assert.rejects(
     () => service.createMember({ name: 'Crianca Sem Turma', document: nextCpf(), modality_id: kidsMod.id }),

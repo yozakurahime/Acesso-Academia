@@ -615,13 +615,23 @@ export class GymService {
     if (this.store.get('SELECT 1 FROM class_enrollments WHERE class_id = ? AND member_id = ?', [cls.id, member.id])) return { ok: true };
     if (cls.allow_new_enrollments === 0) throw new Error('Esta turma esta fechada para novas matriculas.');
     const count = this.store.get('SELECT COUNT(*) AS c FROM class_enrollments WHERE class_id = ?', [cls.id])?.c ?? 0;
-    if (!allowOverCapacity && count >= cls.capacity) throw new Error('Turma sem vagas disponiveis.');
+    if (Number(cls.capacity) > 0 && !allowOverCapacity && count >= cls.capacity) throw new Error('Turma sem vagas disponiveis.');
 
     this.store.run('INSERT OR IGNORE INTO class_enrollments (class_id, member_id) VALUES (?, ?)', [
       cls.id,
       Number(memberId),
     ]);
     return { ok: true };
+  }
+
+  resolveSingleClassForModality(modalityId) {
+    const mid = Number(modalityId);
+    if (!Number.isInteger(mid) || mid <= 0) return null;
+    const activeClasses = this.store.all(
+      'SELECT id, name, capacity, allow_new_enrollments FROM classes WHERE modality_id = ? AND COALESCE(active, 1) = 1 ORDER BY id ASC',
+      [mid],
+    );
+    return activeClasses.length === 1 ? activeClasses[0] : null;
   }
 
   validateEnrollment(memberId, modalityId, classId, { allowOverCapacity = false, requireKidsClass = true } = {}) {
@@ -641,17 +651,23 @@ export class GymService {
     const alreadyEnrolled = this.store.get('SELECT 1 FROM class_enrollments WHERE class_id = ? AND member_id = ?', [classId, memberId]);
     if (!alreadyEnrolled && cls.allow_new_enrollments === 0) throw new Error('Esta turma esta fechada para novas matriculas.');
     const count = this.store.get('SELECT COUNT(*) AS count FROM class_enrollments WHERE class_id = ? AND member_id <> ?', [classId, memberId]);
-    if (!allowOverCapacity && count.count >= cls.capacity) throw new Error('Esta turma está lotada.');
+    if (Number(cls.capacity) > 0 && !allowOverCapacity && count.count >= cls.capacity) throw new Error('Esta turma está lotada.');
   }
 
   saveEnrollment(memberId, { modality_id, class_id = null, previous_modality_id = null, allow_over_capacity = false }, { allowOverCapacity = false } = {}) {
     const id = Number(memberId);
     const modalityId = Number(modality_id);
     const previousId = Number(previous_modality_id);
-    const classId = class_id == null || class_id === '' ? null : Number(class_id);
+    let classId = class_id == null || class_id === '' ? null : Number(class_id);
     this.store.transaction(() => {
       const member = this.store.get('SELECT modality_id FROM members WHERE id = ?', [id]);
       if (!member) throw new Error('Aluno não encontrado.');
+      if (classId == null && modalityId > 0) {
+        const singleClass = this.resolveSingleClassForModality(modalityId);
+        if (singleClass && singleClass.allow_new_enrollments !== 0) {
+          classId = singleClass.id;
+        }
+      }
       this.validateEnrollment(id, modalityId, classId, {
         allowOverCapacity: Boolean(allowOverCapacity || allow_over_capacity),
       });

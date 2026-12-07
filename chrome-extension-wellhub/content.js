@@ -326,7 +326,8 @@
           const cpfMatch = cardText.match(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/);
           const cpf = cpfMatch ? cpfMatch[0].replace(/\D/g, '') : '';
           const timeText = (card?.querySelector('[data-testid="hourItem"]')?.textContent || cardText.match(/\d{1,2}[h:]\d{2}/)?.[0] || '').trim();
-          const modality = (card?.querySelector('[data-testid="modalityItem"]')?.textContent || '').trim();
+          const modality = (card?.querySelector('[data-testid="modalityItem"], [data-testid="planItem"]')?.textContent || '').trim()
+            || extractTotalpassModalityFromText(cardText, name);
           syncItemsToSystem([{ name, cpf, modality, time_text: timeText }]);
         }
       } else if (!isTotalpass && !btn.closest('[role="dialog"], .modal')) {
@@ -338,6 +339,25 @@
       return true;
     }
     return false;
+  }
+
+  function extractTotalpassModalityFromText(rawText = '', name = '') {
+    const cleanName = String(name || '').trim().toLowerCase();
+    const lines = String(rawText || '')
+      .split(/\n+/)
+      .map((l) => l.replace(/\s+/g, ' ').trim())
+      .filter((l) => l.length >= 3);
+    const activityRegex = /nata[cç][aã]o|hidro|aqu[aá]tic|piscina|muscula[cç][aã]o|pilates|funcional|jiu|dan[cç]a/i;
+    const direct = lines.find((l) => activityRegex.test(l) && l.toLowerCase() !== cleanName);
+    if (direct) return direct;
+    const fallback = lines.find((l) => {
+      const low = l.toLowerCase();
+      if (low === cleanName || (cleanName && low.includes(cleanName))) return false;
+      if (/\d{2}\/\d{2}\/\d{4}|\d{1,2}[h:]\d{2}|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/.test(l)) return false;
+      if (/^(validar|validado|confirmar|confirmado|expirado|pendente|ativo|check-?in)$/i.test(l)) return false;
+      return true;
+    });
+    return fallback || '';
   }
 
   function extractTotalpassCheckins() {
@@ -358,15 +378,22 @@
       const ps = [...nameCell.querySelectorAll('p')];
       const name = (ps[0]?.textContent || nameCell.innerText.split('\n')[0] || '').trim();
       const cpfRaw = (ps[1]?.textContent || row.innerText.match(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/)?.[0] || '').replace(/\D/g, '');
-      const modalityCell = row.querySelector('[data-testid="modalityBodyCell"]') || row.querySelectorAll('td')[1];
-      const modality = (modalityCell?.innerText || '').replace(/\s+/g, ' ').trim();
+      const explicitModEl = row.querySelector('[data-testid="modalityBodyCell"], [data-testid="planBodyCell"], [data-testid="activityBodyCell"]');
+      let modality = (explicitModEl?.innerText || '').replace(/\s+/g, ' ').trim();
+      if (!modality || /\d{2}\/\d{2}\/\d{4}|\d{2}:\d{2}|\d{11}/.test(modality)) {
+        const otherCellsText = [...row.querySelectorAll('td')]
+          .filter((td) => td !== nameCell && !td.querySelector('[data-testid="statusChip"]'))
+          .map((td) => td.innerText || '')
+          .join('\n');
+        modality = extractTotalpassModalityFromText(otherCellsText || row.innerText, name);
+      }
       const key = (cpfRaw || name).toLowerCase();
       if (!key || seen.has(key)) continue;
       seen.add(key);
       items.push({
         name,
         cpf: cpfRaw,
-        modality: /\d{2}\/\d{2}\/\d{4}|\d{2}:\d{2}/.test(modality) ? '' : modality,
+        modality,
         time_text: dateText.replace(/\s+/g, ' '),
       });
     }
@@ -385,15 +412,18 @@
       }
       const cpfMatch = cardText.match(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/);
       const cpfDigits = cpfMatch ? cpfMatch[0].replace(/\D/g, '') : '';
-      const modalityEl = card?.querySelector('[data-testid="modalityItem"], p:nth-of-type(2)');
-      const modality = (modalityEl?.textContent || '').trim();
+      const modalityEl = card?.querySelector('[data-testid="modalityItem"], [data-testid="planItem"], [data-testid="activityItem"]');
+      let modality = (modalityEl?.textContent || '').trim();
+      if (!modality || /\d{2}[h:]\d{2}|\d{3}\.\d{3}/.test(modality)) {
+        modality = extractTotalpassModalityFromText(cardText, candidateName);
+      }
       const key = (cpfDigits || candidateName).toLowerCase();
       if (!key || seen.has(key)) continue;
       seen.add(key);
       items.push({
         name: candidateName,
         cpf: cpfDigits,
-        modality: /\d{2}[h:]\d{2}|\d{3}\.\d{3}/.test(modality) ? '' : modality,
+        modality,
         time_text: cardText.match(/\d{1,2}[h:]\d{2}/)?.[0] || '',
       });
     }
