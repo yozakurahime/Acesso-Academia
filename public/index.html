@@ -8,7 +8,7 @@
   <link rel="manifest" href="/admin-manifest.json" />
   <link rel="icon" href="/oxigenio.jpg" />
   <link rel="stylesheet" href="/styles.css?v=20261206.1" />
-  <link rel="stylesheet" href="/admin.css?v=20261207.1" />
+  <link rel="stylesheet" href="/admin.css?v=20261207.2" />
   <link rel="stylesheet" href="/admin-operations.css?v=20261121.2" />
 </head>
 <body class="workspace-app">
@@ -3196,6 +3196,24 @@
     </div>
   </div>
 
+  <div id="wkExerciseVideoModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wkVideoModalTitle">
+    <div class="modal-card" style="max-width:540px;">
+      <div class="panel-header" style="margin-bottom:10px;">
+        <div>
+          <h2 id="wkVideoModalTitle" style="margin:0;">Exercício</h2>
+          <p id="wkVideoModalMeta" class="muted" style="margin:4px 0 0;font-size:13px;"></p>
+        </div>
+        <button type="button" id="btnCloseWkVideoModal" class="btn btn-secondary btn-sm">Fechar</button>
+      </div>
+      <div class="wk-ex-video-stage">
+        <video id="wkVideoModalPlayer" class="hidden" controls autoplay loop muted playsinline preload="metadata" style="width:100%;max-height:360px;border-radius:12px;background:#000;"></video>
+        <img id="wkVideoModalGif" class="hidden" alt="" style="max-width:100%;max-height:340px;border-radius:12px;background:var(--surface-alt);" />
+        <p id="wkVideoModalEmpty" class="muted hidden" style="margin:12px 0;">Nenhum vídeo cadastrado para este exercício ainda.</p>
+      </div>
+      <p id="wkVideoModalTips" class="muted" style="margin:10px 0 0;font-size:13px;"></p>
+    </div>
+  </div>
+
   <div id="pointWaitModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pointWaitTitle">
     <div class="modal-card" style="max-width:460px;text-align:center;">
       <div class="point-wait-spinner" aria-hidden="true"></div>
@@ -3227,10 +3245,10 @@
     </form>
     <ul id="workspaceCommandResults" class="workspace-command-results"></ul>
   </dialog>
-  <script src="/exercises.js?v=20261205.2" defer></script>
+  <script src="/exercises.js?v=20261207.2" defer></script>
   <script src="/exercise-catalog.js?v=20261114.5" defer></script>
   <script src="/receipt-print.js?v=20261207.1" defer></script>
-  <script src="/app.js?v=20261207.1" defer></script>
+  <script src="/app.js?v=20261207.2" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
   <script src="/js/finance-reports.js?v=20261125.1" defer></script>
   <script src="/js/settings-ux.js?v=20261207.1" defer></script>

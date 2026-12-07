@@ -10150,7 +10150,7 @@ document.getElementById('btnSyncControlIdUsers').addEventListener('click', async
 });
 
 // Fechar modais ao clicar fora (apenas se mousedown também começou no backdrop) ou pressionar Escape
-['profileModal', 'faceModal', 'receiptPreviewModal', 'billingOpenCashModal', 'newEnrollmentModal', 'dayPassModal'].forEach((modalId) => {
+['profileModal', 'faceModal', 'receiptPreviewModal', 'billingOpenCashModal', 'newEnrollmentModal', 'dayPassModal', 'wkExerciseVideoModal'].forEach((modalId) => {
   const modalEl = document.getElementById(modalId);
   let backdropPressed = false;
   modalEl?.addEventListener('mousedown', (e) => {
@@ -10162,6 +10162,7 @@ document.getElementById('btnSyncControlIdUsers').addEventListener('click', async
       else if (modalId === 'profileModal') closeProfileModal();
       else if (modalId === 'newEnrollmentModal') closeNewEnrollmentModal();
       else if (modalId === 'dayPassModal') closeDayPassModal();
+      else if (modalId === 'wkExerciseVideoModal') closeWorkoutExerciseVideoModal();
       else {
         if (modalId === 'billingOpenCashModal') {
           pendingBillingAutoSubmit = false;
@@ -10176,6 +10177,7 @@ document.getElementById('btnSyncControlIdUsers').addEventListener('click', async
 
 document.addEventListener('keydown', (e) => {
   const modal = document.querySelector('#loginOverlay:not(.hidden)') ||
+    document.querySelector('#wkExerciseVideoModal:not(.hidden)') ||
     document.querySelector('#dayPassModal:not(.hidden)') ||
     document.querySelector('#newEnrollmentModal:not(.hidden)') ||
     document.querySelector('#billingOpenCashModal:not(.hidden)') ||
@@ -10183,6 +10185,7 @@ document.addEventListener('keydown', (e) => {
     document.querySelector('#faceModal:not(.hidden)') ||
     document.querySelector('#profileModal:not(.hidden)');
   if (e.key === 'Escape') {
+    if (modal?.id === 'wkExerciseVideoModal') closeWorkoutExerciseVideoModal();
     if (modal?.id === 'dayPassModal') closeDayPassModal();
     if (modal?.id === 'newEnrollmentModal') closeNewEnrollmentModal();
     if (modal?.id === 'billingOpenCashModal') {
@@ -11112,6 +11115,94 @@ let currentProfileWorkouts = [];
 let workoutTemplates = [];
 const workoutExerciseChoices = () => [...exerciseCatalogEntries, window.EXERCISE_LIBRARY.findExercise('custom')];
 
+function getWorkoutExerciseVideoUrl(catEntry, key) {
+  if (!key || key === 'custom' || !catEntry?.has_video) return '';
+  return `/api/exercise-catalog/${encodeURIComponent(key)}/video?v=mk2`;
+}
+
+function renderWorkoutRowPreview(previewEl, watchBtn, catEntry, key) {
+  if (!previewEl) return;
+  const videoUrl = getWorkoutExerciseVideoUrl(catEntry, key);
+  previewEl.innerHTML = window.EXERCISE_LIBRARY?.renderExerciseAnimation(key, {
+    size: 'sm',
+    videoUrl,
+    hasGif: Boolean(catEntry?.has_gif),
+  }) || '';
+  if (watchBtn) {
+    watchBtn.textContent = catEntry?.has_video ? '▶ Vídeo' : '👁 Ver';
+    watchBtn.disabled = !key || key === 'custom';
+  }
+}
+
+function openWorkoutExerciseVideoModal(key, customName = '') {
+  const catalog = workoutExerciseChoices();
+  const cat = catalog.find((c) => c.key === key) || null;
+  const titleEl = document.getElementById('wkVideoModalTitle');
+  const metaEl = document.getElementById('wkVideoModalMeta');
+  const player = document.getElementById('wkVideoModalPlayer');
+  const gifImg = document.getElementById('wkVideoModalGif');
+  const emptyEl = document.getElementById('wkVideoModalEmpty');
+  const tipsEl = document.getElementById('wkVideoModalTips');
+  if (!player) return;
+
+  if (titleEl) titleEl.textContent = cat?.name || customName || 'Exercício';
+  if (metaEl) {
+    const parts = [cat?.muscle_group, cat?.equipment].filter(Boolean);
+    metaEl.textContent = parts.join(' · ');
+  }
+  if (tipsEl) {
+    tipsEl.textContent = cat?.tips ? `Dicas: ${cat.tips}` : '';
+  }
+
+  player.pause();
+  player.removeAttribute('src');
+  player.classList.add('hidden');
+  gifImg.removeAttribute('src');
+  gifImg.classList.add('hidden');
+  emptyEl.classList.add('hidden');
+
+  const showFallback = () => {
+    player.pause();
+    player.removeAttribute('src');
+    player.classList.add('hidden');
+    if (cat?.has_gif && key && key !== 'custom') {
+      gifImg.onerror = () => {
+        gifImg.classList.add('hidden');
+        emptyEl.classList.remove('hidden');
+      };
+      gifImg.src = `/api/exercise-catalog/${encodeURIComponent(key)}/gif`;
+      gifImg.classList.remove('hidden');
+    } else {
+      emptyEl.classList.remove('hidden');
+    }
+  };
+
+  if (cat?.has_video) {
+    player.onerror = showFallback;
+    player.src = getWorkoutExerciseVideoUrl(cat, key);
+    player.classList.remove('hidden');
+    player.load();
+  } else {
+    showFallback();
+  }
+
+  showModal('wkExerciseVideoModal', 'btnCloseWkVideoModal');
+}
+
+function closeWorkoutExerciseVideoModal() {
+  const player = document.getElementById('wkVideoModalPlayer');
+  if (player) {
+    player.pause();
+    player.removeAttribute('src');
+    player.load();
+  }
+  const gifImg = document.getElementById('wkVideoModalGif');
+  if (gifImg) gifImg.removeAttribute('src');
+  hideModal('wkExerciseVideoModal');
+}
+
+document.getElementById('btnCloseWkVideoModal')?.addEventListener('click', closeWorkoutExerciseVideoModal);
+
 function addWorkoutExerciseRow(ex = {}, container = document.getElementById('wkExercisesRows')) {
   const catalog = workoutExerciseChoices();
   if (ex.exercise_key && !catalog.some((item) => item.key === ex.exercise_key)) {
@@ -11146,8 +11237,9 @@ function addWorkoutExerciseRow(ex = {}, container = document.getElementById('wkE
       <input type="text" class="wk-ex-load" value="${escapeHtml(ex.load_kg || '')}" placeholder="Ex: 20kg" />
     </label>
     <label>Orientação <input type="text" class="wk-ex-notes" value="${escapeHtml(ex.notes || '')}" /></label>
-    <div style="display:flex;align-items:center;gap:6px;">
-      <div class="wk-ex-preview" style="width:68px;">${window.EXERCISE_LIBRARY?.renderExerciseAnimation(selectedKey, { size: 'sm' }) || ''}</div>
+    <div class="wk-ex-preview-box">
+      <div class="wk-ex-preview" style="width:68px;" title="Clique para ampliar vídeo"></div>
+      <button type="button" class="btn btn-secondary btn-sm wk-ex-watch">▶ Vídeo</button>
       <button type="button" class="btn btn-danger btn-sm wk-ex-remove">Remover</button>
     </div>
   `;
@@ -11155,13 +11247,17 @@ function addWorkoutExerciseRow(ex = {}, container = document.getElementById('wkE
   const keySel = row.querySelector('.wk-ex-key');
   const nameInput = row.querySelector('.wk-ex-name');
   const preview = row.querySelector('.wk-ex-preview');
+  const watchBtn = row.querySelector('.wk-ex-watch');
   row.dataset.exerciseMuscle = found?.muscle_group || 'Geral';
+  renderWorkoutRowPreview(preview, watchBtn, found, selectedKey);
   keySel.addEventListener('change', () => {
     const item = catalog.find((c) => c.key === keySel.value);
     if (item && item.key !== 'custom') nameInput.value = item.name;
     row.dataset.exerciseMuscle = item?.muscle_group || 'Geral';
-    preview.innerHTML = window.EXERCISE_LIBRARY?.renderExerciseAnimation(keySel.value, { size: 'sm' }) || '';
+    renderWorkoutRowPreview(preview, watchBtn, item, keySel.value);
   });
+  preview.addEventListener('click', () => openWorkoutExerciseVideoModal(keySel.value, nameInput.value.trim()));
+  watchBtn.addEventListener('click', () => openWorkoutExerciseVideoModal(keySel.value, nameInput.value.trim()));
   row.querySelector('.wk-ex-remove').addEventListener('click', () => row.remove());
   container.appendChild(row);
 }

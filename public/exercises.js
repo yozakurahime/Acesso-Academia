@@ -407,16 +407,24 @@
     }
   }
 
-  function renderExerciseAnimation(key, { size = 'md', videoUrl = '', controls = false, lazy = false } = {}) {
+  function renderExerciseAnimation(key, { size = 'md', videoUrl = '', controls = false, lazy = false, hasGif = null } = {}) {
     ensureExerciseStyles();
     size = ['sm', 'md', 'lg'].includes(size) ? size : 'md';
-    if (findExercise(key).key === 'custom' && !videoUrl) return '';
-    const gifUrl = `/api/exercise-catalog/${encodeURIComponent(key)}/gif`;
-    const gifTag = `<img class="ex-anim-gif" src="${gifUrl}" alt="" loading="lazy" onerror="this.closest('.ex-anim-wrap')?.remove()" />`;
-    const srcAttr = lazy ? `data-src="${videoUrl}" preload="none"` : `src="${videoUrl}" preload="auto"`;
+    const allowGif = hasGif !== null ? Boolean(hasGif) : (findExercise(key).key !== 'custom');
+    if ((!key || key === 'custom') && !videoUrl) return '';
+    if (!videoUrl && !allowGif) return '';
+    const gifUrl = allowGif && key && key !== 'custom' ? `/api/exercise-catalog/${encodeURIComponent(key)}/gif` : '';
+    const gifTag = gifUrl
+      ? `<img class="ex-anim-gif" src="${gifUrl}" alt="" loading="lazy" onerror="this.closest('.ex-anim-wrap')?.remove()" />`
+      : '';
+    const srcAttr = lazy ? `data-src="${videoUrl}" preload="none"` : `src="${videoUrl}" preload="metadata"`;
+    const fallbackAttr = gifTag
+      ? ` onerror="this.outerHTML='${gifTag.replace(/"/g, '&quot;').replace(/'/g, "\\'")}'"`
+      : ` onerror="this.closest('.ex-anim-wrap')?.remove()"`;
     const mediaTag = videoUrl
-      ? `<video class="ex-anim-video" ${srcAttr} autoplay loop muted playsinline webkit-playsinline ${controls ? 'controls' : ''} onerror="this.outerHTML='${gifTag.replace(/"/g, '&quot;').replace(/'/g, "\\'")}'"></video>`
+      ? `<video class="ex-anim-video" ${srcAttr} autoplay loop muted playsinline webkit-playsinline ${controls ? 'controls' : ''}${fallbackAttr}></video>`
       : gifTag;
+    if (!mediaTag) return '';
     return `<div class="ex-anim-wrap size-${size}">${mediaTag}</div>`;
   }
 

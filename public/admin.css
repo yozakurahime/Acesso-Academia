@@ -935,6 +935,22 @@ header.workspace-topbar,
     grid-template-columns: 1fr;
   }
 }
+.wk-ex-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wk-ex-preview {
+  cursor: pointer;
+}
+.wk-ex-video-stage {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  background: var(--surface-alt);
+  border-radius: 12px;
+  padding: 8px;
+}
 }
 
 .workspace-app .reception-hero {

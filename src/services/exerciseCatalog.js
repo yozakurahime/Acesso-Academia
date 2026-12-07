@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../../public/exercises.js';
 import { hasVitalVideo } from './vitalImport.js';
+import { getExerciseGifFilename } from './exerciseGifs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let extraVitalExercises = [];
@@ -106,6 +107,7 @@ export function listExerciseCatalog(store) {
     .map((entry) => ({
       ...entry,
       has_video: entry.has_video || hasVitalVideo(entry.key) ? 1 : 0,
+      has_gif: getExerciseGifFilename(entry.key) ? 1 : 0,
     }));
 }
 

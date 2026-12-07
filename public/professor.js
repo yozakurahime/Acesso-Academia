@@ -210,6 +210,97 @@
       : '<p class="muted">Nenhum aluno encontrado.</p>';
   }
 
+  function buildProfRowPreviewHtml(key) {
+    const catalog = state.data?.exerciseCatalog || [];
+    const cat = catalog.find((ex) => ex.key === key);
+    if (!cat) {
+      return '<div class="prof-ex-preview-empty">Escolha um exercício acima para conferir o vídeo de execução.</div>';
+    }
+    const safeKey = esc(cat.key);
+    const tipsHtml = cat.tips ? `<small class="muted">${esc(cat.tips)}</small>` : '';
+    if (cat.has_video) {
+      return `
+        <div class="prof-ex-media">
+          <video class="prof-ex-thumb" src="/api/exercise-catalog/${encodeURIComponent(cat.key)}/video?v=mk2" autoplay loop muted playsinline preload="metadata" data-preview-ex-video="${safeKey}" title="Toque para ampliar"></video>
+          <div class="prof-ex-media-info">
+            <span class="badge badge-active">Com vídeo</span>
+            ${tipsHtml}
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" data-preview-ex-video="${safeKey}">▶ Ver vídeo</button>
+        </div>`;
+    }
+    return `
+      <div class="prof-ex-media">
+        ${cat.has_gif ? `<img class="prof-ex-thumb" src="/api/exercise-catalog/${encodeURIComponent(cat.key)}/gif" alt="" loading="lazy" data-preview-ex-video="${safeKey}" onerror="this.style.display='none'" />` : ''}
+        <div class="prof-ex-media-info">
+          <span class="badge badge-pending">Sem vídeo</span>
+          ${tipsHtml}
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-preview-ex-video="${safeKey}">👁 Conferir</button>
+      </div>`;
+  }
+
+  function openProfExercisePreviewModal(key) {
+    const cat = (state.data?.exerciseCatalog || []).find((ex) => ex.key === key);
+    const modal = document.getElementById('profExercisePreviewModal');
+    const player = document.getElementById('profPreviewModalVideo');
+    const gifImg = document.getElementById('profPreviewModalGif');
+    const emptyEl = document.getElementById('profPreviewModalEmpty');
+    if (!modal || !player) return;
+
+    document.getElementById('profPreviewTitle').textContent = cat?.name || key || 'Exercício';
+    document.getElementById('profPreviewMeta').textContent = [cat?.muscle_group, cat?.equipment].filter(Boolean).join(' · ');
+    document.getElementById('profPreviewModalTips').textContent = cat?.tips ? `Dicas: ${cat.tips}` : '';
+
+    player.pause();
+    player.removeAttribute('src');
+    player.classList.add('hidden');
+    gifImg.removeAttribute('src');
+    gifImg.classList.add('hidden');
+    emptyEl.classList.add('hidden');
+
+    const showFallback = () => {
+      player.pause();
+      player.removeAttribute('src');
+      player.classList.add('hidden');
+      if (cat?.has_gif && cat?.key) {
+        gifImg.onerror = () => {
+          gifImg.classList.add('hidden');
+          emptyEl.classList.remove('hidden');
+        };
+        gifImg.src = `/api/exercise-catalog/${encodeURIComponent(cat.key)}/gif`;
+        gifImg.classList.remove('hidden');
+      } else {
+        emptyEl.classList.remove('hidden');
+      }
+    };
+
+    if (cat?.has_video) {
+      player.onerror = showFallback;
+      player.src = `/api/exercise-catalog/${encodeURIComponent(cat.key)}/video?v=mk2`;
+      player.classList.remove('hidden');
+      player.load();
+    } else {
+      showFallback();
+    }
+
+    modal.classList.remove('hidden');
+    document.getElementById('btnProfClosePreviewModal')?.focus();
+  }
+
+  function closeProfExercisePreviewModal() {
+    const modal = document.getElementById('profExercisePreviewModal');
+    const player = document.getElementById('profPreviewModalVideo');
+    const gifImg = document.getElementById('profPreviewModalGif');
+    if (player) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+    if (gifImg) gifImg.removeAttribute('src');
+    modal?.classList.add('hidden');
+  }
+
   function buildExerciseRowHtml(row = {}) {
     const catalog = state.data?.exerciseCatalog || [];
     const options = catalog
@@ -223,6 +314,7 @@
         <input type="number" data-ex-rest min="0" max="600" value="${Number(row.rest_seconds ?? row.rest_sec ?? 60)}" placeholder="Desc(s)" title="Descanso em segundos" />
         <input type="text" data-ex-notes value="${esc(row.notes || '')}" placeholder="Obs. (opcional)" />
         <button type="button" class="btn btn-danger btn-sm" data-remove-ex-row aria-label="Remover exercício">✕</button>
+        <div class="prof-ex-media-slot">${buildProfRowPreviewHtml(row.exercise_key)}</div>
       </div>`;
   }
 
@@ -642,9 +734,31 @@
     document.getElementById('pwExercisesList').innerHTML = rows.map(buildExerciseRowHtml).join('');
   });
 
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest('.prof-ex-row select[data-ex-key]');
+    if (!sel) return;
+    const slot = sel.closest('.prof-ex-row')?.querySelector('.prof-ex-media-slot');
+    if (slot) slot.innerHTML = buildProfRowPreviewHtml(sel.value);
+  });
+
   document.addEventListener('click', (e) => {
+    const previewBtn = e.target.closest('[data-preview-ex-video]');
+    if (previewBtn) {
+      openProfExercisePreviewModal(previewBtn.dataset.previewExVideo);
+      return;
+    }
     const rem = e.target.closest('[data-remove-ex-row]');
     if (rem) rem.closest('.prof-ex-row')?.remove();
+  });
+
+  document.getElementById('btnProfClosePreviewModal')?.addEventListener('click', closeProfExercisePreviewModal);
+  document.getElementById('profExercisePreviewModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'profExercisePreviewModal') closeProfExercisePreviewModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.getElementById('profExercisePreviewModal')?.classList.contains('hidden')) {
+      closeProfExercisePreviewModal();
+    }
   });
 
   document.getElementById('profMemberWorkouts')?.addEventListener('click', async (e) => {

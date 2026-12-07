@@ -441,3 +441,123 @@ test('Diária Avulsa: recebe em dinheiro manual no caixa e envia Pix/cartão par
 
   expect(errors).toEqual([]);
 });
+
+test('Treinos (Novo modelo) e Portal do Professor (/professor) exibem video do exercicio ao montar treino', async ({ page }) => {
+  const errors = trackErrors(page);
+
+  await page.goto('/');
+  const recorded = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    c.style.cssText = 'position:fixed;left:0;top:0;width:64px;height:64px;opacity:0.01;pointer-events:none;';
+    document.body.appendChild(c);
+    const ctx = c.getContext('2d');
+    const stream = c.captureStream(30);
+    const track = stream.getVideoTracks()[0];
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
+    const rec = new MediaRecorder(stream, { mimeType: mime });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise((r) => { rec.onstop = r; });
+    rec.start(50);
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = `rgb(${(i * 20) % 255}, 80, 140)`;
+      ctx.fillRect(0, 0, 64, 64);
+      track.requestFrame?.();
+      await new Promise((r) => setTimeout(r, 35));
+    }
+    rec.stop();
+    await stopped;
+    c.remove();
+    return {
+      mime,
+      bytes: Array.from(new Uint8Array(await new Blob(chunks, { type: mime }).arrayBuffer())),
+    };
+  });
+  expect(recorded.bytes.length).toBeGreaterThan(300);
+
+  await page.route('**/api/exercise-catalog/*/video*', async (route) => {
+    await route.fulfill({ status: 200, contentType: recorded.mime, body: Buffer.from(recorded.bytes) });
+  });
+  await page.route('**/api/exercise-catalog', async (route) => {
+    const response = await route.fetch();
+    const list = await response.json();
+    const enriched = list.map((item) =>
+      ['supino_reto', 'agachamento', 'puxada_frente'].includes(item.key)
+        ? { ...item, has_video: 1, tips: `Dica teste ${item.name}` }
+        : item,
+    );
+    await route.fulfill({ response, json: enriched });
+  });
+
+  // 1) Sistema principal: aba Treinos -> Novo modelo
+  await page.reload();
+  await page.locator('.tab[data-tab="workouts"]').click();
+  await page.locator('#btnNewTemplate').click();
+  await expect(page.locator('#workoutTemplateForm')).toBeVisible();
+
+  const tplSelect = page.locator('#templateRows .wk-ex-row select.wk-ex-key').first();
+  await tplSelect.selectOption('supino_reto');
+  await expect(page.locator('#templateRows .wk-ex-row video.ex-anim-video').first()).toHaveAttribute('src', /\/api\/exercise-catalog\/supino_reto\/video/);
+
+  await tplSelect.selectOption('agachamento');
+  await expect(page.locator('#templateRows .wk-ex-row video.ex-anim-video').first()).toHaveAttribute('src', /\/api\/exercise-catalog\/agachamento\/video/);
+
+  await page.locator('#templateRows .wk-ex-row .wk-ex-watch').first().click();
+  await expect(page.locator('#wkExerciseVideoModal')).toBeVisible();
+  await expect(page.locator('#wkVideoModalPlayer')).toHaveAttribute('src', /\/api\/exercise-catalog\/agachamento\/video/);
+  await page.locator('#btnCloseWkVideoModal').click();
+  await expect(page.locator('#wkExerciseVideoModal')).toHaveClass(/hidden/);
+
+  // 2) Portal do Professor (/professor): Montar Treino e Novo Modelo
+  await page.route('**/api/professor/auth/status', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authenticated: true, gymName: 'Academia Oxigênio' }) });
+  });
+  await page.route('**/api/professor/dashboard', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        professor: { id: 1, name: 'Prof Teste' },
+        students: [{ id: 10, name: 'Aluno Demo', status: 'active', plan_name: 'Mensal', active_workouts_count: 0 }],
+        workoutRequests: [],
+        workoutExpiryDays: 45,
+        exerciseCatalog: [
+          { key: 'supino_reto', name: 'Supino Reto', muscle_group: 'Peito', equipment: 'Barra', tips: 'Escápulas retraídas', has_video: 1 },
+          { key: 'agachamento', name: 'Agachamento Livre', muscle_group: 'Pernas', equipment: 'Barra', tips: 'Joelhos alinhados', has_video: 1 },
+        ],
+        workoutTemplates: [],
+        classes: [],
+        stats: { totalStudents: 1, activeStudents: 1, templatesCount: 0, catalogCount: 2, videosCount: 2, noWorkoutCount: 1, expiredWorkoutCount: 0, pendingRequestsCount: 0 },
+      }),
+    });
+  });
+  await page.route('**/api/professor/members/10/**', async (route) => {
+    const url = route.request().url();
+    if (url.endsWith('/overview')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ parq: null, pendingRequests: [], loadHistory: [] }) });
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
+
+  await page.goto('/professor');
+  await expect(page.locator('#profPortalView')).toBeVisible();
+  await page.locator('[data-open-student="10"]').click();
+  await page.locator('#btnProfNewWorkout').click();
+  await page.locator('#pwExercisesList .prof-ex-row select[data-ex-key]').first().selectOption('supino_reto');
+  await expect(page.locator('#pwExercisesList .prof-ex-row video.prof-ex-thumb').first()).toHaveAttribute('src', /\/api\/exercise-catalog\/supino_reto\/video/);
+  await page.locator('#pwExercisesList [data-preview-ex-video="supino_reto"]').first().click();
+  await expect(page.locator('#profExercisePreviewModal')).toBeVisible();
+  await expect(page.locator('#profPreviewModalVideo')).toHaveAttribute('src', /\/api\/exercise-catalog\/supino_reto\/video/);
+  await page.locator('#btnProfClosePreviewModal').click();
+  await expect(page.locator('#profExercisePreviewModal')).toHaveClass(/hidden/);
+
+  // Aba Modelos do /professor -> + Novo Modelo
+  await page.locator('[data-prof-tab="templates"]').click();
+  await page.locator('#btnProfNewTemplate').click();
+  await page.locator('#ptExercisesList .prof-ex-row select[data-ex-key]').first().selectOption('agachamento');
+  await expect(page.locator('#ptExercisesList .prof-ex-row video.prof-ex-thumb').first()).toHaveAttribute('src', /\/api\/exercise-catalog\/agachamento\/video/);
+
+  expect(errors).toEqual([]);
+});
