@@ -782,67 +782,6 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.set('Cache-Control', 'no-store').json({ ranking });
   }));
 
-  const buildTurnstileThemesResponse = (settings, { year = null, date = null } = {}) => {
-    const resolved = resolveActiveTurnstileTheme(settings, date || undefined);
-    const targetYear = Number(year) || Number(resolved.date.slice(0, 4));
-    return {
-      mode: resolved.mode,
-      date: resolved.date,
-      manualId: settings.turnstile_theme_manual_id || 'default',
-      activeTheme: resolved.theme,
-      themes: listTurnstileThemesForYear(settings, targetYear),
-      customThemes: parseCustomTurnstileThemes(settings.turnstile_holiday_custom_json),
-      presets: Object.entries(THEME_STYLE_PRESETS).map(([id, p]) => ({
-        id,
-        label: p.label,
-        accent: p.palette.accent,
-        accentWarm: p.palette.accentWarm,
-        particleMode: p.particleMode,
-        logoUrl: p.logoUrl,
-      })),
-    };
-  };
-
-  router.get('/turnstile/themes', requireReception, handle((req, res) => {
-    const settings = store.getSettings() || {};
-    res.set('Cache-Control', 'no-store').json(
-      buildTurnstileThemesResponse(settings, {
-        year: req.query?.year || null,
-        date: req.query?.date || null,
-      }),
-    );
-  }));
-
-  router.put('/turnstile/themes', requireReception, handle((req, res) => {
-    const raw = req.body && typeof req.body === 'object' ? req.body : {};
-    const patch = {};
-    if (raw.mode !== undefined) {
-      const mode = String(raw.mode || 'auto').trim().toLowerCase();
-      if (!['auto', 'manual', 'off'].includes(mode)) {
-        throw Object.assign(new Error('Modo de tema da catraca inválido.'), { statusCode: 400 });
-      }
-      patch.turnstile_theme_mode = mode;
-    }
-    if (raw.manualId !== undefined) {
-      patch.turnstile_theme_manual_id = String(raw.manualId || 'default').trim().slice(0, 80) || 'default';
-    }
-    if (raw.customThemes !== undefined) {
-      const normalized = parseCustomTurnstileThemes(raw.customThemes);
-      patch.turnstile_holiday_custom_json = JSON.stringify(normalized);
-    }
-    if (Object.keys(patch).length > 0) {
-      store.updateSettings(patch);
-      auditService?.log({
-        actorUser: req.authUser,
-        actorRole: req.authRole,
-        action: 'turnstile.themes.update',
-        entity: 'settings',
-        details: { mode: patch.turnstile_theme_mode, manualId: patch.turnstile_theme_manual_id },
-      });
-    }
-    res.json(buildTurnstileThemesResponse(store.getSettings() || {}));
-  }));
-
   router.get('/public/push-vapid-key', (_req, res) => {
     res.json({ publicKey: resolvedPushService.getPublicKey() });
   });
@@ -1141,6 +1080,67 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json({ ok: true, active: Boolean(state?.active) });
   });
 
+  const buildTurnstileThemesResponse = (settings, { year = null, date = null } = {}) => {
+    const resolved = resolveActiveTurnstileTheme(settings, date || undefined);
+    const targetYear = Number(year) || Number(resolved.date.slice(0, 4));
+    return {
+      mode: resolved.mode,
+      date: resolved.date,
+      manualId: settings.turnstile_theme_manual_id || 'default',
+      activeTheme: resolved.theme,
+      themes: listTurnstileThemesForYear(settings, targetYear),
+      customThemes: parseCustomTurnstileThemes(settings.turnstile_holiday_custom_json),
+      presets: Object.entries(THEME_STYLE_PRESETS).map(([id, p]) => ({
+        id,
+        label: p.label,
+        accent: p.palette.accent,
+        accentWarm: p.palette.accentWarm,
+        particleMode: p.particleMode,
+        logoUrl: p.logoUrl,
+      })),
+    };
+  };
+
+  router.get('/turnstile/themes', requireReception, handle((req, res) => {
+    const settings = store.getSettings() || {};
+    res.set('Cache-Control', 'no-store').json(
+      buildTurnstileThemesResponse(settings, {
+        year: req.query?.year || null,
+        date: req.query?.date || null,
+      }),
+    );
+  }));
+
+  router.put('/turnstile/themes', requireReception, handle((req, res) => {
+    const raw = req.body && typeof req.body === 'object' ? req.body : {};
+    const patch = {};
+    if (raw.mode !== undefined) {
+      const mode = String(raw.mode || 'auto').trim().toLowerCase();
+      if (!['auto', 'manual', 'off'].includes(mode)) {
+        throw Object.assign(new Error('Modo de tema da catraca inválido.'), { statusCode: 400 });
+      }
+      patch.turnstile_theme_mode = mode;
+    }
+    if (raw.manualId !== undefined) {
+      patch.turnstile_theme_manual_id = String(raw.manualId || 'default').trim().slice(0, 80) || 'default';
+    }
+    if (raw.customThemes !== undefined) {
+      const normalized = parseCustomTurnstileThemes(raw.customThemes);
+      patch.turnstile_holiday_custom_json = JSON.stringify(normalized);
+    }
+    if (Object.keys(patch).length > 0) {
+      store.updateSettings(patch);
+      auditService?.log({
+        actorUser: req.authUser,
+        actorRole: req.authRole,
+        action: 'turnstile.themes.update',
+        entity: 'settings',
+        details: { mode: patch.turnstile_theme_mode, manualId: patch.turnstile_theme_manual_id },
+      });
+    }
+    res.json(buildTurnstileThemesResponse(store.getSettings() || {}));
+  }));
+
   router.get('/turnstile/events', requireStaff, (req, res) => {
     res.set({
       'Content-Type': 'text/event-stream',
@@ -1231,6 +1231,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   });
 
   router.get('/auth/status', (req, res) => {
+    res.set('Cache-Control', 'no-store');
     if (!authService) {
       return res.json({
         enabled: false,
