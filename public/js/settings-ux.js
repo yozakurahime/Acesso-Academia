@@ -110,6 +110,10 @@ function renderHardwareHealthTable(report) {
     if (Number(t.queueDepth || 0) > 0) queueParts.push(`Fila: ${t.queueDepth}`);
     if (Number(t.queuedReleasesCount || 0) > 0) queueParts.push(`Enfileirados: ${t.queuedReleasesCount}`);
     queueParts.push(`Reconexões: ${Number(t.reconnectCount || 0)}`);
+    if (t.lastDisconnectReason) {
+      const when = t.lastDisconnectAt ? fmtDateTime(t.lastDisconnectAt) : '';
+      queueParts.push(`Última queda: ${t.lastDisconnectReason}${when ? ` (${when})` : ''}`);
+    }
     rows.push(`<tr>
       <td><strong>${escapeHtml(t.name || 'Catraca')}</strong></td>
       <td>${escapeHtml(`${t.ip}:${t.port}`)}</td>

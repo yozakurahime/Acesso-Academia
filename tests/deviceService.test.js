@@ -514,6 +514,7 @@ test('ToletusClient WebSocket keepalive mantem conexao viva com Pong e fecha soc
   }));
   toletus._wsPingIntervalMs = 60;
   toletus._wsPongTimeoutMs = 60;
+  toletus._wsMaxMissedPongs = 1;
   toletus._wsReconnectDelayMs = 5000;
 
   const wsPort = await toletus._ensureWsServer();
@@ -635,5 +636,83 @@ test('ToletusClient LiteNet2 mantem conexao TCP persistente com heartbeat GetId 
   } finally {
     toletus.close();
     await new Promise((r) => mockBoard.close(r));
+  }
+});
+
+test('ToletusClient LiteNet3 tolera 1 falha de Pong, registra historico de quedas e preserva fila na microqueda', async () => {
+  const toletus = new ToletusClient(() => ({
+    toletus_enabled: 'true',
+    controlid_mock_mode: 'false',
+  }));
+  toletus._wsPingIntervalMs = 60;
+  toletus._wsPongTimeoutMs = 50;
+  toletus._wsMaxMissedPongs = 2;
+  toletus._wsReconnectDelayMs = 5000;
+  const disconnectEvents = [];
+  toletus.onDisconnect = (ev) => disconnectEvents.push(ev);
+
+  const wsPort = await toletus._ensureWsServer();
+  let mode = 'answer'; // 'answer' | 'skip_one' | 'drop_all'
+  const clientSock = await new Promise((resolve, reject) => {
+    const s = net.connect(wsPort, '127.0.0.1', () => {
+      s.write(
+        'GET / HTTP/1.1\r\n'
+        + 'Host: 127.0.0.1\r\n'
+        + 'Upgrade: websocket\r\n'
+        + 'Connection: Upgrade\r\n'
+        + 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n'
+        + 'Sec-WebSocket-Version: 13\r\n'
+        + 'serial: LN3-RES2\r\n\r\n',
+      );
+    });
+    let handshaken = false;
+    s.on('data', (chunk) => {
+      if (!handshaken && chunk.toString('utf8').includes('101 Switching Protocols')) {
+        handshaken = true;
+        resolve(s);
+        return;
+      }
+      if ((chunk[0] & 0x0f) === 0x9) {
+        if (mode === 'answer') {
+          s.write(Buffer.from([0x8a, 0x80, 0x00, 0x00, 0x00, 0x00]));
+        } else if (mode === 'skip_one') {
+          mode = 'answer'; // Ignora 1 ping e responde aos seguintes
+        }
+      }
+    });
+    s.on('error', reject);
+  });
+
+  try {
+    // Injeta item pendente na fila antes de simular 1 falha de ping
+    toletus._ipToSerial.set('127.0.0.1', 'LN3-RES2');
+    const st = toletus._getLiteNet3ReleaseState('127.0.0.1');
+    st.busy = true;
+    st.queue.push({ payloadObj: { action: 'litenet3', data: { release: 'In' } }, port: 7878, memberId: 77, direction: 'entry', enqueuedAt: Date.now(), retries: 0 });
+
+    mode = 'skip_one';
+    await new Promise((r) => setTimeout(r, 170));
+    assert.ok(toletus._wsClients.has('LN3-RES2'), 'Nao deve desconectar na primeira falha isolada de Pong');
+    assert.equal(disconnectEvents.length, 0);
+
+    // Pausar fila durante microqueda preserva itens dentro do TTL
+    toletus._pauseLiteNet3ReleaseOnDisconnect('127.0.0.1');
+    assert.equal(st.busy, false);
+    assert.equal(st.queue.length, 1);
+
+    // 2 falhas seguidas de Pong derrubam e registram historico + telemetria
+    mode = 'drop_all';
+    await new Promise((r) => setTimeout(r, 260));
+    assert.equal(toletus._wsClients.has('LN3-RES2'), false);
+    assert.equal(disconnectEvents.length, 1);
+    assert.equal(disconnectEvents[0].reason, 'pong_timeout');
+    assert.equal(disconnectEvents[0].serial, 'LN3-RES2');
+    assert.equal(toletus.getDisconnectHistory('127.0.0.1').length, 1);
+    const tel = toletus.getTurnstileTelemetry('127.0.0.1', 7878);
+    assert.equal(tel.lastDisconnectReason, 'pong_timeout');
+    assert.ok(tel.lastDisconnectAt);
+  } finally {
+    clientSock.destroy();
+    toletus.close();
   }
 });

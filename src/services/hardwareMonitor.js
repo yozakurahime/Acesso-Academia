@@ -205,6 +205,7 @@ export class HardwareMonitor {
           latencyMs: connected ? latencyMs : null,
           error: errMsg,
           offlineSince: tracker.offlineSince,
+          offlineStreak: tracker.offlineStreak,
         });
       }
 
@@ -231,6 +232,8 @@ export class HardwareMonitor {
           reconnectCount: 0,
           queuedReleasesCount: 0,
           queueDepth: 0,
+          lastDisconnectReason: null,
+          lastDisconnectAt: null,
         };
 
         if (!mockMode && t.driver === 'toletus') {
@@ -238,8 +241,20 @@ export class HardwareMonitor {
           telemetry = this.toletus.getTurnstileTelemetry(t.ip, t.port);
           const isKnownLiteNet3 = this.toletus._ipToSerial?.has?.(t.ip);
           if (isKnownLiteNet3) {
-            connected = telemetry.socketActive;
-            if (!connected) errMsg = telemetry.lastError || `Catraca LiteNet3 desconectada (${t.ip}).`;
+            if (telemetry.socketActive) {
+              connected = true;
+            } else {
+              try {
+                await this.toletus.testConnection(override);
+                telemetry = this.toletus.getTurnstileTelemetry(t.ip, t.port);
+                connected = Boolean(telemetry.socketActive || (!telemetry.lastError && telemetry.lastSuccessAt > 0));
+              } catch (err) {
+                errMsg = err.message;
+              }
+              if (!connected && !errMsg) {
+                errMsg = telemetry.lastError || `Catraca LiteNet3 desconectada (${t.ip}).`;
+              }
+            }
           } else {
             const healthySocket = telemetry.socketActive || (!telemetry.lastError && telemetry.lastSuccessAt > 0);
             if (healthySocket) {
@@ -280,8 +295,11 @@ export class HardwareMonitor {
           reconnectCount: telemetry.reconnectCount || 0,
           queuedReleasesCount: telemetry.queuedReleasesCount || 0,
           queueDepth: telemetry.queueDepth || 0,
+          lastDisconnectReason: telemetry.lastDisconnectReason || null,
+          lastDisconnectAt: telemetry.lastDisconnectAt || null,
           error: errMsg,
           offlineSince: tracker.offlineSince,
+          offlineStreak: tracker.offlineStreak,
         });
       }
 
@@ -292,10 +310,14 @@ export class HardwareMonitor {
 
       const alerts = [];
       for (const r of readersReport) {
-        if (!r.connected) alerts.push({ kind: 'reader', name: r.name, ip: r.ip, error: r.error, offlineSince: r.offlineSince });
+        if (!r.connected && (r.offlineStreak || 0) >= OFFLINE_ALERT_MIN_STREAK) {
+          alerts.push({ kind: 'reader', name: r.name, ip: r.ip, error: r.error, offlineSince: r.offlineSince });
+        }
       }
       for (const t of turnstilesReport) {
-        if (!t.connected) alerts.push({ kind: 'turnstile', name: t.name, ip: t.ip, error: t.error, offlineSince: t.offlineSince });
+        if (!t.connected && (t.offlineStreak || 0) >= OFFLINE_ALERT_MIN_STREAK) {
+          alerts.push({ kind: 'turnstile', name: t.name, ip: t.ip, error: t.error, offlineSince: t.offlineSince });
+        }
       }
       if (this.edgeSyncClient && !this.state.hostConnected) {
         alerts.push({
