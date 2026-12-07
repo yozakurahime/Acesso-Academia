@@ -561,3 +561,74 @@ test('Treinos (Novo modelo) e Portal do Professor (/professor) exibem video do e
 
   expect(errors).toEqual([]);
 });
+
+test('Modal FaceID: ajusta webcam automaticamente em ambiente escuro ou claro e reseta ao abrir outro aluno', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.addInitScript(() => {
+    window.__mockCamFill = 'rgb(28, 28, 28)';
+    if (!navigator.mediaDevices) navigator.mediaDevices = {};
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement('canvas');
+      c.width = 320;
+      c.height = 240;
+      const ctx = c.getContext('2d');
+      const stream = c.captureStream(30);
+      const track = stream.getVideoTracks()[0];
+      let stopped = false;
+      const origStop = track.stop.bind(track);
+      track.stop = () => { stopped = true; origStop(); };
+      const draw = () => {
+        if (stopped) return;
+        ctx.fillStyle = window.__mockCamFill || 'rgb(28, 28, 28)';
+        ctx.fillRect(0, 0, 320, 240);
+        track.requestFrame?.();
+        requestAnimationFrame(draw);
+      };
+      draw();
+      return stream;
+    };
+  });
+
+  await page.goto('/');
+  await expect(page.locator('#btnRelease')).toBeVisible();
+
+  await page.evaluate(() => window.openFaceModal(1, 'Aluno Escuro'));
+  await expect(page.locator('#faceModal')).toBeVisible();
+  await expect(page.locator('#webcamLiveCanvas')).toBeVisible();
+  await expect(page.locator('#faceCamControls')).toBeVisible();
+  await expect(page.locator('#faceCamLightBadge')).toContainText(/Pouca luz/);
+  await expect(page.locator('#btnFaceCamAuto')).toHaveClass(/is-active/);
+
+  await page.locator('#btnSnapCam').click();
+  await expect(page.locator('#facePreview')).toBeVisible();
+  const capturedLuma = await page.evaluate(async () => {
+    const img = document.getElementById('facePreview');
+    await img.decode?.();
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 16;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, 16, 16);
+    const px = ctx.getImageData(8, 8, 1, 1).data;
+    return 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2];
+  });
+  expect(capturedLuma).toBeGreaterThan(48);
+
+  // Troca para cena muito clara, reabre câmera e valida redução automática + ajuste manual
+  await page.evaluate(() => { window.__mockCamFill = 'rgb(245, 245, 245)'; });
+  await page.locator('#btnStartCam').click();
+  await expect(page.locator('#faceCamLightBadge')).toContainText(/Muito claro/);
+
+  await page.locator('#btnFaceCamDarker').click();
+  await expect(page.locator('#faceCamModeLabel')).toContainText('Manual (-15)');
+  await expect(page.locator('#btnFaceCamAuto')).not.toHaveClass(/is-active/);
+
+  // Fechar e abrir outro aluno deve voltar para Modo Automático
+  await page.locator('#btnCloseFaceModal').click();
+  await page.evaluate(() => window.openFaceModal(2, 'Aluno Novo'));
+  await expect(page.locator('#faceCamModeLabel')).toContainText('Automático');
+  await expect(page.locator('#btnFaceCamAuto')).toHaveClass(/is-active/);
+  await page.locator('#btnCloseFaceModal').click();
+
+  expect(errors).toEqual([]);
+});

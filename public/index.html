@@ -2858,9 +2858,22 @@
       </div>
       <p class="muted">Capture pela webcam ou escolha uma foto JPEG (até 1 MB).</p>
       <div class="face-capture-area">
-        <video id="webcamVideo" autoplay playsinline class="hidden"></video>
+        <video id="webcamVideo" autoplay playsinline muted class="webcam-source-video hidden"></video>
+        <canvas id="webcamLiveCanvas" class="face-live-canvas hidden" aria-label="Prévia ao vivo da webcam"></canvas>
         <canvas id="webcamCanvas" class="hidden"></canvas>
         <img id="facePreview" class="face-preview hidden" alt="Prévia da face" />
+      </div>
+      <div id="faceCamControls" class="face-cam-controls hidden">
+        <div class="face-cam-status-row">
+          <span id="faceCamLightBadge" class="face-cam-badge">☀️ Iluminação equilibrada</span>
+          <span id="faceCamModeLabel" class="muted">Modo Automático</span>
+        </div>
+        <div class="face-cam-adjust-row">
+          <button id="btnFaceCamDarker" type="button" class="btn btn-secondary btn-sm">Mais escuro</button>
+          <button id="btnFaceCamAuto" type="button" class="btn btn-secondary btn-sm is-active">Auto</button>
+          <button id="btnFaceCamLighter" type="button" class="btn btn-secondary btn-sm">Mais claro</button>
+          <input id="faceCamExposureSlider" type="range" min="-50" max="50" step="5" value="0" aria-label="Ajuste manual de claridade da webcam" />
+        </div>
       </div>
       <div class="inline-actions" style="margin-top: 12px;">
         <button id="btnStartCam" type="button" class="btn btn-secondary">Abrir Webcam</button>

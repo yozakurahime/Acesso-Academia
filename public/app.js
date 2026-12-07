@@ -29,6 +29,11 @@ const state = {
   selectedFaceBase64: null,
   pendingFaceAfterPaymentId: null,
   webcamStream: null,
+  faceCamExposureMode: 'auto',
+  faceCamExposureBias: 0,
+  faceCamSmoothedLuma: null,
+  faceCamAppliedFilter: 'none',
+  faceCamLighting: 'ok',
   logsTimer: null,
   activeTab: 'balcao',
   authRole: 'admin',
@@ -9943,6 +9948,10 @@ const faceMirrorChannel = typeof window.BroadcastChannel === 'function'
   : null;
 let faceMirrorTimer = null;
 let faceMirrorLastServerPush = 0;
+let faceLiveRaf = null;
+const faceLumaCanvas = document.createElement('canvas');
+faceLumaCanvas.width = 64;
+faceLumaCanvas.height = 48;
 
 function publishFaceMirror(payload) {
   if (faceMirrorChannel) faceMirrorChannel.postMessage(payload);
@@ -9962,6 +9971,218 @@ function stopFaceMirror({ clearRemote = true } = {}) {
   if (clearRemote) publishFaceMirror({ active: false });
 }
 
+function clampNumber(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function computeFaceExposureAdjustment({ mode = 'auto', bias = 0, smoothedLuma = null } = {}) {
+  let brightness = 1;
+  let contrast = 1;
+  let scene = 'ok';
+
+  if (mode === 'manual') {
+    const norm = clampNumber(Number(bias || 0), -50, 50) / 50;
+    if (norm > 0) {
+      brightness = 1 + norm * 1.2;
+      contrast = 1 - norm * 0.04;
+    } else if (norm < 0) {
+      brightness = 1 + norm * 0.44;
+      contrast = 1 + Math.abs(norm) * 0.1;
+    }
+  } else if (Number.isFinite(smoothedLuma)) {
+    if (smoothedLuma < 108) {
+      const deficit = clampNumber((128 - smoothedLuma) / 108, 0, 1);
+      brightness = 1 + deficit * 1.25;
+      contrast = 1 - deficit * 0.06;
+      if (smoothedLuma < 78) scene = 'dark';
+    } else if (smoothedLuma > 158) {
+      const excess = clampNumber((smoothedLuma - 142) / 113, 0, 1);
+      brightness = 1 - excess * 0.42;
+      contrast = 1 + excess * 0.08;
+      if (smoothedLuma > 186) scene = 'bright';
+    } else {
+      contrast = 1.02;
+    }
+  }
+
+  const bStr = brightness.toFixed(2);
+  const cStr = contrast.toFixed(2);
+  const filter = (bStr === '1.00' && cStr === '1.00')
+    ? 'none'
+    : `brightness(${bStr}) contrast(${cStr})`;
+  return { brightness: Number(bStr), contrast: Number(cStr), filter, scene };
+}
+
+function sampleVideoCenterLuminance(video) {
+  const ctx = faceLumaCanvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || !video?.videoWidth) return null;
+  ctx.drawImage(video, 0, 0, faceLumaCanvas.width, faceLumaCanvas.height);
+  const w = faceLumaCanvas.width;
+  const h = faceLumaCanvas.height;
+  const x0 = Math.floor(w * 0.22);
+  const x1 = Math.ceil(w * 0.78);
+  const y0 = Math.floor(h * 0.12);
+  const y1 = Math.ceil(h * 0.82);
+  const data = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+  let sum = 0;
+  let darkCount = 0;
+  let brightCount = 0;
+  const pixels = data.length / 4;
+  for (let i = 0; i < data.length; i += 4) {
+    const luma = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+    sum += luma;
+    if (luma < 45) darkCount += 1;
+    if (luma > 225) brightCount += 1;
+  }
+  const avgLuma = pixels > 0 ? sum / pixels : 128;
+  const darkRatio = pixels > 0 ? darkCount / pixels : 0;
+  const brightRatio = pixels > 0 ? brightCount / pixels : 0;
+  let scene = 'ok';
+  if (avgLuma < 78 || (darkRatio > 0.45 && avgLuma < 92)) scene = 'dark';
+  else if (avgLuma > 186 || (brightRatio > 0.35 && avgLuma > 164)) scene = 'bright';
+  return { avgLuma, scene };
+}
+
+async function applyFaceCamHardwareConstraints(stream, mode, bias) {
+  const track = stream?.getVideoTracks?.()?.[0];
+  if (!track || typeof track.applyConstraints !== 'function') return;
+  try {
+    const caps = typeof track.getCapabilities === 'function' ? track.getCapabilities() : {};
+    const adv = {};
+    if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) {
+      adv.whiteBalanceMode = 'continuous';
+    }
+    if (mode === 'auto') {
+      if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) {
+        adv.exposureMode = 'continuous';
+      }
+      if (caps.exposureCompensation && Number.isFinite(caps.exposureCompensation.min) && Number.isFinite(caps.exposureCompensation.max)) {
+        if (caps.exposureCompensation.min <= 0 && caps.exposureCompensation.max >= 0) adv.exposureCompensation = 0;
+      }
+    } else {
+      const norm = clampNumber(Number(bias || 0), -50, 50) / 50;
+      if (caps.exposureCompensation && Number.isFinite(caps.exposureCompensation.min) && Number.isFinite(caps.exposureCompensation.max)) {
+        const span = norm >= 0 ? caps.exposureCompensation.max : Math.abs(caps.exposureCompensation.min);
+        adv.exposureCompensation = Number((norm * span).toFixed(2));
+      } else if (caps.brightness && Number.isFinite(caps.brightness.min) && Number.isFinite(caps.brightness.max)) {
+        const mid = (caps.brightness.min + caps.brightness.max) / 2;
+        const half = (caps.brightness.max - caps.brightness.min) / 2;
+        adv.brightness = Number((mid + norm * half).toFixed(2));
+      }
+    }
+    if (Object.keys(adv).length > 0) {
+      await track.applyConstraints({ advanced: [adv] });
+    }
+  } catch {
+    // Drivers sem suporte UVC usam apenas correção em software no canvas
+  }
+}
+
+function updateFaceCamControlsUi() {
+  const badge = document.getElementById('faceCamLightBadge');
+  const modeLabel = document.getElementById('faceCamModeLabel');
+  const btnAuto = document.getElementById('btnFaceCamAuto');
+  const slider = document.getElementById('faceCamExposureSlider');
+  const isManual = state.faceCamExposureMode === 'manual';
+  const bias = Number(state.faceCamExposureBias || 0);
+
+  if (btnAuto) btnAuto.classList.toggle('is-active', !isManual);
+  if (slider && document.activeElement !== slider) slider.value = String(bias);
+  if (modeLabel) {
+    modeLabel.textContent = isManual
+      ? `Manual (${bias > 0 ? `+${bias}` : bias})`
+      : 'Automático';
+  }
+  if (badge) {
+    if (state.faceCamLighting === 'dark') {
+      badge.className = 'face-cam-badge is-warn';
+      badge.textContent = isManual ? '🌙 Pouca luz no rosto' : '🌙 Pouca luz · clareando automático';
+    } else if (state.faceCamLighting === 'bright') {
+      badge.className = 'face-cam-badge is-warn';
+      badge.textContent = isManual ? '🔆 Muita luz / estouro' : '🔆 Muito claro · suavizando brilho';
+    } else {
+      badge.className = 'face-cam-badge';
+      badge.textContent = '☀️ Iluminação equilibrada';
+    }
+  }
+}
+
+function resetFaceCamExposure() {
+  state.faceCamExposureMode = 'auto';
+  state.faceCamExposureBias = 0;
+  state.faceCamSmoothedLuma = null;
+  state.faceCamAppliedFilter = 'none';
+  state.faceCamLighting = 'ok';
+  updateFaceCamControlsUi();
+}
+
+function setFaceCamManualBias(nextBias) {
+  state.faceCamExposureMode = 'manual';
+  state.faceCamExposureBias = clampNumber(Math.round(Number(nextBias || 0)), -50, 50);
+  const adj = computeFaceExposureAdjustment({
+    mode: state.faceCamExposureMode,
+    bias: state.faceCamExposureBias,
+    smoothedLuma: state.faceCamSmoothedLuma,
+  });
+  state.faceCamAppliedFilter = adj.filter;
+  updateFaceCamControlsUi();
+  if (state.webcamStream) {
+    applyFaceCamHardwareConstraints(state.webcamStream, 'manual', state.faceCamExposureBias);
+  }
+}
+
+function stopFaceLiveLoop() {
+  if (faceLiveRaf !== null) {
+    cancelAnimationFrame(faceLiveRaf);
+    faceLiveRaf = null;
+  }
+}
+
+function startFaceLiveLoop(video) {
+  stopFaceLiveLoop();
+  const liveCanvas = document.getElementById('webcamLiveCanvas');
+  const ctx = liveCanvas?.getContext('2d');
+  if (!liveCanvas || !ctx) return;
+
+  let lastSampleAt = 0;
+  const tick = (now) => {
+    if (!state.webcamStream) return;
+    if (video.readyState >= 2 && video.videoWidth > 0) {
+      const targetW = video.videoWidth;
+      const targetH = video.videoHeight;
+      if (liveCanvas.width !== targetW || liveCanvas.height !== targetH) {
+        liveCanvas.width = targetW;
+        liveCanvas.height = targetH;
+      }
+      if (now - lastSampleAt >= 180) {
+        lastSampleAt = now;
+        const sample = sampleVideoCenterLuminance(video);
+        if (sample) {
+          state.faceCamSmoothedLuma = state.faceCamSmoothedLuma === null
+            ? sample.avgLuma
+            : state.faceCamSmoothedLuma * 0.7 + sample.avgLuma * 0.3;
+          const adj = computeFaceExposureAdjustment({
+            mode: state.faceCamExposureMode,
+            bias: state.faceCamExposureBias,
+            smoothedLuma: state.faceCamSmoothedLuma,
+          });
+          state.faceCamAppliedFilter = adj.filter;
+          const nextScene = state.faceCamExposureMode === 'auto' ? adj.scene : sample.scene;
+          if (state.faceCamLighting !== nextScene) {
+            state.faceCamLighting = nextScene;
+            updateFaceCamControlsUi();
+          }
+        }
+      }
+      ctx.filter = state.faceCamAppliedFilter || 'none';
+      ctx.drawImage(video, 0, 0, targetW, targetH);
+      ctx.filter = 'none';
+    }
+    faceLiveRaf = requestAnimationFrame(tick);
+  };
+  faceLiveRaf = requestAnimationFrame(tick);
+}
+
 function startFaceMirror(video, memberName) {
   stopFaceMirror({ clearRemote: false });
   const mirrorCanvas = document.createElement('canvas');
@@ -9970,7 +10191,15 @@ function startFaceMirror(video, memberName) {
   const ctx = mirrorCanvas.getContext('2d');
   faceMirrorTimer = setInterval(() => {
     if (!state.webcamStream || video.readyState < 2 || !ctx) return;
-    ctx.drawImage(video, 0, 0, mirrorCanvas.width, mirrorCanvas.height);
+    const liveCanvas = document.getElementById('webcamLiveCanvas');
+    if (liveCanvas && !liveCanvas.classList.contains('hidden') && liveCanvas.width > 0) {
+      ctx.filter = 'none';
+      ctx.drawImage(liveCanvas, 0, 0, mirrorCanvas.width, mirrorCanvas.height);
+    } else {
+      ctx.filter = state.faceCamAppliedFilter || 'none';
+      ctx.drawImage(video, 0, 0, mirrorCanvas.width, mirrorCanvas.height);
+      ctx.filter = 'none';
+    }
     const frame = mirrorCanvas.toDataURL('image/jpeg', 0.6);
     publishFaceMirror({ active: true, captured: false, memberName, frame });
   }, 90);
@@ -9978,11 +10207,16 @@ function startFaceMirror(video, memberName) {
 
 function stopWebcam({ clearMirror = false } = {}) {
   stopFaceMirror({ clearRemote: clearMirror });
+  stopFaceLiveLoop();
   if (state.webcamStream) {
     state.webcamStream.getTracks().forEach((t) => t.stop());
     state.webcamStream = null;
   }
-  document.getElementById('webcamVideo').classList.add('hidden');
+  const videoEl = document.getElementById('webcamVideo');
+  videoEl.classList.add('hidden');
+  videoEl.classList.remove('is-streaming');
+  document.getElementById('webcamLiveCanvas')?.classList.add('hidden');
+  document.getElementById('faceCamControls')?.classList.add('hidden');
   document.getElementById('btnSnapCam').classList.add('hidden');
 }
 
@@ -10015,8 +10249,14 @@ async function startFaceWebcam({ silent = false } = {}) {
     const video = document.getElementById('webcamVideo');
     video.srcObject = state.webcamStream;
     video.classList.remove('hidden');
+    video.classList.add('is-streaming');
+    document.getElementById('webcamLiveCanvas')?.classList.remove('hidden');
+    document.getElementById('faceCamControls')?.classList.remove('hidden');
     document.getElementById('facePreview').classList.add('hidden');
     document.getElementById('btnSnapCam').classList.remove('hidden');
+    updateFaceCamControlsUi();
+    applyFaceCamHardwareConstraints(stream, state.faceCamExposureMode, state.faceCamExposureBias);
+    startFaceLiveLoop(video);
     startFaceMirror(video, state.selectedFaceMemberName || '');
   } catch (err) {
     if (!silent && state.faceCapture === capture) showToast(`Erro na webcam: ${err.message}`, true);
@@ -10025,6 +10265,7 @@ async function startFaceWebcam({ silent = false } = {}) {
 
 window.openFaceModal = (id, name) => {
   stopWebcam({ clearMirror: true });
+  resetFaceCamExposure();
   state.faceCapture = Symbol();
   state.selectedFaceMemberId = id;
   state.selectedFaceMemberName = name;
@@ -10041,12 +10282,44 @@ document.getElementById('btnCloseFaceModal').addEventListener('click', closeFace
 
 document.getElementById('btnStartCam').addEventListener('click', () => startFaceWebcam({ silent: false }));
 
+document.getElementById('btnFaceCamAuto')?.addEventListener('click', () => {
+  state.faceCamExposureMode = 'auto';
+  state.faceCamExposureBias = 0;
+  const adj = computeFaceExposureAdjustment({
+    mode: 'auto',
+    bias: 0,
+    smoothedLuma: state.faceCamSmoothedLuma,
+  });
+  state.faceCamAppliedFilter = adj.filter;
+  updateFaceCamControlsUi();
+  if (state.webcamStream) {
+    applyFaceCamHardwareConstraints(state.webcamStream, 'auto', 0);
+  }
+});
+
+document.getElementById('btnFaceCamDarker')?.addEventListener('click', () => {
+  const base = state.faceCamExposureMode === 'manual' ? state.faceCamExposureBias : 0;
+  setFaceCamManualBias(base - 15);
+});
+
+document.getElementById('btnFaceCamLighter')?.addEventListener('click', () => {
+  const base = state.faceCamExposureMode === 'manual' ? state.faceCamExposureBias : 0;
+  setFaceCamManualBias(base + 15);
+});
+
+document.getElementById('faceCamExposureSlider')?.addEventListener('input', (e) => {
+  setFaceCamManualBias(e.target.value);
+});
+
 document.getElementById('btnSnapCam').addEventListener('click', () => {
   const video = document.getElementById('webcamVideo');
   const canvas = document.getElementById('webcamCanvas');
   canvas.width = video.videoWidth || 1280;
   canvas.height = video.videoHeight || 720;
-  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  const snapCtx = canvas.getContext('2d');
+  snapCtx.filter = state.faceCamAppliedFilter || 'none';
+  snapCtx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  snapCtx.filter = 'none';
   let dataUrl = canvas.toDataURL('image/jpeg', 0.92);
   for (const q of [0.85, 0.78, 0.7]) {
     if (dataUrl.length <= 1_250_000) break;
