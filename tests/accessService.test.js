@@ -1495,5 +1495,61 @@ test('savePlanEnrollment com vencimento customizado preserva data escolhida ao p
   assert.equal(paid2.payment.enrollment_ends_on, customLongEnd);
 });
 
+test('savePlanEnrollment ao alterar vencimento de matricula existente nao gera cobranca para hoje e sincroniza renovacao em aberto', async () => {
+  const { store, service } = await createTestEnv();
+  const plan = service.createPlan({ name: 'Mensal Edicao Venc', price_cents: 10000, duration_days: 30 });
+  const today = store.get("SELECT date('now', 'localtime') AS d").d;
+  const pastStart = store.get("SELECT date('now', 'localtime', '-15 days') AS d").d;
+  const plus25 = store.get("SELECT date('now', 'localtime', '+25 days') AS d").d;
+  const plus20 = store.get("SELECT date('now', 'localtime', '+20 days') AS d").d;
+  const plus5 = store.get("SELECT date('now', 'localtime', '+5 days') AS d").d;
+  const plus8 = store.get("SELECT date('now', 'localtime', '+8 days') AS d").d;
+
+  // 1) Aluno já pago (sem cobrança em aberto) muda vencimento para +25 dias -> NÃO gera cobrança
+  const m1 = await service.createMember({ name: 'Aluno Pago Edita Longe', document: nextCpf() });
+  const enr1 = await service.savePlanEnrollment(m1.id, { plan_id: plan.id, starts_on: pastStart, ends_on: plus20 });
+  await service.recordPayment({
+    member_id: m1.id,
+    plan_id: plan.id,
+    charge_id: enr1.charge.id,
+    amount_cents: plan.price_cents,
+    method: 'pix',
+  }, { requireOpenCash: false });
+  assert.equal(store.all('SELECT * FROM membership_charges WHERE member_id = ? AND payment_id IS NULL', [m1.id]).length, 0);
+
+  const editedFar = await service.savePlanEnrollment(m1.id, { plan_id: plan.id, starts_on: pastStart, ends_on: plus25 });
+  assert.equal(editedFar.charge, null);
+  assert.equal(store.all('SELECT * FROM membership_charges WHERE member_id = ? AND payment_id IS NULL', [m1.id]).length, 0);
+
+  // 2) Aluno já pago muda vencimento para +5 dias (dentro da janela de 10 dias) -> gera cobrança com due = +5 dias (e NÃO hoje)
+  const editedNear = await service.savePlanEnrollment(m1.id, { plan_id: plan.id, starts_on: pastStart, ends_on: plus5 });
+  assert.ok(editedNear.charge);
+  assert.equal(editedNear.charge.due, plus5);
+  assert.notEqual(editedNear.charge.due, today);
+  assert.equal(editedNear.charge.source, 'auto');
+
+  // 3) Com cobrança de renovação ('auto') em aberto, muda vencimento para +8 dias -> atualiza due da mesma cobrança
+  const editedNear2 = await service.savePlanEnrollment(m1.id, { plan_id: plan.id, starts_on: pastStart, ends_on: plus8 });
+  assert.ok(editedNear2.charge);
+  assert.equal(editedNear2.charge.id, editedNear.charge.id);
+  assert.equal(editedNear2.charge.due, plus8);
+
+  // 4) Com cobrança de renovação ('auto') em aberto, empurra vencimento para +25 dias (> 10 dias) -> apaga a cobrança em aberto
+  const editedFarAgain = await service.savePlanEnrollment(m1.id, { plan_id: plan.id, starts_on: pastStart, ends_on: plus25 });
+  assert.equal(editedFarAgain.charge, null);
+  assert.equal(store.all('SELECT * FROM membership_charges WHERE member_id = ? AND payment_id IS NULL', [m1.id]).length, 0);
+
+  // 5) Matrícula nova ainda não paga (source = 'enrollment'): mudar vencimento mantém cobrança inicial em aberto para receber agora
+  const m2 = await service.createMember({ name: 'Aluno Novo Ajusta Venc', document: nextCpf(), plan_id: plan.id });
+  const initialOpen = store.get('SELECT * FROM membership_charges WHERE member_id = ? AND payment_id IS NULL', [m2.id]);
+  assert.equal(initialOpen.source, 'enrollment');
+  const editedNew = await service.savePlanEnrollment(m2.id, { plan_id: plan.id, starts_on: today, ends_on: plus25 });
+  assert.ok(editedNew.charge);
+  assert.equal(editedNew.charge.id, initialOpen.id);
+  assert.equal(editedNew.charge.due, initialOpen.due);
+  assert.equal(editedNew.charge.source, 'enrollment_fixed');
+});
+
+
 
 

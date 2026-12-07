@@ -1776,10 +1776,17 @@ export class AccessService {
       }
       endsOn = endStr;
     }
+    const existingEnrollment = this.store.get(
+      'SELECT plan_id, starts_on, ends_on FROM plan_enrollments WHERE member_id = ?',
+      [member.id],
+    );
+    const isNewEnrollment = !existingEnrollment;
     const defaultEndsOn = addDays(starts_on, Math.max(0, Number(plan.duration_days) - 1));
     const hasCustomEndsOn = Boolean(ends_on && endsOn !== defaultEndsOn);
-    const desiredChargeSource = hasCustomEndsOn ? 'enrollment_fixed' : 'auto';
+    const desiredEnrollmentChargeSource = hasCustomEndsOn ? 'enrollment_fixed' : 'enrollment';
     const chargeDue = starts_on >= addDays(today, -2) ? starts_on : today;
+    const expireBefore = addDays(today, -2);
+    const generateUntil = addDays(today, 10);
     let createdCharge = null;
     this.store.transaction(() => {
       this.store.run(`UPDATE members SET plan_id = ?, valid_until = ?, status = ?, manual_access = 0,
@@ -1793,35 +1800,105 @@ export class AccessService {
           'SELECT id, due, amount, source FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1',
           [member.id],
         );
-        if (openCharge) {
-          const nextSource = hasCustomEndsOn
-            ? 'enrollment_fixed'
-            : (openCharge.source === 'enrollment_fixed' ? 'auto' : openCharge.source);
-          if (openCharge.amount !== plan.price_cents || nextSource !== openCharge.source) {
-            this.store.run(
-              'UPDATE membership_charges SET amount = ?, source = COALESCE(?, source) WHERE id = ?',
-              [plan.price_cents, nextSource, openCharge.id],
+        const isInitialEnrollmentCharge = openCharge
+          && (openCharge.source === 'enrollment' || openCharge.source === 'enrollment_fixed');
+
+        if (isNewEnrollment) {
+          if (openCharge) {
+            const nextSource = hasCustomEndsOn
+              ? 'enrollment_fixed'
+              : (openCharge.source === 'enrollment_fixed' ? 'enrollment' : openCharge.source);
+            if (openCharge.amount !== plan.price_cents || nextSource !== openCharge.source) {
+              this.store.run(
+                'UPDATE membership_charges SET amount = ?, source = COALESCE(?, source) WHERE id = ?',
+                [plan.price_cents, nextSource, openCharge.id],
+              );
+            }
+            createdCharge = {
+              id: openCharge.id,
+              member_id: member.id,
+              due: openCharge.due,
+              amount: plan.price_cents,
+              source: nextSource || 'enrollment',
+            };
+          } else if (!this.store.get('SELECT id FROM membership_charges WHERE member_id = ? AND due = ?', [member.id, chargeDue])) {
+            const ins = this.store.run(
+              'INSERT INTO membership_charges (member_id, due, amount, source) VALUES (?, ?, ?, ?)',
+              [member.id, chargeDue, plan.price_cents, desiredEnrollmentChargeSource],
             );
+            createdCharge = {
+              id: ins.lastInsertRowid,
+              member_id: member.id,
+              due: chargeDue,
+              amount: plan.price_cents,
+              source: desiredEnrollmentChargeSource,
+            };
           }
-          createdCharge = {
-            id: openCharge.id,
-            member_id: member.id,
-            due: openCharge.due,
-            amount: plan.price_cents,
-            source: nextSource || 'auto',
-          };
-        } else if (!this.store.get('SELECT id FROM membership_charges WHERE member_id = ? AND due = ?', [member.id, chargeDue])) {
-          const ins = this.store.run(
-            'INSERT INTO membership_charges (member_id, due, amount, source) VALUES (?, ?, ?, ?)',
-            [member.id, chargeDue, plan.price_cents, desiredChargeSource],
-          );
-          createdCharge = {
-            id: ins.lastInsertRowid,
-            member_id: member.id,
-            due: chargeDue,
-            amount: plan.price_cents,
-            source: desiredChargeSource,
-          };
+        } else if (openCharge) {
+          if (isInitialEnrollmentCharge) {
+            // Matrícula nova ainda não paga: mantém a cobrança inicial em aberto para recebimento imediato
+            const nextSource = hasCustomEndsOn ? 'enrollment_fixed' : 'enrollment';
+            if (openCharge.amount !== plan.price_cents || nextSource !== openCharge.source) {
+              this.store.run(
+                'UPDATE membership_charges SET amount = ?, source = ? WHERE id = ?',
+                [plan.price_cents, nextSource, openCharge.id],
+              );
+            }
+            createdCharge = {
+              id: openCharge.id,
+              member_id: member.id,
+              due: openCharge.due,
+              amount: plan.price_cents,
+              source: nextSource,
+            };
+          } else if (endsOn > generateUntil) {
+            // Cobrança de renovação em aberto com novo vencimento > 10 dias: remove (será gerada 10 dias antes)
+            this.store.run('UPDATE gateway_charges SET membership_charge_id = NULL WHERE membership_charge_id = ?', [openCharge.id]);
+            this.store.run('UPDATE point_orders SET membership_charge_id = NULL WHERE membership_charge_id = ?', [openCharge.id]);
+            this.store.run('DELETE FROM membership_charges WHERE id = ? AND payment_id IS NULL', [openCharge.id]);
+          } else {
+            // Cobrança de renovação em aberto dentro da janela de 10 dias: sincroniza valor e vencimento
+            const targetDue = endsOn >= expireBefore ? endsOn : openCharge.due;
+            const duplicateOnTargetDue = targetDue !== openCharge.due
+              && this.store.get(
+                'SELECT id FROM membership_charges WHERE member_id = ? AND due = ? AND id <> ?',
+                [member.id, targetDue, openCharge.id],
+              );
+            if (duplicateOnTargetDue) {
+              this.store.run('UPDATE gateway_charges SET membership_charge_id = NULL WHERE membership_charge_id = ?', [openCharge.id]);
+              this.store.run('UPDATE point_orders SET membership_charge_id = NULL WHERE membership_charge_id = ?', [openCharge.id]);
+              this.store.run('DELETE FROM membership_charges WHERE id = ? AND payment_id IS NULL', [openCharge.id]);
+            } else {
+              if (openCharge.amount !== plan.price_cents || targetDue !== openCharge.due) {
+                this.store.run(
+                  'UPDATE membership_charges SET due = ?, amount = ? WHERE id = ?',
+                  [targetDue, plan.price_cents, openCharge.id],
+                );
+              }
+              createdCharge = {
+                id: openCharge.id,
+                member_id: member.id,
+                due: targetDue,
+                amount: plan.price_cents,
+                source: openCharge.source || 'auto',
+              };
+            }
+          }
+        } else if (endsOn >= expireBefore && endsOn <= generateUntil) {
+          // Aluno já pago sem cobrança em aberto: só gera se o novo vencimento estiver dentro dos próximos 10 dias (com vencimento na nova data)
+          if (!this.store.get('SELECT id FROM membership_charges WHERE member_id = ? AND due = ?', [member.id, endsOn])) {
+            const ins = this.store.run(
+              "INSERT INTO membership_charges (member_id, due, amount, source) VALUES (?, ?, ?, 'auto')",
+              [member.id, endsOn, plan.price_cents],
+            );
+            createdCharge = {
+              id: ins.lastInsertRowid,
+              member_id: member.id,
+              due: endsOn,
+              amount: plan.price_cents,
+              source: 'auto',
+            };
+          }
         }
       }
     });
