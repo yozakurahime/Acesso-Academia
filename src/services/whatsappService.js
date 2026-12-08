@@ -1730,9 +1730,10 @@ export class WhatsappService {
       const { charge } = await this.gatewayService.createBatchPayment({
         memberIds: [Number(item.member_id)],
         mode: 'pix',
+        expirationHours: 24,
       });
       if (charge?.qr_code) {
-        const enriched = `${baseText}\n\nPix Copia e Cola:\n${charge.qr_code}`;
+        const enriched = `${baseText}\n\nPix Copia e Cola (válido por 24h):\n${charge.qr_code}`;
         this.store.run('UPDATE whatsapp_logs SET message = ? WHERE id = ?', [enriched, item.id]);
         return enriched;
       }

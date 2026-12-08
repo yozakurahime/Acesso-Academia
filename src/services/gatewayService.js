@@ -330,11 +330,11 @@ export class GatewayService {
     return { plan, cents, charge };
   }
 
-  async createPixCharge({ member_id, plan_id = null, amount_cents = null }) {
+  async createPixCharge({ member_id, plan_id = null, amount_cents = null, expirationHours = 24 }) {
     const memberId = Number(member_id);
     const reqKey = `${memberId}:${Number(plan_id) || 0}:${Number(amount_cents) || 0}`;
     if (this.pixRequests.has(reqKey)) return this.pixRequests.get(reqKey);
-    const request = this._createPixChargeOnce({ member_id: memberId, plan_id, amount_cents });
+    const request = this._createPixChargeOnce({ member_id: memberId, plan_id, amount_cents, expirationHours });
     this.pixRequests.set(reqKey, request);
     try {
       return await request;
@@ -343,7 +343,7 @@ export class GatewayService {
     }
   }
 
-  async _createPixChargeOnce({ member_id, plan_id = null, amount_cents = null }) {
+  async _createPixChargeOnce({ member_id, plan_id = null, amount_cents = null, expirationHours = 24 }) {
     const settings = this.store.getSettings();
     const member = this.store.get('SELECT * FROM members WHERE id = ?', [Number(member_id)]);
     if (!member) throw new Error('Aluno não encontrado.');
@@ -356,7 +356,7 @@ export class GatewayService {
          FROM gateway_charges gc
          JOIN members m ON m.id = gc.member_id
          LEFT JOIN plans p ON p.id = gc.plan_id
-         WHERE gc.provider = 'mercadopago' AND gc.checkout_ref IS NULL AND gc.member_id = ? AND gc.membership_charge_id = ? AND COALESCE(gc.plan_id, 0) = ? AND gc.amount_cents = ? AND gc.status = 'pending'
+         WHERE gc.provider = 'mercadopago' AND gc.checkout_ref IS NULL AND gc.member_id = ? AND gc.membership_charge_id = ? AND COALESCE(gc.plan_id, 0) = ? AND gc.amount_cents = ? AND gc.status = 'pending' AND gc.created_at >= datetime('now', '-12 hours')
          ORDER BY gc.id DESC LIMIT 1`,
         [member.id, charge.id, Number(plan?.id || 0), finalAmount],
       );
@@ -366,7 +366,7 @@ export class GatewayService {
     const description = `${settings.gym_name || 'Academia'} - ${plan?.name || 'Mensalidade'} (${member.name})`;
     const windowBucket = Math.floor(Date.now() / (5 * 60 * 1000));
     const idempotencyKey = `mp_pix:${member.id}:${charge?.id || 'adhoc'}:${plan?.id || 0}:${finalAmount}:${windowBucket}`;
-    const created = await this.createMercadoPagoPix({ member, amountCents: finalAmount, description, settings, idempotencyKey });
+    const created = await this.createMercadoPagoPix({ member, amountCents: finalAmount, description, settings, idempotencyKey, expirationHours });
 
     const res = this.store.run(
       `INSERT INTO gateway_charges (provider, external_id, member_id, plan_id, amount_cents, status, qr_code, qr_base64, payment_url, membership_charge_id)
@@ -462,7 +462,7 @@ export class GatewayService {
     return this.store.get('SELECT * FROM gateway_charges WHERE id = ?', [lastInsertRowid]);
   }
 
-  async createBatchPayment({ memberIds = [], mode = 'pix' } = {}) {
+  async createBatchPayment({ memberIds = [], mode = 'pix', expirationHours = 24 } = {}) {
     const uniqueIds = [...new Set((memberIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
     if (!uniqueIds.length) throw new Error('Selecione ao menos um aluno para gerar o pagamento.');
 
@@ -486,7 +486,7 @@ export class GatewayService {
     if (batchItems.length === 1) {
       const singleCharge = mode === 'checkout'
         ? await this.createCheckoutCharge({ member_id: batchItems[0].member_id })
-        : await this.createPixCharge({ member_id: batchItems[0].member_id });
+        : await this.createPixCharge({ member_id: batchItems[0].member_id, expirationHours });
       return { charge: singleCharge, items: batchItems, totalCents };
     }
 
@@ -572,7 +572,7 @@ export class GatewayService {
     return `${base}/api/webhooks/mercadopago`;
   }
 
-  async createMercadoPagoPix({ member, amountCents, description, settings, idempotencyKey = null }) {
+  async createMercadoPagoPix({ member, amountCents, description, settings, idempotencyKey = null, expirationHours = 24 }) {
     const headers = this.getMpAuth(settings);
     const parts = String(member.name || 'Aluno').trim().split(/\s+/);
     const firstName = parts[0] || 'Aluno';
@@ -596,6 +596,9 @@ export class GatewayService {
     const resolvedKey =
       idempotencyKey || `mp_pix:${member.id}:${amountCents}:${Math.floor(Date.now() / (5 * 60 * 1000))}`;
 
+    const expMs = Math.max(30 * 60 * 1000, Math.min(30 * 24 * 60 * 60 * 1000, Number(expirationHours || 24) * 60 * 60 * 1000));
+    const dateOfExpiration = new Date(Date.now() + expMs).toISOString();
+
     const notificationUrl = this.getMpNotificationUrl(settings);
     const sendPixRequest = async (payerPayload, idemKey) => {
       const response = await this.fetch('https://api.mercadopago.com/v1/payments', {
@@ -609,6 +612,7 @@ export class GatewayService {
           transaction_amount: Number((amountCents / 100).toFixed(2)),
           description: description.slice(0, 120),
           payment_method_id: 'pix',
+          date_of_expiration: dateOfExpiration,
           external_reference: String(member.id),
           ...(notificationUrl ? { notification_url: notificationUrl } : {}),
           payer: payerPayload,
