@@ -1846,12 +1846,7 @@ export class GatewayService {
         ? {
             payment_method: {
               default_type: defaultType,
-              ...(defaultType === 'credit_card'
-                ? {
-                    default_installments: 1,
-                    max_installments: 1,
-                  }
-                : {}),
+              ...(defaultType === 'credit_card' ? { default_installments: 1 } : {}),
             },
           }
         : {}),
