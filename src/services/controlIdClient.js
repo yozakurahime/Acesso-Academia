@@ -490,4 +490,56 @@ export class ControlIdClient {
     });
     return { applied: true, mock: false, distanceCm: cm, minDetectBoundsWidth };
   }
+
+  /**
+   * Sincroniza o relogio do leitor Control iD com o horario do servidor caso haja desvio.
+   * Trata firmwares que esperam horario local (ex: 8.2.7) e UTC (ex: 8.9.0).
+   */
+  async syncSystemTime(override = null, maxDriftSec = 30) {
+    if (override) return this.forDevice(override).syncSystemTime(null, maxDriftSec);
+    const cfg = this.getConfig();
+    if (cfg.mockMode) {
+      return { synced: true, mock: true, diffSec: 0 };
+    }
+
+    const info = await this.requestJson('/system_information.fcgi', {});
+    const nowSec = Math.floor(Date.now() / 1000);
+    const diffSec = Number(info?.time || 0) - nowSec;
+    if (Number.isFinite(diffSec) && Math.abs(diffSec) <= maxDriftSec) {
+      return { synced: false, inSync: true, diffSec };
+    }
+
+    // Desabilita NTP para que set_system_time.fcgi seja aplicado (evita travamento quando NTP externo falha)
+    await this.requestJson('/set_configuration.fcgi', {
+      ntp: { enabled: '0', timezone: 'UTC-3' },
+    }).catch(() => {});
+
+    const buildPayload = (date, useUtc) => (useUtc ? {
+      day: date.getUTCDate(),
+      month: date.getUTCMonth() + 1,
+      year: date.getUTCFullYear(),
+      hour: date.getUTCHours(),
+      minute: date.getUTCMinutes(),
+      second: date.getUTCSeconds(),
+    } : {
+      day: date.getDate(),
+      month: date.getMonth() + 1,
+      year: date.getFullYear(),
+      hour: date.getHours(),
+      minute: date.getMinutes(),
+      second: date.getSeconds(),
+    });
+
+    await this.requestJson('/set_system_time.fcgi', buildPayload(new Date(), false));
+    const afterLocal = await this.requestJson('/system_information.fcgi', {});
+    let finalDiffSec = Number(afterLocal?.time || 0) - Math.floor(Date.now() / 1000);
+
+    if (Math.abs(finalDiffSec) > 60) {
+      await this.requestJson('/set_system_time.fcgi', buildPayload(new Date(), true));
+      const afterUtc = await this.requestJson('/system_information.fcgi', {});
+      finalDiffSec = Number(afterUtc?.time || 0) - Math.floor(Date.now() / 1000);
+    }
+
+    return { synced: true, previousDiffSec: diffSec, diffSec: finalDiffSec };
+  }
 }

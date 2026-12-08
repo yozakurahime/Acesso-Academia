@@ -392,6 +392,23 @@ async function start() {
       };
       setTimeout(runWatchdogCycle, 10000).unref?.();
       setInterval(runWatchdogCycle, 30000).unref?.();
+
+      const syncReaderClocks = async () => {
+        const readers = deviceService.listReaders({ includeSecret: true })
+          .filter((r) => r.active && r.brand === 'controlid' && r.ip);
+        for (const r of readers) {
+          try {
+            const res = await controlId.syncSystemTime(r);
+            if (res?.synced) {
+              console.log(`[CLOCK SYNC] ${r.name} (${r.ip}:${r.port}) ajustado (desvio anterior: ${res.previousDiffSec}s, atual: ${res.diffSec}s).`);
+            }
+          } catch (err) {
+            console.warn(`[CLOCK SYNC] Falha em ${r.name} (${r.ip}:${r.port}):`, err.message);
+          }
+        }
+      };
+      setTimeout(syncReaderClocks, 15000).unref?.();
+      setInterval(syncReaderClocks, 6 * 60 * 60 * 1000).unref?.();
     }
     tunnelHandle = startCloudflareTunnel();
     if (process.platform === 'win32' && process.env.OXIGENIO_ABRIR_TELAS === '1') {
