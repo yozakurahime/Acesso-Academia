@@ -535,7 +535,19 @@
     }, delayMs);
   }
 
+  function isExtensionContextAlive() {
+    try {
+      return Boolean(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);
+    } catch {
+      return false;
+    }
+  }
+
   function syncItemsToSystem(items) {
+    if (!isExtensionContextAlive()) {
+      location.reload();
+      return false;
+    }
     const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     if (sentDateKey !== todayKey) {
       sentDateKey = todayKey;
@@ -547,28 +559,41 @@
     });
     if (!pendingToSend.length) return false;
 
-    chrome.runtime.sendMessage({ type: 'WELLHUB_SYNC_CHECKINS', provider, items: pendingToSend }, (res) => {
-      if (chrome.runtime.lastError) {
-        updateBadge(`Oxigênio Bot (${providerLabel}): ${chrome.runtime.lastError.message}`, true);
-        return;
-      }
-      if (!res || res.error) {
-        updateBadge(`Oxigênio Bot (${providerLabel}): ${res?.error || 'Falha ao sincronizar'}`, true);
-        return;
-      }
-      pendingToSend.forEach((item) => {
-        const k = (item.cpf || item.name || '').toLowerCase();
-        if (k) sentNamesToday.add(k);
+    try {
+      chrome.runtime.sendMessage({ type: 'WELLHUB_SYNC_CHECKINS', provider, items: pendingToSend }, (res) => {
+        if (!isExtensionContextAlive()) {
+          location.reload();
+          return;
+        }
+        if (chrome.runtime.lastError) {
+          updateBadge(`Oxigênio Bot (${providerLabel}): ${chrome.runtime.lastError.message}`, true);
+          return;
+        }
+        if (!res || res.error) {
+          updateBadge(`Oxigênio Bot (${providerLabel}): ${res?.error || 'Falha ao sincronizar'}`, true);
+          return;
+        }
+        pendingToSend.forEach((item) => {
+          const k = (item.cpf || item.name || '').toLowerCase();
+          if (k) sentNamesToday.add(k);
+        });
+        const createdCount = Number(res.createdCount || 0);
+        const createdSuffix = createdCount > 0 ? ` · 📸 ${createdCount} novo(s) — pedir foto!` : '';
+        updateBadge(`Oxigênio Bot (${providerLabel}): ${res.matched?.length || 0} liberado(s)${createdSuffix} · ${res.unmatched?.length || 0} não encontrado(s)`);
       });
-      const createdCount = Number(res.createdCount || 0);
-      const createdSuffix = createdCount > 0 ? ` · 📸 ${createdCount} novo(s) — pedir foto!` : '';
-      updateBadge(`Oxigênio Bot (${providerLabel}): ${res.matched?.length || 0} liberado(s)${createdSuffix} · ${res.unmatched?.length || 0} não encontrado(s)`);
-    });
+    } catch {
+      location.reload();
+      return false;
+    }
     return true;
   }
 
   function scanAndSync() {
     if (!document.body) return;
+    if (!isExtensionContextAlive()) {
+      location.reload();
+      return;
+    }
     if (!cfg.enabled) {
       updateBadge(`Oxigênio Bot (${providerLabel}): Pausado`);
       return;
