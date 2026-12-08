@@ -771,7 +771,7 @@ const tabLoaders = {
   balcao: () => Promise.all([loadOnce(loadMembers), loadDashboard(), loadCurrentCash(), loadOnce(loadSettings), loadOnce(loadDevices)]),
   members: () => Promise.all([loadOnce(loadMembers), loadOnce(loadPlans), loadOnce(loadGymStructure)]),
   billing: () => Promise.all([
-    loadOnce(loadMembers), loadOnce(loadPlans), loadOnce(loadSettings),
+    loadMembers(), loadOnce(loadPlans), loadOnce(loadSettings),
     loadOnce(loadPaymentMethods).then(loadCurrentCash),
     loadOpenDebts(),
   ]),
@@ -3538,12 +3538,21 @@ function removeMemberFromState(id) {
   renderMemberDependentViews();
 }
 
+let _inFlightLoadMembers = null;
 async function loadMembers() {
-  const members = await api('/api/members?view=summary');
-  state.allMembers = members.filter((member) => !member.access_role || member.access_role === 'student');
-  state.teamMembers = members.filter((member) => member.access_role && member.access_role !== 'student');
-  rebuildMemberSearchIndex();
-  renderMemberDependentViews();
+  if (_inFlightLoadMembers) return _inFlightLoadMembers;
+  _inFlightLoadMembers = (async () => {
+    const members = await api('/api/members?view=summary');
+    state.allMembers = members.filter((member) => !member.access_role || member.access_role === 'student');
+    state.teamMembers = members.filter((member) => member.access_role && member.access_role !== 'student');
+    rebuildMemberSearchIndex();
+    renderMemberDependentViews();
+  })();
+  try {
+    return await _inFlightLoadMembers;
+  } finally {
+    _inFlightLoadMembers = null;
+  }
 }
 
 function renderTeam() {
