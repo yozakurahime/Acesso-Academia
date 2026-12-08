@@ -1860,7 +1860,7 @@ export class GatewayService {
       signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
         type: 'point',
-        external_reference: isDayPass ? `day_pass:${Date.now()}` : String(member.id),
+        external_reference: isDayPass ? `day_pass_${Date.now()}` : String(member.id),
         expiration_time: 'PT16M',
         description,
         config: orderConfig,
@@ -1876,7 +1876,9 @@ export class GatewayService {
 
     const data = await this.safeJson(res);
     if (!res.ok || !data?.id) {
-      throw this._badRequest(data?.message || data?.errors?.[0]?.message || `Erro ao enviar cobrança para Point (${res.status})`);
+      const detail = Array.isArray(data?.errors?.[0]?.details) ? data.errors[0].details.join('; ') : '';
+      const baseMsg = data?.message || data?.errors?.[0]?.message || `Erro ao enviar cobrança para Point (${res.status})`;
+      throw this._badRequest(detail ? `${baseMsg} (${detail})` : baseMsg);
     }
 
     const ins = this.store.run(

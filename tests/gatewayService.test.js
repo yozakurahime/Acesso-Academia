@@ -1289,6 +1289,7 @@ test('Diária Avulsa na maquininha: envia Pix/Crédito/Débito sem aluno, rejeit
   assert.equal(order.member_name, 'Maria Visitante');
   assert.equal(order.terminal_id, 'NEWLAND_N950__BALCAO');
   assert.equal(createdPayloads[0].config.payment_method.default_type, 'qr');
+  assert.match(createdPayloads[0].external_reference, /^[A-Za-z0-9_-]+$/);
   assert.equal(createdPayloads[0].transactions.payments[0].amount, '20.00');
 
   // listPointOrders lista sem JOIN quebrado mesmo com member_id = NULL
