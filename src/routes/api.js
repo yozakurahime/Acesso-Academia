@@ -3472,14 +3472,42 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.set('Cache-Control', 'no-store').json(portalService.issueInvite(req.params.id));
   }));
 
+  const PORTAL_CODE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
   const portalCodeWhatsappSentAt = new Map();
+  const hasRecentPortalCodeWhatsapp = (memberId) => {
+    const id = Number(memberId);
+    if (!Number.isInteger(id) || id <= 0) return false;
+    const now = Date.now();
+    const lastMem = portalCodeWhatsappSentAt.get(id) || 0;
+    if (now - lastMem < PORTAL_CODE_COOLDOWN_MS) return true;
+    try {
+      const row = store.get(
+        `SELECT id FROM whatsapp_logs
+         WHERE member_id = ?
+           AND kind = 'portal_code'
+           AND status = 'sent'
+           AND datetime(created_at) >= datetime('now', 'localtime', '-24 hours')
+         ORDER BY id DESC
+         LIMIT 1`,
+        [id],
+      );
+      if (row) {
+        portalCodeWhatsappSentAt.set(id, now);
+        return true;
+      }
+    } catch {
+      // ignora se a tabela não existir em ambiente reduzido
+    }
+    return false;
+  };
+
   const sendPortalCodeWhatsapp = async ({ memberId, phone, firstName, code, isReset = false, bypassCooldown = false }) => {
     const cleanPhone = String(phone || '').replace(/\D/g, '');
-    if (!whatsappService || cleanPhone.length < 10 || !code) return false;
-    const now = Date.now();
-    const lastSent = portalCodeWhatsappSentAt.get(Number(memberId)) || 0;
-    if (!bypassCooldown && now - lastSent < 60 * 1000) {
-      return true;
+    if (!whatsappService || cleanPhone.length < 10 || !code) {
+      return { sent: false, alreadySentToday: false };
+    }
+    if (!bypassCooldown && hasRecentPortalCodeWhatsapp(memberId)) {
+      return { sent: false, alreadySentToday: true };
     }
     const gymName = store.getSettings()?.gym_name || 'Academia Oxigênio';
     const message = isReset
@@ -3491,17 +3519,17 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         memberId: Number(memberId),
         senderType: 'bot',
       });
-      portalCodeWhatsappSentAt.set(Number(memberId), now);
-      return true;
+      portalCodeWhatsappSentAt.set(Number(memberId), Date.now());
+      return { sent: true, alreadySentToday: false };
     } catch {
-      return false;
+      return { sent: false, alreadySentToday: false };
     }
   };
 
   router.post('/members/:id/portal-reset-password', requireReception, handle(async (req, res) => {
     const result = portalService.resetStudentPassword(req.params.id);
     if (authService) authService.revokeStudentTokens(Number(req.params.id));
-    const whatsappSent = await sendPortalCodeWhatsapp({
+    const waResult = await sendPortalCodeWhatsapp({
       memberId: req.params.id,
       phone: result.phone,
       firstName: result.firstName,
@@ -3513,7 +3541,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       ok: true,
       reset: true,
       code: result.code,
-      whatsappSent,
+      whatsappSent: waResult.sent,
     });
   }));
 
@@ -3594,7 +3622,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         });
       }
       if (info.mode === 'code') {
-        const whatsappSent = await sendPortalCodeWhatsapp({
+        const waResult = await sendPortalCodeWhatsapp({
           memberId: info.memberId,
           phone: info.phone,
           firstName: info.firstName,
@@ -3607,7 +3635,8 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
           mode: 'code',
           hasPhone: info.hasPhone,
           phoneLast4: info.phoneLast4,
-          whatsappSent,
+          whatsappSent: waResult.sent,
+          alreadySentToday: waResult.alreadySentToday,
         });
       }
       return res.set('Cache-Control', 'no-store').json({
@@ -3623,22 +3652,35 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     '/student/auth/forgot-password',
     limitLogin,
     handle(async (req, res) => {
+      const existing = portalService.startStudentLogin(req.body?.identifier);
+      if (existing.found && hasRecentPortalCodeWhatsapp(existing.memberId)) {
+        return res.set('Cache-Control', 'no-store').json({
+          ok: true,
+          mode: existing.mode,
+          hasPhone: existing.hasPhone,
+          phoneLast4: existing.phoneLast4,
+          whatsappSent: false,
+          alreadySentToday: true,
+          message: 'Já enviamos seu código de acesso no WhatsApp hoje. Confira sua conversa ou peça ajuda na recepção.',
+        });
+      }
       const info = portalService.requestStudentPasswordReset(req.body?.identifier);
       if (authService) authService.revokeStudentTokens(info.memberId);
-      const whatsappSent = await sendPortalCodeWhatsapp({
+      const waResult = await sendPortalCodeWhatsapp({
         memberId: info.memberId,
         phone: info.phone,
         firstName: info.firstName,
         code: info.code,
         isReset: true,
-        bypassCooldown: true,
+        bypassCooldown: false,
       });
       res.set('Cache-Control', 'no-store').json({
         ok: true,
         mode: 'code',
         hasPhone: info.hasPhone,
         phoneLast4: info.phoneLast4,
-        whatsappSent,
+        whatsappSent: waResult.sent,
+        alreadySentToday: waResult.alreadySentToday,
       });
     }),
   );

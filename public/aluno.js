@@ -1604,8 +1604,11 @@ function applyStudentLoginStep2(info, identifier) {
   }
   if (statusEl) {
     if (info.mode === 'code') {
-      if (info.whatsappSent) {
-        statusEl.textContent = `Enviamos seu código de 6 dígitos no WhatsApp${info.phoneLast4 ? ` (final ${info.phoneLast4})` : ''}. Digite abaixo para entrar:`;
+      if (info.alreadySentToday) {
+        statusEl.textContent = `Já enviamos seu código de 6 dígitos no WhatsApp${info.phoneLast4 ? ` (final ${info.phoneLast4})` : ''} hoje. Confira sua conversa e digite abaixo — se não encontrar, peça ajuda na recepção.`;
+        statusEl.style.color = '#f59e0b';
+      } else if (info.whatsappSent) {
+        statusEl.textContent = `Enviamos seu código de 6 dígitos no WhatsApp${info.phoneLast4 ? ` (final ${info.phoneLast4})` : ''}. Digite abaixo para entrar (não é necessário pedir outro):`;
         statusEl.style.color = '#10b981';
       } else {
         statusEl.textContent = 'Peça seu código de 6 dígitos na recepção e digite abaixo para entrar:';
@@ -1618,7 +1621,12 @@ function applyStudentLoginStep2(info, identifier) {
     statusEl.classList.remove('hidden');
   }
   if (forgotBtn) {
-    forgotBtn.textContent = info.mode === 'code' ? 'Gerar novo código' : 'Esqueci minha senha';
+    if (info.mode === 'code' && (info.whatsappSent || info.alreadySentToday)) {
+      forgotBtn.classList.add('hidden');
+    } else {
+      forgotBtn.classList.remove('hidden');
+      forgotBtn.textContent = info.mode === 'code' ? 'Gerar novo código' : 'Esqueci minha senha';
+    }
   }
   if (submitBtn) submitBtn.textContent = 'Entrar no Portal';
   secretWrap?.classList.remove('hidden');
@@ -1645,9 +1653,13 @@ document.getElementById('btnStudentForgotPass')?.addEventListener('click', async
         body: JSON.stringify({ identifier }),
       });
       applyStudentLoginStep2(info, identifier);
-      showToast(info.whatsappSent
-        ? 'Novo código enviado no seu WhatsApp!'
-        : 'Novo código gerado! Peça o código na recepção.');
+      if (info.alreadySentToday) {
+        showToast(info.message || 'Já enviamos seu código no WhatsApp hoje. Confira sua conversa ou peça ajuda na recepção.', true);
+      } else {
+        showToast(info.whatsappSent
+          ? 'Código enviado no seu WhatsApp! Confira sua conversa.'
+          : 'Código gerado! Peça o código na recepção.');
+      }
     } catch (err) {
       showToast(err.message, true);
     }

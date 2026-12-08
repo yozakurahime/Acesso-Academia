@@ -917,5 +917,125 @@ test('P1-1: POST /api/student/auth/first-access/check omite firstName e aplica r
   }
 });
 
+test('Portal do Aluno: envia portal_code no maximo 1 vez a cada 24h pelo site e mantem reset manual na recepcao', async () => {
+  const store = await DatabaseStore.create(null);
+  const accessService = new AccessService(store);
+  const gymService = new GymService(store);
+  const authService = new AuthService(store);
+  const studentPortalService = new StudentPortalService(store, gymService);
+
+  const sentMessages = [];
+  const fakeWhatsappService = {
+    async sendImmediate(phone, message, meta = {}) {
+      sentMessages.push({ phone, message, meta });
+      store.run(
+        `INSERT INTO whatsapp_logs (member_id, phone, kind, message, status, created_at, sent_at)
+         VALUES (?, ?, ?, ?, 'sent', datetime('now', 'localtime'), datetime('now', 'localtime'))`,
+        [meta.memberId || null, phone, meta.kind || 'manual', message],
+      );
+      return { ok: true };
+    },
+  };
+
+  const student = await accessService.createMember({
+    name: 'Marta Codigo Unico',
+    document: '52998224725',
+    phone: '62999998888',
+    access_role: 'student',
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api', createApiRouter({
+    store,
+    accessService,
+    gymService,
+    authService,
+    studentPortalService,
+    whatsappService: fakeWhatsappService,
+  }));
+  const server = app.listen(0);
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    // 1) Primeira tentativa em /student/auth/start envia 1 mensagem
+    const start1 = await (await fetch(`${baseUrl}/api/student/auth/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: '52998224725' }),
+    })).json();
+    assert.equal(start1.found, true);
+    assert.equal(start1.mode, 'code');
+    assert.equal(start1.whatsappSent, true);
+    assert.equal(start1.alreadySentToday, false);
+    assert.equal(sentMessages.length, 1);
+
+    const issuedCode = store.get('SELECT portal_access_code FROM members WHERE id = ?', [student.id]).portal_access_code;
+    assert.ok(issuedCode);
+
+    // 2) Segunda tentativa em /student/auth/start nas 24h NAO reenvia e sinaliza alreadySentToday
+    const start2 = await (await fetch(`${baseUrl}/api/student/auth/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: '52998224725' }),
+    })).json();
+    assert.equal(start2.whatsappSent, false);
+    assert.equal(start2.alreadySentToday, true);
+    assert.equal(sentMessages.length, 1);
+
+    // 3) Clique em "Gerar novo codigo" (/forgot-password) dentro de 24h NAO reenvia e preserva o mesmo codigo
+    const forgot1 = await (await fetch(`${baseUrl}/api/student/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: '52998224725' }),
+    })).json();
+    assert.equal(forgot1.whatsappSent, false);
+    assert.equal(forgot1.alreadySentToday, true);
+    assert.equal(sentMessages.length, 1);
+    const codeAfterForgot = store.get('SELECT portal_access_code FROM members WHERE id = ?', [student.id]).portal_access_code;
+    assert.equal(codeAfterForgot, issuedCode);
+
+    // 4) Nova instancia do router (simulando restart do servidor) continua respeitando o historico em whatsapp_logs
+    const app2 = express();
+    app2.use(express.json());
+    app2.use('/api', createApiRouter({
+      store,
+      accessService,
+      gymService,
+      authService,
+      studentPortalService,
+      whatsappService: fakeWhatsappService,
+    }));
+    const server2 = app2.listen(0);
+    const baseUrl2 = `http://127.0.0.1:${server2.address().port}`;
+    try {
+      const afterRestart = await (await fetch(`${baseUrl2}/api/student/auth/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: '52998224725' }),
+      })).json();
+      assert.equal(afterRestart.whatsappSent, false);
+      assert.equal(afterRestart.alreadySentToday, true);
+      assert.equal(sentMessages.length, 1);
+
+      // 5) Reset manual pela recepcao (/members/:id/portal-reset-password) continua podendo enviar normalmente
+      const resetRes = await fetch(`${baseUrl2}/api/members/${student.id}/portal-reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      assert.equal(resetRes.status, 200);
+      const resetBody = await resetRes.json();
+      assert.equal(resetBody.whatsappSent, true);
+      assert.equal(sentMessages.length, 2);
+    } finally {
+      await new Promise((resolve) => server2.close(resolve));
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    store.close();
+  }
+});
+
+
 
 
