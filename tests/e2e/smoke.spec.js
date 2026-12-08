@@ -382,8 +382,10 @@ test('Diária Avulsa: recebe em dinheiro manual no caixa e envia Pix/cartão par
   await expect(page.locator('#toast')).toContainText(/Diária avulsa em dinheiro confirmada/i);
   await expect(page.locator('#dayPassModal')).toHaveClass(/hidden/);
 
-  // 2) Envio para maquininha (Pix) via modal em Cobranças
+  // 2) Envio para maquininha (2 diárias em Crédito) via modal em Cobranças
+  let capturedPointPayload = null;
   await page.route('**/api/day-pass/point-order', async (route) => {
+    capturedPointPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 201,
       contentType: 'application/json',
@@ -392,8 +394,8 @@ test('Diária Avulsa: recebe em dinheiro manual no caixa e envia Pix/cartão par
         order_id: 'ORD_E2E_DAYPASS',
         terminal_id: 'PAX_A910__E2E',
         terminal_alias: 'Balcão E2E',
-        amount_cents: 2000,
-        payment_method: 'pix',
+        amount_cents: 4000,
+        payment_method: 'credit',
         status: 'pending',
         order_kind: 'day_pass',
         customer_name: 'Visitante Pix E2E',
@@ -412,7 +414,7 @@ test('Diária Avulsa: recebe em dinheiro manual no caixa e envia Pix/cartão par
         order: {
           id: 99901,
           order_kind: 'day_pass',
-          amount_cents: 2000,
+          amount_cents: 4000,
           status: 'paid',
           customer_name: 'Visitante Pix E2E',
           member_name: 'Visitante Pix E2E',
@@ -420,9 +422,9 @@ test('Diária Avulsa: recebe em dinheiro manual no caixa e envia Pix/cartão par
         sale: {
           id: 88801,
           product_name: 'Diária Avulsa',
-          quantity: 1,
-          total_cents: 2000,
-          method: 'pix',
+          quantity: 2,
+          total_cents: 4000,
+          method: 'credit',
           member_name: 'Visitante Pix E2E',
         },
       }),
@@ -433,10 +435,16 @@ test('Diária Avulsa: recebe em dinheiro manual no caixa e envia Pix/cartão par
   await page.locator('#btnOpenDayPassBilling').click();
   await expect(page.locator('#dayPassModal')).toBeVisible();
   await page.locator('#dayPassCustomerName').fill('Visitante Pix E2E');
-  await page.locator('#dayPassModal [data-day-pass-point="pix"]').click();
+  await page.locator('#btnDayPassQtyPlus').click();
+  await expect(page.locator('#dayPassQuantity')).toHaveValue('2');
+  await expect(page.locator('#dayPassAmount')).toHaveValue('40.00');
+  await page.locator('#dayPassMethodCards [data-day-pass-method="credit"]').click();
+  await expect(page.locator('#btnDayPassSendPoint')).toContainText(/Crédito.*40,00/);
+  await page.locator('#btnDayPassSendPoint').click();
+  expect(capturedPointPayload).toMatchObject({ amount_cents: 4000, quantity: 2, payment_method: 'credit' });
 
   await expect(page.locator('#pointWaitModal')).toBeVisible();
-  await expect(page.locator('#pointWaitAmount')).toHaveText(/20,00/);
+  await expect(page.locator('#pointWaitAmount')).toHaveText(/40,00/);
   await page.locator('#btnPointWaitCheck').click();
   await expect(page.locator('#toast')).toContainText(/Diária avulsa confirmada/i);
   await expect(page.locator('#pointWaitModal')).toHaveClass(/hidden/);

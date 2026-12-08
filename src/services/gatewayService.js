@@ -1396,8 +1396,19 @@ export class GatewayService {
         if (latest?.status === 'paid' && latest.sale_id) {
           return { alreadyPaid: true, sale: this.gymService.getSaleById(latest.sale_id) };
         }
+        let dayPassQuantity = 1;
+        if (latest?.batch_items_json) {
+          try {
+            const parsedMeta = JSON.parse(latest.batch_items_json);
+            const q = Number(parsedMeta?.day_pass_quantity);
+            if (Number.isSafeInteger(q) && q > 0 && q <= 999) dayPassQuantity = q;
+          } catch {
+            // ignora JSON inválido
+          }
+        }
         const recordedSale = this.gymService.recordDayPassSale({
           amount_cents: order.amount_cents,
+          quantity: dayPassQuantity,
           method,
           customer_name: order.customer_name || null,
           notes: `${notes || 'Maquininha'} · Ordem ${order.order_id}`,
@@ -1673,6 +1684,7 @@ export class GatewayService {
     member_id = null,
     plan_id = null,
     amount_cents = null,
+    quantity = 1,
     terminal_id = null,
     payment_method = 'credit',
     provider = null,
@@ -1720,6 +1732,10 @@ export class GatewayService {
     let resolvedBatch = null;
     let description;
     const cleanCustomerName = isDayPass ? (String(customer_name || '').trim().slice(0, 80) || null) : null;
+    const dayPassQty = isDayPass ? (quantity == null || quantity === '' ? 1 : Number(quantity)) : 1;
+    if (isDayPass && (!Number.isSafeInteger(dayPassQty) || dayPassQty <= 0 || dayPassQty > 999)) {
+      throw this._badRequest('Quantidade inválida para diária avulsa.');
+    }
     let normalizedMethod = payment_method;
 
     if (isDayPass) {
@@ -1729,7 +1745,8 @@ export class GatewayService {
         throw this._badRequest('Valor inválido para diária avulsa.');
       }
       finalAmount = dayPassCents;
-      description = `${settings.gym_name || 'Academia'} - Diária Avulsa${cleanCustomerName ? ` (${cleanCustomerName})` : ''}`.slice(0, 100);
+      const qtyTag = dayPassQty > 1 ? ` (${dayPassQty}x)` : '';
+      description = `${settings.gym_name || 'Academia'} - Diária Avulsa${qtyTag}${cleanCustomerName ? ` (${cleanCustomerName})` : ''}`.slice(0, 100);
     } else if (Array.isArray(items) && items.length > 0) {
       resolvedBatch = [];
       let sum = 0;
@@ -1873,7 +1890,9 @@ export class GatewayService {
         finalAmount,
         String(normalizedMethod || 'credit'),
         isDayPass || resolvedBatch ? null : (charge?.id ?? null),
-        resolvedBatch ? JSON.stringify(resolvedBatch) : null,
+        resolvedBatch
+          ? JSON.stringify(resolvedBatch)
+          : (isDayPass && dayPassQty > 1 ? JSON.stringify({ day_pass_quantity: dayPassQty }) : null),
         isDayPass ? 'day_pass' : 'membership',
         cleanCustomerName,
         normalizedLowerMode,
@@ -1888,6 +1907,7 @@ export class GatewayService {
     member_id = null,
     plan_id = null,
     amount_cents = null,
+    quantity = 1,
     terminal_id = null,
     payment_method = 'credit',
     settings,

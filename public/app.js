@@ -8942,11 +8942,97 @@ function updateDayPassPosInfo(settings = null) {
   }
 }
 
+function setDayPassError(message = '') {
+  const errEl = document.getElementById('dayPassError');
+  if (!errEl) return;
+  if (message) {
+    errEl.textContent = message;
+    errEl.classList.remove('hidden');
+  } else {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+}
+
+function getDayPassQuantity() {
+  const raw = parseInt(document.getElementById('dayPassQuantity')?.value || '1', 10);
+  return Number.isInteger(raw) && raw > 0 ? Math.min(999, raw) : 1;
+}
+
+function syncDayPassTotals({ fromTotal = false } = {}) {
+  const qtyEl = document.getElementById('dayPassQuantity');
+  const unitEl = document.getElementById('dayPassUnitAmount');
+  const totalEl = document.getElementById('dayPassAmount');
+  const summaryEl = document.getElementById('dayPassTotalSummary');
+  const pointBtn = document.getElementById('btnDayPassSendPoint');
+  const cashBtn = document.getElementById('btnDayPassCash');
+  const selectedMethod = document.getElementById('dayPassSelectedMethod')?.value || 'pix';
+
+  const qty = getDayPassQuantity();
+  if (qtyEl && String(qtyEl.value) !== String(qty)) qtyEl.value = String(qty);
+
+  let totalCents = 0;
+  let unitCents = toCents(unitEl?.value);
+  if (fromTotal) {
+    totalCents = toCents(totalEl?.value);
+  } else {
+    if (!unitCents || unitCents <= 0) unitCents = 2000;
+    totalCents = unitCents * qty;
+    if (totalEl) totalEl.value = (totalCents / 100).toFixed(2);
+  }
+
+  const displayTotalCents = totalCents > 0 ? totalCents : 0;
+  const displayUnitCents = unitCents > 0 ? unitCents : 2000;
+  if (summaryEl) {
+    summaryEl.textContent = fromTotal && totalCents !== displayUnitCents * qty
+      ? `${qty} diária(s) · Total ${fmtMoney(displayTotalCents)}`
+      : `${qty} × ${fmtMoney(displayUnitCents)} = ${fmtMoney(displayTotalCents)}`;
+  }
+
+  const methodNames = { pix: 'Pix', credit: 'Crédito', debit: 'Débito', cash: 'Dinheiro' };
+  const methodLabel = methodNames[selectedMethod] || 'Pix';
+  const amountLabel = displayTotalCents > 0 ? fmtMoney(displayTotalCents) : 'R$ 0,00';
+
+  if (pointBtn) {
+    const isCash = selectedMethod === 'cash';
+    pointBtn.disabled = isCash || displayTotalCents <= 0;
+    pointBtn.textContent = isCash
+      ? 'Enviar para a maquininha (selecione Pix, Crédito ou Débito)'
+      : `Enviar para a maquininha (${methodLabel}) · ${amountLabel}`;
+  }
+  if (cashBtn) {
+    cashBtn.disabled = displayTotalCents <= 0;
+    cashBtn.textContent = `💵 Receber com dinheiro manualmente · ${amountLabel}`;
+  }
+}
+
+function selectDayPassMethod(method) {
+  const normalized = ['pix', 'credit', 'debit', 'cash'].includes(String(method || '').toLowerCase())
+    ? String(method).toLowerCase()
+    : 'pix';
+  const hiddenEl = document.getElementById('dayPassSelectedMethod');
+  if (hiddenEl) hiddenEl.value = normalized;
+  document.querySelectorAll('#dayPassMethodCards [data-day-pass-method]').forEach((card) => {
+    const active = card.dataset.dayPassMethod === normalized;
+    card.classList.toggle('active', active);
+    card.setAttribute('aria-checked', active ? 'true' : 'false');
+  });
+  setDayPassError('');
+  syncDayPassTotals({ fromTotal: true });
+}
+
 function openDayPassModal() {
   const nameEl = document.getElementById('dayPassCustomerName');
+  const qtyEl = document.getElementById('dayPassQuantity');
+  const unitEl = document.getElementById('dayPassUnitAmount');
   const amountEl = document.getElementById('dayPassAmount');
   if (nameEl) nameEl.value = '';
+  if (qtyEl) qtyEl.value = '1';
+  if (unitEl) unitEl.value = '20.00';
   if (amountEl) amountEl.value = '20.00';
+  setDayPassError('');
+  selectDayPassMethod('pix');
+  syncDayPassTotals({ fromTotal: false });
   updateDayPassPosInfo();
   showModal('dayPassModal', 'dayPassCustomerName');
   if (!state.mpPointActiveTerminalId) {
@@ -8974,49 +9060,85 @@ document.addEventListener('click', (e) => {
 
 document.getElementById('btnCloseDayPassModal')?.addEventListener('click', () => closeDayPassModal(true));
 
-document.querySelectorAll('#dayPassModal [data-day-pass-point]').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    const paymentMethod = btn.dataset.dayPassPoint;
-    const amountCents = toCents(document.getElementById('dayPassAmount')?.value);
-    if (!amountCents || amountCents <= 0) {
-      showToast('Informe um valor válido para a diária.', true);
-      document.getElementById('dayPassAmount')?.focus();
-      return;
-    }
-    const customerName = document.getElementById('dayPassCustomerName')?.value.trim() || null;
-    await withLoading(btn, async () => {
-      try {
-        const order = await api('/api/day-pass/point-order', {
-          method: 'POST',
-          body: JSON.stringify({
-            amount_cents: amountCents,
-            payment_method: paymentMethod,
-            customer_name: customerName,
-          }),
-        });
-        closeDayPassModal(false);
-        const label = customerName ? `Diária Avulsa · ${customerName}` : 'Diária Avulsa (Sem cadastro)';
-        openPointWaitModal(order, label, { isDayPass: true });
-        await loadPointOrders().catch(() => {});
-        if (order?.id) startPaymentAutoPoll({ type: 'point', id: order.id, isDayPass: true });
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    });
+document.getElementById('btnDayPassQtyMinus')?.addEventListener('click', () => {
+  const qtyEl = document.getElementById('dayPassQuantity');
+  if (!qtyEl) return;
+  qtyEl.value = String(Math.max(1, getDayPassQuantity() - 1));
+  syncDayPassTotals({ fromTotal: false });
+});
+
+document.getElementById('btnDayPassQtyPlus')?.addEventListener('click', () => {
+  const qtyEl = document.getElementById('dayPassQuantity');
+  if (!qtyEl) return;
+  qtyEl.value = String(Math.min(999, getDayPassQuantity() + 1));
+  syncDayPassTotals({ fromTotal: false });
+});
+
+document.getElementById('dayPassQuantity')?.addEventListener('input', () => syncDayPassTotals({ fromTotal: false }));
+document.getElementById('dayPassUnitAmount')?.addEventListener('input', () => syncDayPassTotals({ fromTotal: false }));
+document.getElementById('dayPassAmount')?.addEventListener('input', () => syncDayPassTotals({ fromTotal: true }));
+
+document.querySelectorAll('#dayPassMethodCards [data-day-pass-method]').forEach((card) => {
+  card.addEventListener('click', () => {
+    selectDayPassMethod(card.dataset.dayPassMethod);
   });
 });
 
-async function submitManualDayPassCash({ amountCents, customerName }) {
+document.getElementById('btnDayPassSendPoint')?.addEventListener('click', async (e) => {
+  const paymentMethod = document.getElementById('dayPassSelectedMethod')?.value || 'pix';
+  if (paymentMethod === 'cash') {
+    setDayPassError('Dinheiro não vai para a maquininha. Use "Receber com dinheiro manualmente" ou selecione Pix, Crédito ou Débito.');
+    showToast('Selecione Pix, Crédito ou Débito para enviar à maquininha.', true);
+    return;
+  }
+  const amountCents = toCents(document.getElementById('dayPassAmount')?.value);
+  if (!amountCents || amountCents <= 0) {
+    setDayPassError('Informe um valor válido para a diária.');
+    showToast('Informe um valor válido para a diária.', true);
+    document.getElementById('dayPassAmount')?.focus();
+    return;
+  }
+  const quantity = getDayPassQuantity();
+  const customerName = document.getElementById('dayPassCustomerName')?.value.trim() || null;
+  setDayPassError('');
+  await withLoading(e.currentTarget, async () => {
+    try {
+      const order = await api('/api/day-pass/point-order', {
+        method: 'POST',
+        body: JSON.stringify({
+          amount_cents: amountCents,
+          quantity,
+          payment_method: paymentMethod,
+          customer_name: customerName,
+        }),
+      });
+      closeDayPassModal(false);
+      const qtyLabel = quantity > 1 ? ` (${quantity}x)` : '';
+      const label = customerName ? `Diária Avulsa${qtyLabel} · ${customerName}` : `Diária Avulsa${qtyLabel}`;
+      openPointWaitModal(order, label, { isDayPass: true });
+      await loadPointOrders().catch(() => {});
+      if (order?.id) startPaymentAutoPoll({ type: 'point', id: order.id, isDayPass: true });
+    } catch (err) {
+      setDayPassError(err.message);
+      showToast(err.message, true);
+    }
+  });
+});
+
+async function submitManualDayPass({ amountCents, quantity = 1, method = 'cash', customerName = null }) {
   const res = await api('/api/day-pass', {
     method: 'POST',
     body: JSON.stringify({
       amount_cents: amountCents,
-      method: 'cash',
+      quantity,
+      method,
       customer_name: customerName,
     }),
   });
   closeDayPassModal(false);
-  showToast(`Diária avulsa em dinheiro confirmada (${fmtMoney(res?.sale?.total_cents || amountCents)})!`);
+  const qtyText = quantity > 1 ? ` (${quantity}x)` : '';
+  const methodNames = { cash: 'em dinheiro', pix: 'via Pix manual', credit: 'no Crédito manual', debit: 'no Débito manual' };
+  showToast(`Diária avulsa${qtyText} ${methodNames[method] || ''} confirmada (${fmtMoney(res?.sale?.total_cents || amountCents)})!`);
   await Promise.all([
     loadCurrentCash().catch(() => {}),
     loadDashboard().catch(() => {}),
@@ -9027,26 +9149,36 @@ async function submitManualDayPassCash({ amountCents, customerName }) {
   }
 }
 
-document.getElementById('btnDayPassCash')?.addEventListener('click', async (e) => {
+async function handleManualDayPassClick(btn, method) {
   const amountCents = toCents(document.getElementById('dayPassAmount')?.value);
   if (!amountCents || amountCents <= 0) {
+    setDayPassError('Informe um valor válido para a diária.');
     showToast('Informe um valor válido para a diária.', true);
     document.getElementById('dayPassAmount')?.focus();
     return;
   }
+  const quantity = getDayPassQuantity();
   const customerName = document.getElementById('dayPassCustomerName')?.value.trim() || null;
-  await withLoading(e.currentTarget, async () => {
+  setDayPassError('');
+  await withLoading(btn, async () => {
     try {
-      await submitManualDayPassCash({ amountCents, customerName });
+      await submitManualDayPass({ amountCents, quantity, method, customerName });
     } catch (err) {
       if (err.code === 'CASH_CLOSED') {
-        pendingAfterCashOpenCallback = () => submitManualDayPassCash({ amountCents, customerName }).catch((retryErr) => showToast(retryErr.message, true));
+        pendingAfterCashOpenCallback = () => submitManualDayPass({ amountCents, quantity, method, customerName })
+          .catch((retryErr) => showToast(retryErr.message, true));
         await openCashFromBilling({ autoSubmit: false });
         return;
       }
+      setDayPassError(err.message);
       showToast(err.message, true);
     }
   });
+}
+
+document.getElementById('btnDayPassCash')?.addEventListener('click', (e) => handleManualDayPassClick(e.currentTarget, 'cash'));
+document.querySelectorAll('#dayPassModal [data-day-pass-manual]').forEach((btn) => {
+  btn.addEventListener('click', (e) => handleManualDayPassClick(e.currentTarget, btn.dataset.dayPassManual));
 });
 
 document.getElementById('btnSendBillingWhatsapp')?.addEventListener('click', async (e) => {

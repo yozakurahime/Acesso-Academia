@@ -812,6 +812,7 @@ export class GymService {
 
   recordDayPassSale({
     amount_cents = 2000,
+    quantity = 1,
     method = 'cash',
     customer_name = null,
     staff_id = null,
@@ -821,6 +822,10 @@ export class GymService {
     const cents = amount_cents == null || amount_cents === '' ? 2000 : Number(amount_cents);
     if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 10000000) {
       throw Object.assign(new Error('Valor inválido para diária avulsa.'), { statusCode: 400 });
+    }
+    const qty = quantity == null || quantity === '' ? 1 : Number(quantity);
+    if (!Number.isSafeInteger(qty) || qty <= 0 || qty > 999) {
+      throw Object.assign(new Error('Quantidade inválida para diária avulsa.'), { statusCode: 400 });
     }
     const normalizedMethod = String(method || 'cash').trim().toLowerCase();
     if (!['cash', 'pix', 'credit', 'debit'].includes(normalizedMethod)) {
@@ -838,17 +843,18 @@ export class GymService {
 
     const cleanName = String(customer_name || '').trim().slice(0, 80) || null;
     const cleanNotes = String(notes || '').trim().slice(0, 200) || null;
+    const qtyLabel = qty > 1 ? ` (${qty}x)` : '';
     const saleId = this.store.transaction(() => {
       const product = this.ensureDayPassProduct();
       const res = this.store.run(
-        'INSERT INTO sales (product_id, member_id, quantity, total_cents, method, staff_id, customer_name, notes) VALUES (?, NULL, 1, ?, ?, ?, ?, ?)',
-        [product.id, cents, normalizedMethod, staff_id ? Number(staff_id) : null, cleanName, cleanNotes],
+        'INSERT INTO sales (product_id, member_id, quantity, total_cents, method, staff_id, customer_name, notes) VALUES (?, NULL, ?, ?, ?, ?, ?, ?)',
+        [product.id, qty, cents, normalizedMethod, staff_id ? Number(staff_id) : null, cleanName, cleanNotes],
       );
       this.recordCashMovementIfOpen({
         type: 'sale',
         amount_cents: cents,
         method: normalizedMethod,
-        description: `Diária Avulsa${cleanName ? ` · ${cleanName}` : ''}`,
+        description: `Diária Avulsa${qtyLabel}${cleanName ? ` · ${cleanName}` : ''}`,
       });
       return res.lastInsertRowid;
     });

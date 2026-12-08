@@ -2751,6 +2751,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       const method = String(req.body?.method || 'cash').trim().toLowerCase();
       const sale = gymService.recordDayPassSale({
         amount_cents: req.body?.amount_cents ?? 2000,
+        quantity: req.body?.quantity ?? 1,
         method,
         customer_name: req.body?.customer_name ?? null,
         staff_id: req.body?.staff_id ?? null,
@@ -2781,6 +2782,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       const order = await gatewayService.createPointOrder({
         order_kind: 'day_pass',
         amount_cents: req.body?.amount_cents ?? 2000,
+        quantity: req.body?.quantity ?? 1,
         payment_method: req.body?.payment_method || 'credit',
         customer_name: req.body?.customer_name ?? null,
         terminal_id: req.body?.terminal_id || null,

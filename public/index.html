@@ -3226,51 +3226,89 @@
   </div>
 
   <div id="dayPassModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="dayPassTitle">
-    <div class="modal-card" style="max-width:540px;">
+    <div class="modal-card" style="max-width:580px;">
       <div class="panel-header" style="margin-bottom:10px;">
         <div>
           <h2 id="dayPassTitle" style="margin:0;">Diária avulsa (sem cadastro)</h2>
-          <p class="muted" style="margin:4px 0 0;font-size:13px;">Pix, crédito e débito vão para a maquininha ativa; dinheiro confirma manualmente.</p>
+          <p class="muted" style="margin:4px 0 0;font-size:13px;">Escolha a quantidade, a forma de pagamento e envie para a maquininha ou confirme manualmente.</p>
         </div>
         <button type="button" id="btnCloseDayPassModal" class="btn btn-secondary btn-sm">Fechar</button>
       </div>
       <div id="dayPassPosInfo" class="muted" style="font-size:12.5px;margin-bottom:12px;">Maquininha ativa: verificando…</div>
-      <div class="form-grid" style="margin-bottom:14px;">
-        <label>Nome / identificação (opcional)
+      <div class="form-grid" style="margin-bottom:12px;">
+        <label style="grid-column:1 / -1;">Nome / identificação (opcional)
           <input type="text" id="dayPassCustomerName" maxlength="80" placeholder="Visitante / Diária Avulsa" autocomplete="off" />
         </label>
-        <label>Valor da diária (R$)
-          <input type="number" id="dayPassAmount" step="0.01" min="0.01" value="20.00" required />
+        <label>Quantidade de diárias
+          <div class="inline-actions" style="gap:6px;align-items:center;">
+            <button type="button" id="btnDayPassQtyMinus" class="btn btn-secondary btn-sm" aria-label="Diminuir quantidade" style="min-width:34px;">−</button>
+            <input type="number" id="dayPassQuantity" min="1" max="999" step="1" value="1" required style="text-align:center;max-width:86px;" />
+            <button type="button" id="btnDayPassQtyPlus" class="btn btn-secondary btn-sm" aria-label="Aumentar quantidade" style="min-width:34px;">+</button>
+          </div>
+        </label>
+        <label>Valor unitário (R$)
+          <input type="number" id="dayPassUnitAmount" step="0.01" min="0.01" value="20.00" required />
         </label>
       </div>
-      <div class="daypass-section-label">Enviar para a maquininha</div>
-      <div class="daypass-method-grid" style="margin-bottom:14px;">
-        <button type="button" class="billing-method-card daypass-point-btn" data-day-pass-point="pix">
+      <div class="summary-pill" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+          <span class="muted" style="font-size:12px;display:block;">Total a cobrar</span>
+          <strong id="dayPassTotalSummary" style="font-size:18px;">1 × R$ 20,00 = R$ 20,00</strong>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:12.5px;">
+          <span class="muted">Total (R$)</span>
+          <input type="number" id="dayPassAmount" step="0.01" min="0.01" value="20.00" required style="width:110px;font-weight:700;" />
+        </label>
+      </div>
+      <div class="daypass-section-label">Forma de pagamento</div>
+      <div id="dayPassMethodCards" class="billing-method-cards" role="radiogroup" aria-label="Forma de pagamento da diária avulsa" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:14px;">
+        <button type="button" class="billing-method-card active" data-day-pass-method="pix" role="radio" aria-checked="true">
           <span class="billing-method-icon" aria-hidden="true">💠</span>
           <span class="billing-method-body">
             <span class="billing-method-name">Pix</span>
             <span class="billing-method-hint">QR Code na maquininha</span>
           </span>
         </button>
-        <button type="button" class="billing-method-card daypass-point-btn" data-day-pass-point="credit">
+        <button type="button" class="billing-method-card" data-day-pass-method="credit" role="radio" aria-checked="false">
           <span class="billing-method-icon" aria-hidden="true">💳</span>
           <span class="billing-method-body">
             <span class="billing-method-name">Crédito</span>
             <span class="billing-method-hint">Passar na maquininha</span>
           </span>
         </button>
-        <button type="button" class="billing-method-card daypass-point-btn" data-day-pass-point="debit">
+        <button type="button" class="billing-method-card" data-day-pass-method="debit" role="radio" aria-checked="false">
           <span class="billing-method-icon" aria-hidden="true">🏧</span>
           <span class="billing-method-body">
             <span class="billing-method-name">Débito</span>
             <span class="billing-method-hint">Passar na maquininha</span>
           </span>
         </button>
+        <button type="button" class="billing-method-card" data-day-pass-method="cash" role="radio" aria-checked="false">
+          <span class="billing-method-icon" aria-hidden="true">💵</span>
+          <span class="billing-method-body">
+            <span class="billing-method-name">Dinheiro</span>
+            <span class="billing-method-hint">Recebimento manual no caixa</span>
+          </span>
+        </button>
       </div>
-      <div class="daypass-section-label">Recebimento manual</div>
-      <button type="button" id="btnDayPassCash" class="btn btn-success btn-block daypass-cash-btn">
-        💵 Confirmar recebimento em Dinheiro (Manual)
-      </button>
+      <input type="hidden" id="dayPassSelectedMethod" value="pix" />
+      <div id="dayPassError" class="alert-banner hidden" style="margin-bottom:12px;"></div>
+      <div class="form-stack" style="gap:8px;">
+        <button type="button" id="btnDayPassSendPoint" class="btn btn-primary btn-block">
+          Enviar para a maquininha · R$ 20,00
+        </button>
+        <button type="button" id="btnDayPassCash" class="btn btn-success btn-block daypass-cash-btn">
+          💵 Receber com dinheiro manualmente · R$ 20,00
+        </button>
+        <details class="pix-qr-details" style="margin:2px 0 0;">
+          <summary style="font-size:12.5px;">Recebimento manual fora da maquininha (Pix / Cartão)</summary>
+          <div class="inline-actions" style="margin-top:8px;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" data-day-pass-manual="pix">💠 Confirmar Pix manual</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-day-pass-manual="credit">💳 Confirmar Crédito manual</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-day-pass-manual="debit">🏧 Confirmar Débito manual</button>
+          </div>
+        </details>
+      </div>
     </div>
   </div>
 
