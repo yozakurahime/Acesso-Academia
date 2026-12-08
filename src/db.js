@@ -1148,6 +1148,7 @@ export class DatabaseStore {
       parq_answers_json: 'TEXT',
       discount_percent: 'INTEGER NOT NULL DEFAULT 0',
       discount_label: 'TEXT',
+      profile_photo_updated_at: 'TEXT',
     });
     this.ensureColumns('body_assessments', {
       abdomen_cm: 'REAL',
@@ -1171,6 +1172,7 @@ export class DatabaseStore {
       parq_answers_json: 'TEXT',
       discount_percent: 'INTEGER NOT NULL DEFAULT 0',
       discount_label: 'TEXT',
+      profile_photo_updated_at: 'TEXT',
     });
     this.ensureColumns('body_assessments', {
       abdomen_cm: 'REAL',

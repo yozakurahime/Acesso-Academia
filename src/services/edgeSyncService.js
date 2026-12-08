@@ -111,7 +111,7 @@ export class EdgeCloudHub {
     const membersSql = `SELECT id, name, document, manual_access, access_role,
               plan_id, status, valid_until, controlid_user_id, face_registered,
               partner_provider, wellhub_id, frozen_until, frozen_started_at,
-              is_visitor, visitor_expires_at, updated_at,
+              is_visitor, visitor_expires_at, profile_photo_updated_at, updated_at,
               CASE WHEN COALESCE(profile_photo, '') <> '' THEN 1 ELSE 0 END AS cloud_has_photo
        FROM members${canDelta ? ' WHERE updated_at >= ?' : ''} ORDER BY id ASC`;
     const members = this.store.all(membersSql, canDelta ? [sinceStr] : []).map((m) => {
@@ -257,14 +257,14 @@ export class EdgeCloudHub {
     if (cleanIds.length === 0) return { photos: [] };
     const placeholders = cleanIds.map(() => '?').join(', ');
     const rows = this.store.all(
-      `SELECT id, profile_photo FROM members WHERE id IN (${placeholders}) AND COALESCE(profile_photo, '') <> ''`,
+      `SELECT id, profile_photo, profile_photo_updated_at FROM members WHERE id IN (${placeholders}) AND COALESCE(profile_photo, '') <> ''`,
       cleanIds,
     );
     const photos = [];
     for (const r of rows) {
       const dataUrl = readMemberProfilePhotoDataUrl(this.store, r.id, r.profile_photo);
       if (dataUrl && dataUrl.startsWith('data:image/') && dataUrl.length <= 1_500_000) {
-        photos.push({ id: r.id, profile_photo: dataUrl });
+        photos.push({ id: r.id, profile_photo: dataUrl, profile_photo_updated_at: r.profile_photo_updated_at || null });
       }
     }
     return { photos };
@@ -460,29 +460,50 @@ export class EdgeSyncClient {
     }
     const settingsChanged = Object.keys(safePatch).length > 0;
     const rawMembers = Array.isArray(snapshot.members) ? snapshot.members : [];
-    const localPhotoIds = new Set(
-      this.store.all("SELECT id FROM members WHERE COALESCE(profile_photo, '') <> ''").map((r) => Number(r.id)),
-    );
+    const localPhotoState = new Map();
+    for (const r of this.store.all('SELECT id, profile_photo, profile_photo_updated_at FROM members')) {
+      localPhotoState.set(Number(r.id), {
+        hasPhoto: Boolean(r.profile_photo && String(r.profile_photo).trim()),
+        updatedAt: r.profile_photo_updated_at || null,
+      });
+    }
     const now = Date.now();
     if (!snapshot.delta) {
       this._knownMembersWithoutCloudPhoto.clear();
     }
+    const clearedPhotoMemberIds = [];
     for (const m of rawMembers) {
       const id = Number(m.id);
       if (!Number.isInteger(id) || id <= 0 || m.cloud_has_photo === undefined) continue;
       const cloudHas = Number(m.cloud_has_photo || 0) === 1;
-      const localHas = localPhotoIds.has(id);
+      const localInfo = localPhotoState.get(id) || { hasPhoto: false, updatedAt: null };
+      const cloudPhotoUpdatedAt = m.profile_photo_updated_at || null;
+      const cloudIsNewer = Boolean(cloudPhotoUpdatedAt && (!localInfo.updatedAt || cloudPhotoUpdatedAt > localInfo.updatedAt));
       if (cloudHas) {
         this._knownMembersWithoutCloudPhoto.delete(id);
-        if (!localHas && now >= (this._photoPullMisses.get(id) || 0)) {
+        if ((!localInfo.hasPhoto || cloudIsNewer) && now >= (this._photoPullMisses.get(id) || 0)) {
           this._pendingDownloadPhotoIds.add(id);
-        } else if (localHas) {
+        } else if (localInfo.hasPhoto && !cloudIsNewer) {
           this._pendingDownloadPhotoIds.delete(id);
         }
       } else {
+        if (localInfo.hasPhoto && cloudIsNewer) {
+          clearedPhotoMemberIds.push({ id, updatedAt: cloudPhotoUpdatedAt });
+        }
         this._knownMembersWithoutCloudPhoto.add(id);
         this._pendingDownloadPhotoIds.delete(id);
       }
+    }
+    if (clearedPhotoMemberIds.length > 0) {
+      this.store.transaction(() => {
+        for (const item of clearedPhotoMemberIds) {
+          saveMemberProfilePhoto(this.store, item.id, null);
+          this.store.run(
+            'UPDATE members SET profile_photo = NULL, profile_photo_updated_at = ? WHERE id = ?',
+            [item.updatedAt, item.id],
+          );
+        }
+      });
     }
     let effectiveMembers = rawMembers;
     if (snapshot.delta && rawMembers.length > 0 && rawMembers.length <= 50) {
@@ -491,7 +512,7 @@ export class EdgeSyncClient {
           `SELECT name, document, phone, birth_date, manual_access, access_role,
                   plan_id, status, valid_until, controlid_user_id, face_registered,
                   partner_provider, wellhub_id, frozen_until, frozen_started_at,
-                  is_visitor, visitor_expires_at, updated_at
+                  is_visitor, visitor_expires_at, profile_photo_updated_at, updated_at
            FROM members WHERE id = ?`,
           [Number(m.id)],
         );
@@ -514,6 +535,7 @@ export class EdgeSyncClient {
           || (cur.frozen_started_at || null) !== (m.frozen_started_at || null)
           || Number(cur.is_visitor || 0) !== Number(m.is_visitor || 0)
           || (cur.visitor_expires_at || null) !== (m.visitor_expires_at || null)
+          || (m.profile_photo_updated_at || null) !== (cur.profile_photo_updated_at || null)
           || (m.updated_at && cur.updated_at !== m.updated_at)
         );
       });
@@ -902,11 +924,21 @@ export class EdgeSyncClient {
         const photo = typeof item?.profile_photo === 'string' ? item.profile_photo : '';
         if (!Number.isInteger(id) || id <= 0 || !photo.startsWith('data:image/')) continue;
         receivedIds.add(id);
+        const photoUpdatedAt = typeof item?.profile_photo_updated_at === 'string' && item.profile_photo_updated_at.trim()
+          ? item.profile_photo_updated_at.trim()
+          : null;
         const storedRef = saveMemberProfilePhoto(this.store, id, photo) || photo;
         const upd = this.store.run(
-          `UPDATE members SET profile_photo = ?
-           WHERE id = ? AND (profile_photo IS NULL OR profile_photo = '')`,
-          [storedRef, id],
+          `UPDATE members
+           SET profile_photo = ?,
+               profile_photo_updated_at = COALESCE(?, profile_photo_updated_at, datetime('now', 'localtime'))
+           WHERE id = ?
+             AND (
+               profile_photo IS NULL
+               OR profile_photo = ''
+               OR (? IS NOT NULL AND COALESCE(profile_photo_updated_at, '') < ?)
+             )`,
+          [storedRef, photoUpdatedAt, id, photoUpdatedAt, photoUpdatedAt],
         );
         if (upd.changes > 0) pulled += 1;
       }

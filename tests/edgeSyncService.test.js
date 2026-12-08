@@ -649,6 +649,19 @@ test('Sincronizacao bidirecional de fotos Nuvem <-> Edge: baixa fotos da nuvem e
     sampleDataUrl,
     'Nuvem deve receber foto que existia apenas no Edge',
   );
+
+  // Aluno ja tem foto antiga no Edge e troca de foto no Portal do Aluno (Nuvem) -> Edge sobrescreve foto de exibicao sem tocar no FaceID
+  const newPortalPhoto = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADklEQVQI12P4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==';
+  cloudStore.run(
+    "UPDATE members SET profile_photo = ?, profile_photo_updated_at = '2099-01-01 12:00:00', updated_at = '2099-01-01 12:00:00' WHERE id = ?",
+    [newPortalPhoto, mCloudPhoto],
+  );
+  await client.syncOnce();
+  assert.equal(
+    edgeStore.get('SELECT profile_photo FROM members WHERE id = ?', [mCloudPhoto])?.profile_photo,
+    newPortalPhoto,
+    'Edge deve atualizar profile_photo quando aluno muda foto no Portal do Aluno mesmo ja tendo foto antiga',
+  );
 });
 
 

@@ -847,7 +847,7 @@ export class StudentPortalService {
     if (!profilePhotoDataUrl) {
       saveMemberProfilePhoto(this.store, Number(memberId), null);
       this.store.run(
-        "UPDATE members SET profile_photo = NULL, updated_at = datetime('now', 'localtime') WHERE id = ?",
+        "UPDATE members SET profile_photo = NULL, profile_photo_updated_at = datetime('now', 'localtime'), updated_at = datetime('now', 'localtime') WHERE id = ?",
         [Number(memberId)],
       );
       return { profile_photo: null };
@@ -863,7 +863,7 @@ export class StudentPortalService {
 
     const storedRef = saveMemberProfilePhoto(this.store, Number(memberId), dataUrl) || dataUrl;
     this.store.run(
-      "UPDATE members SET profile_photo = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+      "UPDATE members SET profile_photo = ?, profile_photo_updated_at = datetime('now', 'localtime'), updated_at = datetime('now', 'localtime') WHERE id = ?",
       [storedRef, Number(memberId)],
     );
     return { profile_photo: dataUrl };

@@ -3783,7 +3783,11 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireStudentAuth,
     limitExpensive,
     handle(async (req, res) => {
-      res.json(portalService.updateProfilePhoto(req.studentMemberId, req.body?.profile_photo ?? null));
+      const out = portalService.updateProfilePhoto(req.studentMemberId, req.body?.profile_photo ?? null);
+      if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'cloud') {
+        edgeCloudHub?.enqueueCommand('sync_needed', {});
+      }
+      res.json(out);
     }),
   );
 
