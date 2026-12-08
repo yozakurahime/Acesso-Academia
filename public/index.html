@@ -96,7 +96,8 @@
           <p>Financeiro</p>
           <button class="tab" data-tab="billing" title="Mensalidades"><svg class="icon" aria-hidden="true"><use href="#i-cash"/></svg><span class="tab-label">Mensalidades</span></button>
           <button class="tab" data-tab="cash" title="Caixa"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span class="tab-label">Caixa</span></button>
-          <button class="tab" data-tab="products" title="Produtos e PDV"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span class="tab-label">Produtos e PDV</span></button>
+          <!-- Arquivado (Produtos e PDV): para reativar no futuro, remova class "hidden" e o atributo hidden -->
+          <button class="tab hidden" hidden data-archived-feature="products" data-tab="products" title="Produtos e PDV"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span class="tab-label">Produtos e PDV</span></button>
           <button class="tab" data-tab="reports" title="Relatórios"><svg class="icon" aria-hidden="true"><use href="#i-log"/></svg><span class="tab-label">Relatórios</span></button>
         </div>
         <div class="nav-group">
@@ -297,7 +298,8 @@
                 <div class="dashboard-metric-link" data-go="chat" role="button" tabindex="0"><dt>Atendimentos aguardando humano</dt><dd id="statChatHuman">—</dd></div>
                 <div class="dashboard-metric-link" data-go="members" role="button" tabindex="0"><dt>Matrículas vencidas</dt><dd id="statExpired">—</dd></div>
                 <div class="dashboard-metric-link" data-go="billing" role="button" tabindex="0"><dt>Cobranças vencidas em aberto</dt><dd id="statOverdue">—</dd></div>
-                <div class="dashboard-metric-link" data-go="products" role="button" tabindex="0"><dt>Produtos com até 5 unidades</dt><dd id="statLowStock">—</dd></div>
+                <!-- Arquivado (Produtos e PDV): para reativar no futuro, remova class "hidden" e o atributo hidden -->
+                <div class="dashboard-metric-link hidden" hidden data-archived-feature="products" data-go="products" role="button" tabindex="0"><dt>Produtos com até 5 unidades</dt><dd id="statLowStock">—</dd></div>
                 <div class="dashboard-metric-link" data-go="cash" role="button" tabindex="0"><dt>Caixa Online (Mercado Pago)</dt><dd id="statOnlineToday">—</dd></div>
                 <div class="dashboard-metric-link" data-go="settings" data-expand="settings-backups" role="button" tabindex="0"><dt>Saúde do Backup</dt><dd id="statBackupHealth">—</dd></div>
               </dl>

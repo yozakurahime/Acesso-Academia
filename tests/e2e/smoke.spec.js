@@ -18,6 +18,8 @@ test('Recepcao: carrega dashboard, saude de hardware (WAL) e filtros de auditori
   const errors = trackErrors(page);
   await page.goto('/');
   await expect(page.locator('#btnRelease')).toBeVisible();
+  await expect(page.locator('button.tab[data-tab="products"]')).toBeHidden();
+  await expect(page.locator('[data-go="products"]')).toBeHidden();
 
   // Abre Configuracoes -> Catracas & Leitores -> Saude do Hardware e valida o painel
   await page.locator('button.tab[data-tab="settings"]').click();
@@ -591,6 +593,8 @@ test('Modal FaceID: ajusta webcam automaticamente em ambiente escuro ou claro e 
 
   await page.goto('/');
   await expect(page.locator('#btnRelease')).toBeVisible();
+  await expect(page.locator('button.tab[data-tab="products"]')).toBeHidden();
+  await expect(page.locator('[data-go="products"]')).toBeHidden();
 
   await page.evaluate(() => window.openFaceModal(1, 'Aluno Escuro'));
   await expect(page.locator('#faceModal')).toBeVisible();
