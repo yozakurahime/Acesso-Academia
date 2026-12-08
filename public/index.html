@@ -407,7 +407,8 @@
                 </div>
                 <p id="mClassHint" class="muted" style="margin:6px 0 0;font-size:13px;"></p>
               </div>
-              <div class="plan-picker" style="margin-top:14px;">
+              <!-- Arquivado (Convênio Eletroposto Yellot): para reativar, remova class "hidden" e o atributo hidden -->
+              <div class="plan-picker hidden" hidden data-archived-feature="yellot-discount" style="margin-top:14px;">
                 <p class="plan-picker-title">Convênio / Desconto fixo</p>
                 <label class="checkbox-label" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
                   <input type="checkbox" id="mYellotDiscount" />
@@ -2621,7 +2622,8 @@
           <label>Contato Emergência <input type="text" id="profEmergency" /></label>
           <label>Endereço <input type="text" id="profAddress" /></label>
           <label>Observações <input type="text" id="profNotes" /></label>
-          <div style="grid-column:1 / -1;border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+          <!-- Arquivado (Convênio Eletroposto Yellot): para reativar, remova class "hidden" e o atributo hidden -->
+          <div class="hidden" hidden data-archived-feature="yellot-discount" style="grid-column:1 / -1;border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
             <label class="checkbox-label" style="display:inline-flex;align-items:center;gap:8px;margin:0;cursor:pointer;">
               <input type="checkbox" id="profYellotDiscount" />
               <span><strong>⚡ Convênio Eletroposto Yellot (5% de desconto)</strong></span>
