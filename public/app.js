@@ -28,6 +28,7 @@ const state = {
   selectedFaceMemberId: null,
   selectedFaceBase64: null,
   pendingFaceAfterPaymentId: null,
+  pendingBillingAfterFaceMember: null,
   webcamStream: null,
   faceCamExposureMode: 'auto',
   faceCamExposureBias: 0,
@@ -7060,8 +7061,9 @@ async function submitMemberWizard({ addToCart = false, payLater = false, trigger
         openFaceModal(created.id, created.name);
       } else {
         state.pendingFaceAfterPaymentId = created.id;
-        showToast(`Aluno #${created.id} cadastrado! Avançando para o pagamento.`);
-        await jumpToPaymentForMember(created);
+        state.pendingBillingAfterFaceMember = created;
+        showToast(`Aluno #${created.id} cadastrado! Tire a foto para o FaceID e depois conclua o pagamento.`);
+        openFaceModal(created.id, created.name);
       }
     } catch (err) {
       showToast(err.message, true);
@@ -7311,7 +7313,7 @@ document.getElementById('paymentForm').addEventListener('submit', async (e) => {
       if (res.member) patchMemberInState({ ...res.member, next_charge: null });
       const updatedMember = res.member || state.allMembers.find((entry) => entry.id === memberId) || member;
       finishPaymentAndReturnHome();
-      if (shouldOpenFaceAfterPayment && updatedMember && !updatedMember.face_enrolled) {
+      if (shouldOpenFaceAfterPayment && updatedMember && !updatedMember.face_registered) {
         openFaceModal(updatedMember.id, updatedMember.name);
       }
       Promise.allSettled([
@@ -8164,7 +8166,12 @@ function startPaymentAutoPoll({ type, id, stayOnMember = false, isCart = false, 
           showToast(type === 'charge' ? 'Cobrança confirmada e mensalidade baixada!' : 'Pix confirmado e mensalidade baixada!');
           await Promise.all([loadGatewayCharges(), loadPayments(), loadCurrentCash(), loadMembers(), loadDashboard()]);
           if (!res.directPrinted && isAutoPrintReceiptEnabled() && res.payment) openPaymentReceipt(res.payment, null, { autoPrint: true });
+          const pendingFaceId = state.pendingFaceAfterPaymentId;
           finishPaymentAndReturnHome();
+          if (pendingFaceId) {
+            const paidMember = state.allMembers.find((m) => Number(m.id) === Number(pendingFaceId));
+            if (paidMember && !paidMember.face_registered) openFaceModal(paidMember.id, paidMember.name);
+          }
           return;
         }
       } else if (type === 'point') {
@@ -8199,7 +8206,14 @@ function startPaymentAutoPoll({ type, id, stayOnMember = false, isCart = false, 
           if (keepMember) advanceSplitAfterPointPaid(res);
           const firstPayment = res.payment || res.paymentResult?.payment || res.paymentResults?.[0]?.payment;
           if (!res.directPrinted && isAutoPrintReceiptEnabled() && firstPayment) openPaymentReceipt(firstPayment, null, { autoPrint: true });
-          if (!keepMember) finishPaymentAndReturnHome();
+          if (!keepMember) {
+            const pendingFaceId = state.pendingFaceAfterPaymentId;
+            finishPaymentAndReturnHome();
+            if (pendingFaceId && !wasCart) {
+              const paidMember = state.allMembers.find((m) => Number(m.id) === Number(pendingFaceId));
+              if (paidMember && !paidMember.face_registered) openFaceModal(paidMember.id, paidMember.name);
+            }
+          }
           return;
         }
         if (['canceled', 'failed', 'expired'].includes(res.status)) {
@@ -8850,7 +8864,14 @@ document.getElementById('btnPointWaitCheck')?.addEventListener('click', async (e
         if (keepMember) advanceSplitAfterPointPaid(res);
         const firstPayment = res.payment || res.paymentResult?.payment || res.paymentResults?.[0]?.payment;
         if (isAutoPrintReceiptEnabled() && firstPayment) openPaymentReceipt(firstPayment, null, { autoPrint: true });
-        if (!keepMember) finishPaymentAndReturnHome();
+        if (!keepMember) {
+          const pendingFaceId = state.pendingFaceAfterPaymentId;
+          finishPaymentAndReturnHome();
+          if (pendingFaceId && !wasCart) {
+            const paidMember = state.allMembers.find((m) => Number(m.id) === Number(pendingFaceId));
+            if (paidMember && !paidMember.face_registered) openFaceModal(paidMember.id, paidMember.name);
+          }
+        }
       } else if (statusEl) {
         statusEl.textContent = `Status atual: ${res.status || 'aguardando na maquininha'}`;
       }
@@ -10588,6 +10609,11 @@ function closeFaceModal() {
   state.faceCapture = null;
   stopWebcam({ clearMirror: true });
   hideModal('faceModal');
+  const nextMember = state.pendingBillingAfterFaceMember;
+  state.pendingBillingAfterFaceMember = null;
+  if (nextMember?.id) {
+    jumpToPaymentForMember(nextMember).catch(() => {});
+  }
 }
 
 async function startFaceWebcam({ silent = false } = {}) {
