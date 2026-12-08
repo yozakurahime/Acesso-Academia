@@ -695,3 +695,71 @@ test('Tela da catraca: exibe temas sazonais de Goiania/GO e troca entre automati
 
   expect(errors).toEqual([]);
 });
+
+test('Recepcao: botões manuais Crédito/Débito visíveis direto, cadastro abre FaceID e aplica Eletroposto Yellot 5%', async ({ page, request }) => {
+  const errors = trackErrors(page);
+
+  const modsRes = await request.get('/api/modalities');
+  const modalities = await modsRes.json();
+  const plansRes = await request.get('/api/plans');
+  const plans = await plansRes.json();
+  const paidPlan = plans.find((p) => Number(p.price_cents) >= 10000 && Number(p.duration_days) >= 28) || plans.find((p) => Number(p.price_cents) > 0);
+  expect(paidPlan).toBeTruthy();
+
+  await page.goto('/');
+
+  // 1) Verifica botões manuais de Crédito e Débito visíveis direto na Diária Avulsa
+  await page.locator('#btnOpenDayPassDash').click();
+  await expect(page.locator('#dayPassModal')).toBeVisible();
+  await expect(page.locator('#dayPassModal [data-day-pass-manual="credit"]')).toBeVisible();
+  await expect(page.locator('#dayPassModal [data-day-pass-manual="debit"]')).toBeVisible();
+  await page.locator('#btnCloseDayPassModal').click();
+
+  // 2) Cadastro novo com Eletroposto Yellot 5% -> abre FaceID -> fecha -> avança para Mensalidade com desconto
+  await page.locator('.tab[data-tab="members"]').click();
+  await page.locator('#btnNewMember').click();
+  const uniqueSuffix = String(Date.now()).slice(-6);
+  const memberName = `Aluno Yellot E2E ${uniqueSuffix}`;
+  // Gera CPF válido dinamicamente
+  const base9 = String(900000000 + Number(uniqueSuffix)).slice(0, 9);
+  const calcDigit = (s) => {
+    let sum = 0;
+    for (let i = 0; i < s.length; i += 1) sum += Number(s[i]) * (s.length + 1 - i);
+    const rem = (sum * 10) % 11;
+    return rem === 10 ? 0 : rem;
+  };
+  const d1 = calcDigit(base9);
+  const d2 = calcDigit(base9 + d1);
+  const validCpf = `${base9}${d1}${d2}`;
+
+  await page.locator('#mName').fill(memberName);
+  await page.locator('#mDoc').fill(validCpf);
+  await page.locator('#btnMemberStep1Next').click();
+
+  const firstPlanCard = page.locator('#memberPlanCards button[data-plan-id]').first();
+  await expect(firstPlanCard).toBeVisible();
+  const chosenPlanId = Number(await firstPlanCard.getAttribute('data-plan-id'));
+  const chosenPlan = plans.find((p) => Number(p.id) === chosenPlanId) || paidPlan;
+  await firstPlanCard.click();
+  await page.locator('#mYellotDiscount').check();
+  await expect(page.locator('#mStep2Summary')).toContainText(/Yellot -5%/);
+  await page.locator('#btnMemberSubmit').click();
+
+  // Deve abrir imediatamente o modal de foto FaceID
+  await expect(page.locator('#faceModal')).toBeVisible();
+  await expect(page.locator('#faceModal')).toContainText(new RegExp(memberName, 'i'));
+  await page.locator('#btnCloseFaceModal').click();
+  await expect(page.locator('#faceModal')).toHaveClass(/hidden/);
+
+  // 3) Ao fechar a foto, avança direto para Mensalidades com aluno selecionado, -5% e botões manuais Crédito/Débito visíveis direto
+  await expect(page.locator('#tab-billing')).toHaveClass(/active/);
+  await expect(page.locator('#billingSummary')).toContainText(new RegExp(memberName, 'i'));
+  await expect(page.locator('#billingSummary')).toContainText(/Eletroposto Yellot \(-5%\)/);
+  const expectedDiscounted = (Math.max(1, Math.round((Number(chosenPlan.price_cents) * 95) / 100)) / 100).toFixed(2);
+  await expect(page.locator('#pAmount')).toHaveValue(expectedDiscounted);
+  await expect(page.locator('#quickConfirmMethods [data-quick-confirm="credit"]')).toBeVisible();
+  await expect(page.locator('#quickConfirmMethods [data-quick-confirm="debit"]')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+

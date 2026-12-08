@@ -1129,19 +1129,36 @@ export class AccessService {
       if (!modalitiesByMember.has(row.member_id)) modalitiesByMember.set(row.member_id, []);
       modalitiesByMember.get(row.member_id).push({ id: Number(row.modality_id), name: row.modality_name });
     }
+    const EMPTY_LIST = [];
     for (const member of members) {
       const next = nextCharges.get(member.id);
       if (next) member.next_charge = next;
       member.open_debt_cents = openDebts.get(member.id) || 0;
       member.last_access_at = lastAccessByMember.get(member.id) || null;
-      const cls = classesByMember.get(member.id) || [];
-      member.class_ids = cls.map((c) => c.id);
-      member.class_names = cls.map((c) => c.name);
-      const extraMods = modalitiesByMember.get(member.id) || [];
-      const modIds = [...new Set([...(member.modality_id ? [Number(member.modality_id)] : []), ...extraMods.map((x) => x.id)])];
-      const modNames = [...new Set([...(member.modality_name ? [member.modality_name] : []), ...extraMods.map((x) => x.name)])];
-      member.modality_ids = modIds;
-      member.modality_names = modNames;
+      const cls = classesByMember.get(member.id);
+      if (cls && cls.length > 0) {
+        member.class_ids = cls.map((c) => c.id);
+        member.class_names = cls.map((c) => c.name);
+      } else {
+        member.class_ids = EMPTY_LIST;
+        member.class_names = EMPTY_LIST;
+      }
+      const extraMods = modalitiesByMember.get(member.id);
+      if (!extraMods || extraMods.length === 0) {
+        member.modality_ids = member.modality_id ? [Number(member.modality_id)] : EMPTY_LIST;
+        member.modality_names = member.modality_name ? [member.modality_name] : EMPTY_LIST;
+      } else {
+        const modIds = [];
+        const modNames = [];
+        if (member.modality_id) modIds.push(Number(member.modality_id));
+        if (member.modality_name) modNames.push(member.modality_name);
+        for (const x of extraMods) {
+          if (!modIds.includes(x.id)) modIds.push(x.id);
+          if (!modNames.includes(x.name)) modNames.push(x.name);
+        }
+        member.modality_ids = modIds;
+        member.modality_names = modNames;
+      }
     }
     return members;
   }

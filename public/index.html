@@ -839,12 +839,12 @@
             </div>
             <div class="billing-cart-quick-methods">
               <button type="button" class="btn btn-secondary btn-sm" data-cart-pay-method="cash">💵 Confirmar Dinheiro</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-cart-pay-method="credit">💳 Confirmar Crédito</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-cart-pay-method="debit">🏧 Confirmar Débito</button>
               <details class="pix-qr-details" style="margin:0;">
-                <summary style="font-size:12px;">Recebimento Manual (fora da maquininha)</summary>
+                <summary style="font-size:12px;">Outro manual (Pix)</summary>
                 <div class="inline-actions" style="margin-top:6px;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-secondary btn-sm" data-cart-pay-method="pix">💠 Confirmar Pix</button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-cart-pay-method="credit">💳 Confirmar Crédito</button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-cart-pay-method="debit">🏧 Confirmar Débito</button>
                 </div>
               </details>
             </div>
@@ -983,12 +983,12 @@
                       </details>
                       <div id="quickConfirmMethods" class="billing-aside-secondary" role="group" aria-label="Confirmar recebimento por forma de pagamento">
                         <button type="button" class="btn btn-secondary" data-quick-confirm="cash" disabled>💵 Confirmar Dinheiro</button>
+                        <button type="button" class="btn btn-secondary" data-quick-confirm="credit" disabled>💳 Confirmar Crédito</button>
+                        <button type="button" class="btn btn-secondary" data-quick-confirm="debit" disabled>🏧 Confirmar Débito</button>
                         <details class="pix-qr-details" style="grid-column:1 / -1;margin:2px 0 0;">
-                          <summary style="font-size:12.5px;">Recebimento Manual (fora da maquininha)</summary>
+                          <summary style="font-size:12.5px;">Outro recebimento manual (Pix fora da maquininha)</summary>
                           <div class="billing-aside-secondary" style="margin-top:8px;">
                             <button type="button" class="btn btn-secondary" data-quick-confirm="pix" disabled>💠 Confirmar Pix</button>
-                            <button type="button" class="btn btn-secondary" data-quick-confirm="credit" disabled>💳 Confirmar Crédito</button>
-                            <button type="button" class="btn btn-secondary" data-quick-confirm="debit" disabled>🏧 Confirmar Débito</button>
                           </div>
                         </details>
                       </div>
@@ -3321,12 +3321,14 @@
         <button type="button" id="btnDayPassCash" class="btn btn-success btn-block daypass-cash-btn">
           💵 Receber com dinheiro manualmente · R$ 20,00
         </button>
+        <div class="inline-actions" style="gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-day-pass-manual="credit">💳 Confirmar Crédito manual</button>
+          <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-day-pass-manual="debit">🏧 Confirmar Débito manual</button>
+        </div>
         <details class="pix-qr-details" style="margin:2px 0 0;">
-          <summary style="font-size:12.5px;">Recebimento manual fora da maquininha (Pix / Cartão)</summary>
+          <summary style="font-size:12.5px;">Outro recebimento manual (Pix fora da maquininha)</summary>
           <div class="inline-actions" style="margin-top:8px;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn btn-secondary btn-sm" data-day-pass-manual="pix">💠 Confirmar Pix manual</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-day-pass-manual="credit">💳 Confirmar Crédito manual</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-day-pass-manual="debit">🏧 Confirmar Débito manual</button>
           </div>
         </details>
       </div>
