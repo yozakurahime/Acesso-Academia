@@ -492,8 +492,8 @@ export class ControlIdClient {
   }
 
   /**
-   * Sincroniza o relogio do leitor Control iD com o horario do servidor caso haja desvio.
-   * Trata firmwares que esperam horario local (ex: 8.2.7) e UTC (ex: 8.9.0).
+   * Sincroniza o relogio do leitor Control iD com o horario local (exibido na tela).
+   * Control iD exibe `system_information.time` em UTC na tela quando NTP/UTC+0 esta ativo.
    */
   async syncSystemTime(override = null, maxDriftSec = 30) {
     if (override) return this.forDevice(override).syncSystemTime(null, maxDriftSec);
@@ -502,26 +502,7 @@ export class ControlIdClient {
       return { synced: true, mock: true, diffSec: 0 };
     }
 
-    const info = await this.requestJson('/system_information.fcgi', {});
-    const nowSec = Math.floor(Date.now() / 1000);
-    const diffSec = Number(info?.time || 0) - nowSec;
-    if (Number.isFinite(diffSec) && Math.abs(diffSec) <= maxDriftSec) {
-      return { synced: false, inSync: true, diffSec };
-    }
-
-    // Desabilita NTP para que set_system_time.fcgi seja aplicado (evita travamento quando NTP externo falha)
-    await this.requestJson('/set_configuration.fcgi', {
-      ntp: { enabled: '0', timezone: 'UTC-3' },
-    }).catch(() => {});
-
-    const buildPayload = (date, useUtc) => (useUtc ? {
-      day: date.getUTCDate(),
-      month: date.getUTCMonth() + 1,
-      year: date.getUTCFullYear(),
-      hour: date.getUTCHours(),
-      minute: date.getUTCMinutes(),
-      second: date.getUTCSeconds(),
-    } : {
+    const getLocalParts = (date = new Date()) => ({
       day: date.getDate(),
       month: date.getMonth() + 1,
       year: date.getFullYear(),
@@ -529,15 +510,31 @@ export class ControlIdClient {
       minute: date.getMinutes(),
       second: date.getSeconds(),
     });
+    const getWallEpoch = (parts) => Math.floor(
+      Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) / 1000,
+    );
 
-    await this.requestJson('/set_system_time.fcgi', buildPayload(new Date(), false));
-    const afterLocal = await this.requestJson('/system_information.fcgi', {});
-    let finalDiffSec = Number(afterLocal?.time || 0) - Math.floor(Date.now() / 1000);
+    const info = await this.requestJson('/system_information.fcgi', {});
+    const nowWallEpoch = getWallEpoch(getLocalParts(new Date()));
+    const diffSec = Number(info?.time || 0) - nowWallEpoch;
+    if (Number.isFinite(diffSec) && Math.abs(diffSec) <= maxDriftSec) {
+      return { synced: false, inSync: true, diffSec };
+    }
+
+    // Desabilita NTP e fixa UTC+0 para que set_system_time defina exatamente a hora exibida na tela
+    await this.requestJson('/set_configuration.fcgi', {
+      ntp: { enabled: '0', timezone: 'UTC+0' },
+    }).catch(() => {});
+
+    const firstPayload = getLocalParts(new Date());
+    await this.requestJson('/set_system_time.fcgi', firstPayload);
+    const afterFirst = await this.requestJson('/system_information.fcgi', {});
+    let finalDiffSec = Number(afterFirst?.time || 0) - getWallEpoch(getLocalParts(new Date()));
 
     if (Math.abs(finalDiffSec) > 60) {
-      await this.requestJson('/set_system_time.fcgi', buildPayload(new Date(), true));
-      const afterUtc = await this.requestJson('/system_information.fcgi', {});
-      finalDiffSec = Number(afterUtc?.time || 0) - Math.floor(Date.now() / 1000);
+      await this.requestJson('/set_system_time.fcgi', getLocalParts(new Date()));
+      const afterSecond = await this.requestJson('/system_information.fcgi', {});
+      finalDiffSec = Number(afterSecond?.time || 0) - getWallEpoch(getLocalParts(new Date()));
     }
 
     return { synced: true, previousDiffSec: diffSec, diffSec: finalDiffSec };
