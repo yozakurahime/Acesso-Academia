@@ -506,17 +506,133 @@ function renderFinancialSummary(d) {
   }
 
   const staticBox = document.getElementById('stStaticPixBox');
-  const staticKeyEl = document.getElementById('stStaticPixKeyText');
-  const staticTitleEl = document.getElementById('stStaticPixTitle');
-  if (staticBox && staticKeyEl) {
-    if (d?.pixRecipientKey) {
-      staticTitleEl.textContent = d.pixRecipientName ? `Chave Pix — ${d.pixRecipientName}` : 'Chave Pix da Academia';
-      staticKeyEl.textContent = d.pixRecipientKey;
-      staticBox.classList.remove('hidden');
-    } else {
-      staticBox.classList.add('hidden');
+  if (staticBox) staticBox.classList.add('hidden');
+}
+
+function renderOpenItems(d) {
+  const container = document.getElementById('stOpenItemsBox');
+  const changeDetails = document.getElementById('stChangePlanDetails');
+  if (!container) return;
+
+  const m = d?.member || {};
+  const plans = d?.plans || [];
+  const openDebts = d?.openDebts || [];
+  const isPartner = m.partner_provider === 'wellhub' || m.partner_provider === 'totalpass';
+
+  if (isPartner) {
+    const providerLabel = m.partner_provider === 'wellhub' ? 'Wellhub (Gympass)' : 'TotalPass';
+    container.innerHTML = `
+      <div class="st-all-good-card">
+        <strong>Convênio ${esc(providerLabel)} ativo</strong>
+        <p class="muted" style="margin:4px 0 0;">Seu acesso é liberado pelo check-in do aplicativo ${esc(providerLabel)}.</p>
+      </div>`;
+    if (changeDetails) changeDetails.classList.add('hidden');
+    return;
+  }
+
+  if (changeDetails) {
+    changeDetails.classList.remove('hidden');
+    if (!m.plan_id) changeDetails.open = true;
+  }
+
+  const due = m.next_charge?.due || m.valid_until || null;
+  const diffDays = due ? computeValidityDays(due) : null;
+  const isPendingFirst = m.status === 'pending' && Boolean(m.plan_id);
+  const hasOpenMembership = Boolean(m.plan_id) && (
+    isPendingFirst
+    || Boolean(m.next_charge && diffDays != null && diffDays <= 7)
+    || (diffDays != null && diffDays <= 7)
+  );
+
+  const cards = [];
+  if (hasOpenMembership) {
+    const currentPlan = plans.find((p) => Number(p.id) === Number(m.plan_id));
+    const amountCents = Number(m.next_charge?.amount || currentPlan?.price_cents || 0);
+    const planLabel = m.plan_name || currentPlan?.name || 'Mensalidade';
+    const isOverdue = !isPendingFirst && diffDays != null && diffDays < 0;
+    const statusBadge = isPendingFirst
+      ? '<span class="badge badge-pending">1º pagamento pendente</span>'
+      : isOverdue
+        ? `<span class="badge badge-blocked">Vencida há ${Math.abs(diffDays)} dia(s)</span>`
+        : diffDays === 0
+          ? '<span class="badge badge-pending">Vence hoje</span>'
+          : `<span class="badge badge-pending">Vence em ${diffDays} dia(s)</span>`;
+    const dueText = due ? `Vencimento: <strong>${fmtDateBr(due)}</strong>` : 'Aguardando 1º pagamento para liberar acesso';
+
+    cards.push(`
+      <div class="st-open-card ${isOverdue ? 'is-overdue' : ''}" data-open-plan-id="${Number(m.plan_id)}">
+        <div class="st-open-header">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:16px;">Mensalidade em aberto</strong>
+              ${statusBadge}
+            </div>
+            <p class="muted" style="margin:4px 0 0;font-size:13.5px;">${esc(planLabel)} · ${dueText}</p>
+          </div>
+          ${amountCents > 0 ? `<div class="st-open-price">${fmtMoney(amountCents)}</div>` : ''}
+        </div>
+        <div class="st-pay-methods">
+          <button type="button" class="st-pay-method-btn st-pay-method-pix" data-open-pay="pix">
+            <span class="st-pay-method-title">💠 Pagar com Pix</span>
+            <span class="st-pay-method-sub">Libera na hora</span>
+          </button>
+          <button type="button" class="st-pay-method-btn" data-open-pay="card">
+            <span class="st-pay-method-title">💳 Pagar no Cartão</span>
+            <span class="st-pay-method-sub">Crédito 1x</span>
+          </button>
+        </div>
+        <details class="pix-qr-details" style="margin-top:10px;">
+          <summary>Prefere assinatura automática mensal no cartão?</summary>
+          <div style="margin-top:10px;">
+            <label>E-mail (para assinatura no cartão)
+              <input type="email" class="st-open-sub-email" value="${esc(m.email || '')}" placeholder="seu@email.com" autocomplete="email" />
+            </label>
+            <div class="student-action-grid" style="margin-top:8px;">
+              <button type="button" class="btn btn-secondary" data-open-pay="sub">Assinar no cartão</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    `);
+  }
+
+  for (const debt of openDebts) {
+    cards.push(`
+      <div class="st-debt-card">
+        <div class="st-open-header">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong>Saldo pendente</strong>
+              <span class="badge badge-pending">Em aberto</span>
+            </div>
+            <p class="muted" style="margin:4px 0 0;font-size:13px;">${debt.due_date ? `Vencimento: ${fmtDateBr(debt.due_date)}` : 'Saldo registrado na recepção'}${debt.notes ? ` · ${esc(debt.notes)}` : ''}</p>
+            <small class="muted">Procure a recepção para quitar este saldo.</small>
+          </div>
+          <div class="st-open-price">${fmtMoney(debt.remaining_cents)}</div>
+        </div>
+      </div>
+    `);
+  }
+
+  if (!cards.length) {
+    if (m.plan_id && m.valid_until) {
+      cards.push(`
+        <div class="st-all-good-card">
+          <strong>Tudo em dia! ✅</strong>
+          <p class="muted" style="margin:4px 0 0;">Sua mensalidade (${esc(m.plan_name || 'Plano ativo')}) está paga até <strong>${fmtDateBr(m.valid_until)}</strong>.</p>
+        </div>
+      `);
+    } else if (!m.plan_id) {
+      cards.push(`
+        <div class="st-open-card">
+          <strong>Escolha seu plano abaixo para começar</strong>
+          <p class="muted" style="margin:4px 0 0;">Selecione a modalidade, o período e escolha pagar com Pix ou Cartão.</p>
+        </div>
+      `);
     }
   }
+
+  container.innerHTML = cards.join('');
 }
 
 function renderRecentCheckins(d) {
@@ -629,6 +745,7 @@ function renderPortal() {
   renderReferralSection(d);
   renderWorkoutRequestsList(d);
   renderFinancialSummary(d);
+  renderOpenItems(d);
   renderRecentCheckins(d);
   renderWorkouts();
   renderFitness();
@@ -2389,8 +2506,7 @@ async function unmountCardBrick() {
   activeCardBrickController = null;
 }
 
-document.getElementById('btnStCardBrick')?.addEventListener('click', (event) => withBusyButton(event.currentTarget, async () => {
-  if (!validateStudentPaymentSelection()) return;
+async function startPortalCardPayment({ planId = null, classId = null } = {}) {
   const d = studentState.data;
   const publicKey = String(d?.mpPublicKey || '').trim();
   if (!publicKey) {
@@ -2398,8 +2514,6 @@ document.getElementById('btnStCardBrick')?.addEventListener('click', (event) => 
     return;
   }
 
-  const planId = Number(document.getElementById('stPayPlan').value) || null;
-  const classId = Number(document.getElementById('stPayClass')?.value) || null;
   const plan = (d?.plans || []).find((p) => Number(p.id) === Number(planId));
   if (!plan) {
     showToast('Selecione um plano para pagar no cartão.', true);
@@ -2498,40 +2612,51 @@ document.getElementById('btnStCardBrick')?.addEventListener('click', (event) => 
     container.innerHTML = '';
     showToast(err.message, true);
   }
+}
+
+document.getElementById('btnStCardBrick')?.addEventListener('click', (event) => withBusyButton(event.currentTarget, async () => {
+  if (!validateStudentPaymentSelection()) return;
+  const planId = Number(document.getElementById('stPayPlan').value) || null;
+  const classId = Number(document.getElementById('stPayClass')?.value) || null;
+  await startPortalCardPayment({ planId, classId });
 }, 'Carregando...'));
+
+async function startPortalPixPayment({ planId = null, classId = null } = {}) {
+  try {
+    const charge = await api('/api/student/me/pix', {
+      method: 'POST',
+      body: JSON.stringify({ plan_id: planId, class_id: classId }),
+    });
+    studentState.activePixChargeId = charge.id;
+    document.getElementById('stCardBox')?.classList.add('hidden');
+    document.getElementById('stSubBox')?.classList.add('hidden');
+    document.getElementById('stPixBox').classList.remove('hidden');
+    document.getElementById('stPixInfo').textContent = `Valor: ${fmtMoney(charge.amount_cents)} · Aguardando pagamento (verificação automática ativa)`;
+    document.getElementById('stPixCode').value = charge.qr_code || charge.qr_code_text || '';
+    document.getElementById('stPixCopyFeedback')?.classList.add('hidden');
+    const qrImg = document.getElementById('stPixQr');
+    const qrSrc = sanitizeQrImageSrc(charge.qr_base64 || charge.qr_code_base64);
+    if (qrSrc) {
+      qrImg.src = qrSrc;
+      qrImg.classList.remove('hidden');
+    } else {
+      qrImg.src = '';
+      qrImg.classList.add('hidden');
+    }
+    if (charge.id) startPortalPixPolling(charge.id);
+    document.getElementById('stPixBox')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showToast('Pix gerado! Assim que você pagar, confirmaremos automaticamente.');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
 
 document.getElementById('btnStGeneratePix').addEventListener('click', async (e) => {
   if (!validateStudentPaymentSelection()) return;
   await withBusyButton(e.currentTarget, async () => {
-    try {
-      const planId = Number(document.getElementById('stPayPlan').value) || null;
-      const classId = Number(document.getElementById('stPayClass')?.value) || null;
-      const charge = await api('/api/student/me/pix', {
-        method: 'POST',
-        body: JSON.stringify({ plan_id: planId, class_id: classId }),
-      });
-      studentState.activePixChargeId = charge.id;
-      document.getElementById('stCardBox')?.classList.add('hidden');
-      document.getElementById('stSubBox')?.classList.add('hidden');
-      document.getElementById('stPixBox').classList.remove('hidden');
-      document.getElementById('stPixInfo').textContent = `Valor: ${fmtMoney(charge.amount_cents)} · Aguardando pagamento (verificação automática ativa)`;
-      document.getElementById('stPixCode').value = charge.qr_code || charge.qr_code_text || '';
-      document.getElementById('stPixCopyFeedback')?.classList.add('hidden');
-      const qrImg = document.getElementById('stPixQr');
-      const qrSrc = sanitizeQrImageSrc(charge.qr_base64 || charge.qr_code_base64);
-      if (qrSrc) {
-        qrImg.src = qrSrc;
-        qrImg.classList.remove('hidden');
-      } else {
-        qrImg.src = '';
-        qrImg.classList.add('hidden');
-      }
-      if (charge.id) startPortalPixPolling(charge.id);
-      document.getElementById('stPixBox')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      showToast('Pix gerado! Assim que você pagar, confirmaremos automaticamente.');
-    } catch (err) {
-      showToast(err.message, true);
-    }
+    const planId = Number(document.getElementById('stPayPlan').value) || null;
+    const classId = Number(document.getElementById('stPayClass')?.value) || null;
+    await startPortalPixPayment({ planId, classId });
   }, 'Gerando Pix...');
 });
 
@@ -2575,36 +2700,61 @@ document.getElementById('btnStCheckPix').addEventListener('click', async (e) => 
   }, 'Verificando...');
 });
 
+async function startPortalSubscription({ planId = null, classId = null, payerEmail = '', emailInput = null } = {}) {
+  try {
+    const resolvedEmail = String(payerEmail || studentState.data?.member?.email || '').trim();
+    if (!resolvedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedEmail)) {
+      showToast('Informe um e-mail válido no campo acima para criar a assinatura no cartão.', true);
+      emailInput?.focus();
+      return;
+    }
+    const sub = await api('/api/student/me/subscription', {
+      method: 'POST',
+      body: JSON.stringify({ plan_id: planId, class_id: classId, payer_email: resolvedEmail }),
+    });
+    const safeHref = sanitizeHttpUrl(sub.init_point);
+    if (!safeHref) throw new Error('Link de checkout inválido.');
+    document.getElementById('stPixBox')?.classList.add('hidden');
+    document.getElementById('stCardBox')?.classList.add('hidden');
+    const subBox = document.getElementById('stSubBox');
+    subBox.classList.remove('hidden');
+    document.getElementById('stSubInfo').textContent = `Plano: ${sub.reason || 'Assinatura'} · Valor: ${fmtMoney(sub.amount_cents)}`;
+    document.getElementById('stSubLink').href = safeHref;
+    subBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showToast('Link de assinatura criado!');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
 document.getElementById('btnStSubscribeCard').addEventListener('click', async (e) => {
   if (!validateStudentPaymentSelection()) return;
   await withBusyButton(e.currentTarget, async () => {
-    try {
-      const planId = Number(document.getElementById('stPayPlan').value) || null;
-      const classId = Number(document.getElementById('stPayClass')?.value) || null;
-      const payerEmail = document.getElementById('stPayEmail').value.trim() || String(studentState.data?.member?.email || '').trim();
-      if (!payerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail)) {
-        showToast('Informe um e-mail válido no campo acima para criar a assinatura no cartão.', true);
-        document.getElementById('stPayEmail').focus();
-        return;
-      }
-      const sub = await api('/api/student/me/subscription', {
-        method: 'POST',
-        body: JSON.stringify({ plan_id: planId, class_id: classId, payer_email: payerEmail }),
-      });
-      const safeHref = sanitizeHttpUrl(sub.init_point);
-      if (!safeHref) throw new Error('Link de checkout inválido.');
-      document.getElementById('stPixBox')?.classList.add('hidden');
-      document.getElementById('stCardBox')?.classList.add('hidden');
-      const subBox = document.getElementById('stSubBox');
-      subBox.classList.remove('hidden');
-      document.getElementById('stSubInfo').textContent = `Plano: ${sub.reason || 'Assinatura'} · Valor: ${fmtMoney(sub.amount_cents)}`;
-      document.getElementById('stSubLink').href = safeHref;
-      subBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      showToast('Link de assinatura criado!');
-    } catch (err) {
-      showToast(err.message, true);
-    }
+    const planId = Number(document.getElementById('stPayPlan').value) || null;
+    const classId = Number(document.getElementById('stPayClass')?.value) || null;
+    const emailInput = document.getElementById('stPayEmail');
+    await startPortalSubscription({ planId, classId, payerEmail: emailInput.value.trim(), emailInput });
   }, 'Gerando link...');
+});
+
+document.getElementById('stOpenItemsBox')?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-open-pay]');
+  if (!btn) return;
+  const card = btn.closest('[data-open-plan-id]');
+  const planId = Number(card?.dataset.openPlanId) || Number(studentState.data?.member?.plan_id) || null;
+  const mode = btn.dataset.openPay;
+  if (mode === 'pix') {
+    await withBusyButton(btn, () => startPortalPixPayment({ planId }), 'Gerando Pix...');
+  } else if (mode === 'card') {
+    await withBusyButton(btn, () => startPortalCardPayment({ planId }), 'Carregando...');
+  } else if (mode === 'sub') {
+    const emailInput = card?.querySelector('.st-open-sub-email');
+    await withBusyButton(btn, () => startPortalSubscription({
+      planId,
+      payerEmail: emailInput?.value?.trim() || '',
+      emailInput,
+    }), 'Gerando link...');
+  }
 });
 
 loadStudentPortal().catch((err) => showToast(err.message, true));

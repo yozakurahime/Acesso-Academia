@@ -495,12 +495,11 @@ export class StudentPortalService {
        WHERE e.member_id = ?`,
       [Number(memberId)],
     ) || null;
-    const openDebtsCents = Number(
-      this.store.get(
-        "SELECT COALESCE(SUM(amount_cents - paid_cents), 0) AS total FROM member_debts WHERE member_id = ? AND status = 'open'",
-        [Number(memberId)],
-      )?.total || 0,
+    const openDebts = this.store.all(
+      "SELECT id, amount_cents, paid_cents, (amount_cents - paid_cents) AS remaining_cents, due_date, notes FROM member_debts WHERE member_id = ? AND status = 'open' ORDER BY COALESCE(due_date, created_at) ASC, id ASC",
+      [Number(memberId)],
     );
+    const openDebtsCents = openDebts.reduce((sum, d) => sum + Number(d.remaining_cents || 0), 0);
     const nextCharge = this.store.get(
       'SELECT id, due, amount FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due ASC, id ASC LIMIT 1',
       [Number(memberId)],
@@ -528,6 +527,7 @@ export class StudentPortalService {
       },
       plans,
       payments,
+      openDebts,
       modalities,
       enrollments,
       classes,

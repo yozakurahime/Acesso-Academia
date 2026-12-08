@@ -1346,3 +1346,100 @@ details[open] > summary .notices-chevron::before {
   .student-root { --portal-nav-height: 53px; }
   .student-tab-btn { min-height: 44px; flex-direction: row; }
 }
+
+.st-open-items {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.st-open-card,
+.st-all-good-card,
+.st-debt-card {
+  border-radius: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface-2, rgba(255, 255, 255, 0.04));
+}
+
+.st-open-card {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.10), rgba(255, 255, 255, 0.02));
+}
+
+.st-open-card.is-overdue {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: linear-gradient(135deg, rgba(248, 113, 113, 0.12), rgba(255, 255, 255, 0.02));
+}
+
+.st-all-good-card {
+  border-color: rgba(74, 222, 128, 0.4);
+  background: linear-gradient(135deg, rgba(74, 222, 128, 0.10), rgba(255, 255, 255, 0.02));
+}
+
+.st-debt-card {
+  border-color: rgba(251, 146, 60, 0.45);
+  background: linear-gradient(135deg, rgba(251, 146, 60, 0.10), rgba(255, 255, 255, 0.02));
+}
+
+.st-open-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.st-open-price {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.st-pay-methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.st-pay-method-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface, rgba(255, 255, 255, 0.05));
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.st-pay-method-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--portal-bright, #38bdf8);
+}
+
+.st-pay-method-btn.st-pay-method-pix {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.st-pay-method-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.st-pay-method-sub {
+  font-size: 12px;
+  opacity: 0.78;
+}
+
+@media (max-width: 560px) {
+  .st-pay-methods {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
