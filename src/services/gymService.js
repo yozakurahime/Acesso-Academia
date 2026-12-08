@@ -1057,6 +1057,16 @@ export class GymService {
     return this.store.get('SELECT * FROM cash_sessions WHERE id = ?', [session.id]);
   }
 
+  autoCloseCashIfOpen(notes = 'Fechamento automático à meia-noite com saldo esperado.') {
+    const session = this.getCurrentCashSession();
+    if (!session) return null;
+    const mergedNotes = session.notes ? `${session.notes} | ${notes}` : notes;
+    return this.closeCashSession({
+      closing_cents: session.expected_cents,
+      notes: mergedNotes,
+    });
+  }
+
   listCashHistory(limit = 20) {
     return this.store.all('SELECT * FROM cash_sessions ORDER BY id DESC LIMIT ?', [Number(limit)]);
   }

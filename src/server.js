@@ -273,6 +273,14 @@ async function start() {
   };
   cron.schedule('0 0 * * *', () => {
     accessService.emitAccessLog({ midnightReset: true });
+    try {
+      const closed = gymService.autoCloseCashIfOpen();
+      if (closed) {
+        console.log(`[CAIXA CRON] Caixa #${closed.id} fechado automaticamente às 00:00 (esperado/conferido: ${closed.expected_cents} centavos).`);
+      }
+    } catch (err) {
+      console.error('[CAIXA CRON] Erro ao fechar caixa à meia-noite:', err.message);
+    }
   }, { timezone: 'America/Sao_Paulo' });
 
   if (edgeRole !== 'edge') {
