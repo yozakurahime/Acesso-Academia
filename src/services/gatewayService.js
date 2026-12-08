@@ -319,9 +319,13 @@ export class GatewayService {
     const plan = this.store.get('SELECT * FROM plans WHERE id = ?', [effectivePlanId]);
     if (!plan) throw this._badRequest('Selecione um plano para cobrar.');
     const customCents = amount !== null && amount !== undefined && String(amount).trim() !== '' ? Number(amount) : NaN;
+    const discountPct = Math.max(0, Math.min(100, Number(member.discount_percent || 0)));
+    const discountedPlanCents = discountPct > 0
+      ? Math.max(1, Math.round((Number(plan.price_cents) * (100 - discountPct)) / 100))
+      : Number(plan.price_cents);
     const cents = Number.isSafeInteger(customCents) && customCents > 0
       ? customCents
-      : (planChanged ? Number(plan.price_cents) : (charge?.amount ?? Number(plan.price_cents)));
+      : (planChanged ? discountedPlanCents : (charge?.amount ?? discountedPlanCents));
     if (!Number.isSafeInteger(cents) || cents <= 0) throw this._badRequest('Valor da cobrança inválido.');
     return { plan, cents, charge };
   }

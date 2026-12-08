@@ -194,36 +194,74 @@ export class GymService {
         ? 'active'
         : existing.status;
 
-    this.store.run(
-      `UPDATE members
-       SET name = ?, document = ?, phone = ?, email = ?,
-           birth_date = ?, sex = ?, address = ?, emergency_contact = ?, notes = ?,
-           guardian_name = ?, guardian_cpf = ?, guardian_phone = ?, guardian_relationship = ?,
-           modality_id = ?, plan_id = ?, partner_provider = ?, wellhub_id = ?, status = ?,
-           updated_at = datetime('now', 'localtime')
-       WHERE id = ?`,
-      [
-        name,
-        nextDocument,
-        guardianCheck.phone ?? existing.phone,
-        data.email ?? existing.email,
-        nextBirthDate,
-        Object.hasOwn(data, 'sex') ? data.sex || null : existing.sex,
-        data.address ?? existing.address,
-        data.emergency_contact ?? existing.emergency_contact,
-        data.notes ?? existing.notes,
-        guardianCheck.guardian_name,
-        guardianCheck.guardian_cpf,
-        guardianCheck.guardian_phone,
-        guardianCheck.guardian_relationship,
-        Object.hasOwn(data, 'modality_id') ? (data.modality_id ? Number(data.modality_id) : null) : existing.modality_id,
-        Object.hasOwn(data, 'plan_id') ? (data.plan_id ? Number(data.plan_id) : null) : existing.plan_id,
-        nextPartner.partner_provider,
-        nextPartner.wellhub_id,
-        nextStatus,
-        id,
-      ],
-    );
+    const nextDiscountPercent = Object.hasOwn(data, 'discount_percent')
+      ? Math.max(0, Math.min(100, Math.round(Number(data.discount_percent || 0))))
+      : Number(existing.discount_percent || 0);
+    const nextDiscountLabel = nextDiscountPercent > 0
+      ? (Object.hasOwn(data, 'discount_label')
+        ? (String(data.discount_label || '').trim().slice(0, 60) || null)
+        : (existing.discount_label || null))
+      : null;
+
+    this.store.transaction(() => {
+      this.store.run(
+        `UPDATE members
+         SET name = ?, document = ?, phone = ?, email = ?,
+             birth_date = ?, sex = ?, address = ?, emergency_contact = ?, notes = ?,
+             guardian_name = ?, guardian_cpf = ?, guardian_phone = ?, guardian_relationship = ?,
+             modality_id = ?, plan_id = ?, partner_provider = ?, wellhub_id = ?,
+             discount_percent = ?, discount_label = ?, status = ?,
+             updated_at = datetime('now', 'localtime')
+         WHERE id = ?`,
+        [
+          name,
+          nextDocument,
+          guardianCheck.phone ?? existing.phone,
+          data.email ?? existing.email,
+          nextBirthDate,
+          Object.hasOwn(data, 'sex') ? data.sex || null : existing.sex,
+          data.address ?? existing.address,
+          data.emergency_contact ?? existing.emergency_contact,
+          data.notes ?? existing.notes,
+          guardianCheck.guardian_name,
+          guardianCheck.guardian_cpf,
+          guardianCheck.guardian_phone,
+          guardianCheck.guardian_relationship,
+          Object.hasOwn(data, 'modality_id') ? (data.modality_id ? Number(data.modality_id) : null) : existing.modality_id,
+          Object.hasOwn(data, 'plan_id') ? (data.plan_id ? Number(data.plan_id) : null) : existing.plan_id,
+          nextPartner.partner_provider,
+          nextPartner.wellhub_id,
+          nextDiscountPercent,
+          nextDiscountLabel,
+          nextStatus,
+          id,
+        ],
+      );
+
+      // Se o percentual de desconto mudou, recalcula cobrança automática/matrícula em aberto
+      if (nextDiscountPercent !== Number(existing.discount_percent || 0) && !nextPartner.partner_provider) {
+        const planRow = this.store.get(
+          `SELECT p.price_cents
+           FROM plans p
+           WHERE p.id = COALESCE((SELECT plan_id FROM plan_enrollments WHERE member_id = ?), ?)
+           LIMIT 1`,
+          [id, Object.hasOwn(data, 'plan_id') ? (data.plan_id ? Number(data.plan_id) : null) : existing.plan_id],
+        );
+        if (planRow && Number(planRow.price_cents) > 0) {
+          const discountedCents = nextDiscountPercent > 0
+            ? Math.max(1, Math.round((Number(planRow.price_cents) * (100 - nextDiscountPercent)) / 100))
+            : Number(planRow.price_cents);
+          this.store.run(
+            `UPDATE membership_charges
+             SET amount = ?
+             WHERE member_id = ?
+               AND payment_id IS NULL
+               AND COALESCE(source, 'auto') IN ('auto', 'enrollment', 'enrollment_fixed')`,
+            [discountedCents, id],
+          );
+        }
+      }
+    });
 
     return this.getMemberProfile(id);
   }

@@ -407,6 +407,13 @@
                 </div>
                 <p id="mClassHint" class="muted" style="margin:6px 0 0;font-size:13px;"></p>
               </div>
+              <div class="plan-picker" style="margin-top:14px;">
+                <p class="plan-picker-title">Convênio / Desconto fixo</p>
+                <label class="checkbox-label" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" id="mYellotDiscount" />
+                  <span><strong>⚡ Eletroposto Yellot (5% de desconto em todas as mensalidades)</strong></span>
+                </label>
+              </div>
               <div id="mStep2Summary" class="wizard-summary" style="margin-top:14px;"></div>
               <div class="wizard-actions">
                 <button type="button" id="btnMemberStep2Back" class="btn btn-secondary">Voltar</button>
@@ -2614,6 +2621,20 @@
           <label>Contato Emergência <input type="text" id="profEmergency" /></label>
           <label>Endereço <input type="text" id="profAddress" /></label>
           <label>Observações <input type="text" id="profNotes" /></label>
+          <div style="grid-column:1 / -1;border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+            <label class="checkbox-label" style="display:inline-flex;align-items:center;gap:8px;margin:0;cursor:pointer;">
+              <input type="checkbox" id="profYellotDiscount" />
+              <span><strong>⚡ Convênio Eletroposto Yellot (5% de desconto)</strong></span>
+            </label>
+            <div class="inline-actions" style="gap:10px;align-items:center;flex-wrap:wrap;">
+              <label style="margin:0;font-size:12.5px;">Desconto (%)
+                <input type="number" id="profDiscountPercent" min="0" max="100" step="1" value="0" style="width:78px;" />
+              </label>
+              <label style="margin:0;font-size:12.5px;">Convênio
+                <input type="text" id="profDiscountLabel" maxlength="60" placeholder="Ex: Eletroposto Yellot" style="width:180px;" />
+              </label>
+            </div>
+          </div>
           <div id="profGuardianBox" class="hidden" style="grid-column:1 / -1;border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
             <p style="margin:0 0 8px;font-weight:600;font-size:13px;">Responsável Legal (menor de 14 anos)</p>
             <div class="form-grid">

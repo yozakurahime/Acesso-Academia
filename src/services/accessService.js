@@ -1072,6 +1072,7 @@ export class AccessService {
     const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
     const fields = summary
       ? `m.id, m.name, m.document, m.phone, m.access_role, m.partner_provider, m.wellhub_id, m.portal_access_code,
+        COALESCE(m.discount_percent, 0) AS discount_percent, m.discount_label,
         CASE WHEN m.access_role = 'student' THEN e.plan_id END AS plan_id, m.status,
         CASE WHEN m.access_role = 'student' THEN e.ends_on END AS valid_until,
         CASE WHEN m.access_role <> 'student' THEN 'active'
@@ -1189,7 +1190,26 @@ export class AccessService {
     return withoutPortalCredentials(member);
   }
 
-  async createMember({ name, document, phone, email, plan_id, modality_id, class_id, birth_date, sex, address, emergency_contact, notes, guardian_name = null, guardian_cpf = null, guardian_phone = null, guardian_relationship = null, access_role = 'student', partner_provider = null, wellhub_id = null, allow_over_capacity = false }, { backgroundSync = false, allowOverCapacity = false } = {}) {
+  normalizeMemberDiscount(discountPercent, discountLabel = null) {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(discountPercent || 0))));
+    const cleanLabel = pct > 0
+      ? (String(discountLabel || '').trim().slice(0, 60) || null)
+      : null;
+    return { discount_percent: pct, discount_label: cleanLabel };
+  }
+
+  applyMemberDiscount(priceCents, memberOrPercent = null) {
+    const base = Number(priceCents || 0);
+    if (!Number.isFinite(base) || base <= 0) return 0;
+    const pct = typeof memberOrPercent === 'object' && memberOrPercent !== null
+      ? Number(memberOrPercent.discount_percent || 0)
+      : Number(memberOrPercent || 0);
+    if (!Number.isFinite(pct) || pct <= 0) return Math.round(base);
+    const clamped = Math.min(100, Math.max(0, pct));
+    return Math.max(1, Math.round((base * (100 - clamped)) / 100));
+  }
+
+  async createMember({ name, document, phone, email, plan_id, modality_id, class_id, birth_date, sex, address, emergency_contact, notes, guardian_name = null, guardian_cpf = null, guardian_phone = null, guardian_relationship = null, access_role = 'student', partner_provider = null, wellhub_id = null, allow_over_capacity = false, discount_percent = 0, discount_label = null }, { backgroundSync = false, allowOverCapacity = false } = {}) {
     if (!name?.trim()) {
       throw new Error('Nome do aluno e obrigatorio.');
     }
@@ -1227,9 +1247,10 @@ export class AccessService {
           allowOverCapacity: Boolean(allowOverCapacity || allow_over_capacity),
         });
       }
+      const discount = this.normalizeMemberDiscount(discount_percent, discount_label);
       const res = this.store.run(
-        `INSERT INTO members (name, document, phone, email, plan_id, modality_id, birth_date, sex, address, emergency_contact, notes, guardian_name, guardian_cpf, guardian_phone, guardian_relationship, access_role, partner_provider, wellhub_id, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO members (name, document, phone, email, plan_id, modality_id, birth_date, sex, address, emergency_contact, notes, guardian_name, guardian_cpf, guardian_phone, guardian_relationship, access_role, partner_provider, wellhub_id, discount_percent, discount_label, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           name.trim(),
           guardianCheck.document,
@@ -1249,6 +1270,8 @@ export class AccessService {
           access_role,
           partner.partner_provider,
           partner.wellhub_id,
+          discount.discount_percent,
+          discount.discount_label,
           access_role === 'student' && !partner.partner_provider ? 'pending' : 'active',
         ],
       );
@@ -1260,10 +1283,11 @@ export class AccessService {
       if (access_role === 'student' && !partner.partner_provider && chosenPlanId) {
         const plan = this.store.get('SELECT id, price_cents FROM plans WHERE id = ?', [chosenPlanId]);
         if (plan && Number(plan.price_cents) > 0) {
+          const discountedCents = this.applyMemberDiscount(plan.price_cents, discount);
           const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
           this.store.run(
             "INSERT OR IGNORE INTO membership_charges (member_id, due, amount, source) VALUES (?, ?, ?, 'enrollment')",
-            [id, today, plan.price_cents],
+            [id, today, discountedCents],
           );
         }
       }
@@ -1795,7 +1819,8 @@ export class AccessService {
         VALUES (?, ?, ?, ?) ON CONFLICT(member_id) DO UPDATE SET starts_on = excluded.starts_on, ends_on = excluded.ends_on, plan_id = excluded.plan_id`,
       [member.id, plan.id, starts_on, endsOn]);
 
-      if (!member.partner_provider && Number(plan.duration_days) > 1 && Number(plan.price_cents) > 0) {
+      const effectivePlanAmount = this.applyMemberDiscount(plan.price_cents, member);
+      if (!member.partner_provider && Number(plan.duration_days) > 1 && effectivePlanAmount > 0) {
         const openCharge = this.store.get(
           'SELECT id, due, amount, source FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1',
           [member.id],
@@ -1808,29 +1833,29 @@ export class AccessService {
             const nextSource = hasCustomEndsOn
               ? 'enrollment_fixed'
               : (openCharge.source === 'enrollment_fixed' ? 'enrollment' : openCharge.source);
-            if (openCharge.amount !== plan.price_cents || nextSource !== openCharge.source) {
+            if (openCharge.amount !== effectivePlanAmount || nextSource !== openCharge.source) {
               this.store.run(
                 'UPDATE membership_charges SET amount = ?, source = COALESCE(?, source) WHERE id = ?',
-                [plan.price_cents, nextSource, openCharge.id],
+                [effectivePlanAmount, nextSource, openCharge.id],
               );
             }
             createdCharge = {
               id: openCharge.id,
               member_id: member.id,
               due: openCharge.due,
-              amount: plan.price_cents,
+              amount: effectivePlanAmount,
               source: nextSource || 'enrollment',
             };
           } else if (!this.store.get('SELECT id FROM membership_charges WHERE member_id = ? AND due = ?', [member.id, chargeDue])) {
             const ins = this.store.run(
               'INSERT INTO membership_charges (member_id, due, amount, source) VALUES (?, ?, ?, ?)',
-              [member.id, chargeDue, plan.price_cents, desiredEnrollmentChargeSource],
+              [member.id, chargeDue, effectivePlanAmount, desiredEnrollmentChargeSource],
             );
             createdCharge = {
               id: ins.lastInsertRowid,
               member_id: member.id,
               due: chargeDue,
-              amount: plan.price_cents,
+              amount: effectivePlanAmount,
               source: desiredEnrollmentChargeSource,
             };
           }
@@ -1838,17 +1863,17 @@ export class AccessService {
           if (isInitialEnrollmentCharge) {
             // Matrícula nova ainda não paga: mantém a cobrança inicial em aberto para recebimento imediato
             const nextSource = hasCustomEndsOn ? 'enrollment_fixed' : 'enrollment';
-            if (openCharge.amount !== plan.price_cents || nextSource !== openCharge.source) {
+            if (openCharge.amount !== effectivePlanAmount || nextSource !== openCharge.source) {
               this.store.run(
                 'UPDATE membership_charges SET amount = ?, source = ? WHERE id = ?',
-                [plan.price_cents, nextSource, openCharge.id],
+                [effectivePlanAmount, nextSource, openCharge.id],
               );
             }
             createdCharge = {
               id: openCharge.id,
               member_id: member.id,
               due: openCharge.due,
-              amount: plan.price_cents,
+              amount: effectivePlanAmount,
               source: nextSource,
             };
           } else if (endsOn > generateUntil) {
@@ -1869,17 +1894,17 @@ export class AccessService {
               this.store.run('UPDATE point_orders SET membership_charge_id = NULL WHERE membership_charge_id = ?', [openCharge.id]);
               this.store.run('DELETE FROM membership_charges WHERE id = ? AND payment_id IS NULL', [openCharge.id]);
             } else {
-              if (openCharge.amount !== plan.price_cents || targetDue !== openCharge.due) {
+              if (openCharge.amount !== effectivePlanAmount || targetDue !== openCharge.due) {
                 this.store.run(
                   'UPDATE membership_charges SET due = ?, amount = ? WHERE id = ?',
-                  [targetDue, plan.price_cents, openCharge.id],
+                  [targetDue, effectivePlanAmount, openCharge.id],
                 );
               }
               createdCharge = {
                 id: openCharge.id,
                 member_id: member.id,
                 due: targetDue,
-                amount: plan.price_cents,
+                amount: effectivePlanAmount,
                 source: openCharge.source || 'auto',
               };
             }
@@ -1889,13 +1914,13 @@ export class AccessService {
           if (!this.store.get('SELECT id FROM membership_charges WHERE member_id = ? AND due = ?', [member.id, endsOn])) {
             const ins = this.store.run(
               "INSERT INTO membership_charges (member_id, due, amount, source) VALUES (?, ?, ?, 'auto')",
-              [member.id, endsOn, plan.price_cents],
+              [member.id, endsOn, effectivePlanAmount],
             );
             createdCharge = {
               id: ins.lastInsertRowid,
               member_id: member.id,
               due: endsOn,
-              amount: plan.price_cents,
+              amount: effectivePlanAmount,
               source: 'auto',
             };
           }
@@ -2645,7 +2670,13 @@ export class AccessService {
     );
 
     const candidates = this.store.all(
-      `SELECT m.id AS member_id, COALESCE(e.ends_on, m.valid_until) AS due, p.price_cents AS amount
+      `SELECT m.id AS member_id,
+              COALESCE(e.ends_on, m.valid_until) AS due,
+              CASE
+                WHEN COALESCE(m.discount_percent, 0) > 0 AND COALESCE(m.discount_percent, 0) <= 100
+                  THEN MAX(1, CAST(ROUND(p.price_cents * (100 - m.discount_percent) / 100.0) AS INTEGER))
+                ELSE p.price_cents
+              END AS amount
        FROM members m
        JOIN plan_enrollments e ON e.member_id = m.id
        JOIN plans p ON p.id = e.plan_id

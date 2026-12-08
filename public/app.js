@@ -1584,10 +1584,23 @@ function resetBillingResidualState() {
   if (typeof resetSplitBox === 'function') resetSplitBox();
 }
 
+function applyMemberDiscountCents(priceCents, memberOrPercent) {
+  const base = Number(priceCents || 0);
+  if (!Number.isFinite(base) || base <= 0) return 0;
+  const pct = typeof memberOrPercent === 'object' && memberOrPercent !== null
+    ? Number(memberOrPercent.discount_percent || 0)
+    : Number(memberOrPercent || 0);
+  if (!Number.isFinite(pct) || pct <= 0) return Math.round(base);
+  const clamped = Math.min(100, Math.max(0, pct));
+  return Math.max(1, Math.round((base * (100 - clamped)) / 100));
+}
+
 function updatePaymentAmountFromPlan() {
   const planId = Number(document.getElementById('pPlan').value);
   const plan = state.plans.find((p) => p.id === planId);
-  document.getElementById('pAmount').value = plan ? (plan.price_cents / 100).toFixed(2) : '';
+  const member = state.allMembers.find((entry) => entry.id === Number(document.getElementById('pMember').value));
+  const finalCents = plan ? applyMemberDiscountCents(plan.price_cents, member) : 0;
+  document.getElementById('pAmount').value = plan ? (finalCents / 100).toFixed(2) : '';
   state.billingFinalAmountEdited = false;
   renderBillingSummary();
 }
@@ -2629,7 +2642,8 @@ function renderBillingSummary() {
     amountField.value = (charge.amount / 100).toFixed(2);
   } else if (amountField.disabled) {
     const selectedPlan = state.plans.find((entry) => entry.id === Number(planField.value));
-    amountField.value = selectedPlan ? (selectedPlan.price_cents / 100).toFixed(2) : '';
+    const discountedCents = selectedPlan ? applyMemberDiscountCents(selectedPlan.price_cents, member) : 0;
+    amountField.value = selectedPlan ? (discountedCents / 100).toFixed(2) : '';
   }
   planField.disabled = Boolean(charge && !changingPlan);
   amountField.disabled = Boolean(charge && !changingPlan);
@@ -2691,7 +2705,7 @@ function renderBillingSummary() {
           <div class="billing-student-identity">
             <span class="billing-student-avatar" aria-hidden="true">${escapeHtml(memberInitials(member.name))}</span>
             <div class="billing-student-meta">
-              <div><strong>${escapeHtml(member.name)}</strong> <span class="muted">(#${member.id})</span></div>
+              <div><strong>${escapeHtml(member.name)}</strong> <span class="muted">(#${member.id})</span>${Number(member.discount_percent || 0) > 0 ? ` <span class="badge badge-active">⚡ ${escapeHtml(member.discount_label || 'Convênio')} (-${Number(member.discount_percent)}%)</span>` : ''}</div>
               ${member.document ? `<span class="billing-student-cpf">CPF ${escapeHtml(member.document)}</span>` : ''}
             </div>
           </div>
@@ -3945,6 +3959,13 @@ window.openProfile = async (id, options = {}) => {
     document.getElementById('profEmergency').value = m.emergency_contact || '';
     document.getElementById('profAddress').value = m.address || '';
     document.getElementById('profNotes').value = m.notes || '';
+    const profDiscPct = Math.max(0, Math.min(100, Number(m.discount_percent || 0)));
+    const profDiscLabel = m.discount_label || '';
+    if (document.getElementById('profDiscountPercent')) document.getElementById('profDiscountPercent').value = String(profDiscPct);
+    if (document.getElementById('profDiscountLabel')) document.getElementById('profDiscountLabel').value = profDiscLabel;
+    if (document.getElementById('profYellotDiscount')) {
+      document.getElementById('profYellotDiscount').checked = profDiscPct === 5 && (!profDiscLabel || /yellot/i.test(profDiscLabel));
+    }
     if (document.getElementById('profGuardianName')) document.getElementById('profGuardianName').value = m.guardian_name || '';
     if (document.getElementById('profGuardianCpf')) document.getElementById('profGuardianCpf').value = m.guardian_cpf || '';
     if (document.getElementById('profGuardianPhone')) document.getElementById('profGuardianPhone').value = formatPhoneMask(m.guardian_phone || '');
@@ -3967,7 +3988,6 @@ window.openProfile = async (id, options = {}) => {
             : `Vencimento importado: ${fmtDate(enrollment.ends_on)} · Vincule um plano para ativar o acesso.`)
         : 'Sem matrícula cadastrada. Selecione o plano e a data da matrícula.';
     }
-    document.getElementById('profNotes').value = m.notes || '';
 
     renderProfileEnrollments(data);
     renderProfileEnrollmentTable(data);
@@ -4921,6 +4941,8 @@ document.getElementById('profileForm').addEventListener('submit', async (e) => {
           emergency_contact: document.getElementById('profEmergency').value,
           address: document.getElementById('profAddress').value,
           notes: document.getElementById('profNotes').value,
+          discount_percent: Math.max(0, Math.min(100, Number(document.getElementById('profDiscountPercent')?.value || 0))),
+          discount_label: document.getElementById('profDiscountLabel')?.value.trim() || null,
           guardian_name: document.getElementById('profGuardianName')?.value.trim() || null,
           guardian_cpf: document.getElementById('profGuardianCpf')?.value.trim() || null,
           guardian_phone: document.getElementById('profGuardianPhone')?.value.trim() || null,
@@ -6580,6 +6602,8 @@ function updateMemberWizardSummaries() {
   }
 
   const partnerProvider = document.getElementById('mPartnerProvider')?.value || '';
+  const hasYellotDiscount = Boolean(document.getElementById('mYellotDiscount')?.checked) && !partnerProvider;
+  const planFinalCents = plan ? applyMemberDiscountCents(plan.price_cents, hasYellotDiscount ? 5 : 0) : 0;
   const selectionText = partnerProvider
     ? [
         `<strong>Modalidade:</strong> ${escapeHtml(partnerProvider === 'wellhub' ? 'Wellhub (Gympass)' : 'TotalPass (CPF)')}`,
@@ -6588,7 +6612,7 @@ function updateMemberWizardSummaries() {
     : [
         modSelect.value ? `<strong>Modalidade:</strong> ${escapeHtml(modName)}` : '<strong>Modalidade:</strong> Não selecionada',
         plan
-          ? `<strong>Plano:</strong> ${escapeHtml(plan.name)} (${fmtMoney(plan.price_cents)})`
+          ? `<strong>Plano:</strong> ${escapeHtml(plan.name)} (${hasYellotDiscount ? `${fmtMoney(planFinalCents)} · ⚡ Yellot -5%` : fmtMoney(plan.price_cents)})`
           : '<strong>Plano:</strong> Sem plano contratado (bloqueado para entrar)',
       ].join(' · ');
 
@@ -7008,6 +7032,8 @@ async function submitMemberWizard({ addToCart = false, payLater = false, trigger
           plan_id: partnerProvider ? null : selectedPlanId,
           partner_provider: partnerProvider,
           wellhub_id: partnerProvider === 'wellhub' ? wellhubId : null,
+          discount_percent: !partnerProvider && document.getElementById('mYellotDiscount')?.checked ? 5 : 0,
+          discount_label: !partnerProvider && document.getElementById('mYellotDiscount')?.checked ? 'Eletroposto Yellot' : null,
         }),
       });
       resetMemberWizard();
@@ -7049,6 +7075,31 @@ document.getElementById('btnMemberAddToCart')?.addEventListener('click', (e) => 
 
 document.getElementById('btnMemberPayLater')?.addEventListener('click', (e) => {
   submitMemberWizard({ payLater: true, triggerEl: e.currentTarget });
+});
+
+document.getElementById('mYellotDiscount')?.addEventListener('change', () => {
+  updateMemberWizardSummaries();
+});
+
+document.getElementById('profYellotDiscount')?.addEventListener('change', (e) => {
+  const pctEl = document.getElementById('profDiscountPercent');
+  const labelEl = document.getElementById('profDiscountLabel');
+  if (e.currentTarget.checked) {
+    if (pctEl) pctEl.value = '5';
+    if (labelEl && !labelEl.value.trim()) labelEl.value = 'Eletroposto Yellot';
+  } else {
+    if (pctEl && Number(pctEl.value) === 5) pctEl.value = '0';
+    if (labelEl && /yellot/i.test(labelEl.value)) labelEl.value = '';
+  }
+});
+
+document.getElementById('profDiscountPercent')?.addEventListener('input', (e) => {
+  const pct = Number(e.currentTarget.value || 0);
+  const yellotChk = document.getElementById('profYellotDiscount');
+  const labelEl = document.getElementById('profDiscountLabel');
+  if (yellotChk) {
+    yellotChk.checked = pct === 5 && (!labelEl?.value?.trim() || /yellot/i.test(labelEl.value));
+  }
 });
 
 document.getElementById('memberForm').addEventListener('submit', async (e) => {

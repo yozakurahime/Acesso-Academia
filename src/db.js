@@ -1146,6 +1146,8 @@ export class DatabaseStore {
       referred_by_member_id: 'INTEGER',
       parq_risk_flag: 'INTEGER NOT NULL DEFAULT 0',
       parq_answers_json: 'TEXT',
+      discount_percent: 'INTEGER NOT NULL DEFAULT 0',
+      discount_label: 'TEXT',
     });
     this.ensureColumns('body_assessments', {
       abdomen_cm: 'REAL',
@@ -1167,6 +1169,8 @@ export class DatabaseStore {
       referred_by_member_id: 'INTEGER',
       parq_risk_flag: 'INTEGER NOT NULL DEFAULT 0',
       parq_answers_json: 'TEXT',
+      discount_percent: 'INTEGER NOT NULL DEFAULT 0',
+      discount_label: 'TEXT',
     });
     this.ensureColumns('body_assessments', {
       abdomen_cm: 'REAL',

@@ -5,6 +5,7 @@ import { ControlIdClient } from '../src/services/controlIdClient.js';
 import { ToletusClient } from '../src/services/toletusClient.js';
 import { AccessService } from '../src/services/accessService.js';
 import { GymService } from '../src/services/gymService.js';
+import { GatewayService } from '../src/services/gatewayService.js';
 import { WhatsappService } from '../src/services/whatsappService.js';
 
 let cpfSeq = 200000001;
@@ -1549,6 +1550,59 @@ test('savePlanEnrollment ao alterar vencimento de matricula existente nao gera c
   assert.equal(editedNew.charge.due, initialOpen.due);
   assert.equal(editedNew.charge.source, 'enrollment_fixed');
 });
+
+test('desconto fixo de convenio (Eletroposto Yellot 5%) aplica em todas as mensalidades, edicao de perfil e renovacoes', async () => {
+  const { store, service } = await createTestEnv();
+  const gym = new GymService(store);
+  const gw = new GatewayService(store, service, { gymService: gym });
+  const plan = service.createPlan({ name: 'Mensal Yellot', price_cents: 10000, duration_days: 30 });
+  const today = store.get("SELECT date('now', 'localtime') AS d").d;
+
+  // 1) Cadastro novo já com 5% de desconto
+  const m1 = await service.createMember({
+    name: 'Motorista Yellot Novo',
+    document: nextCpf(),
+    plan_id: plan.id,
+    discount_percent: 5,
+    discount_label: 'Eletroposto Yellot',
+  });
+  assert.equal(m1.discount_percent, 5);
+  assert.equal(m1.discount_label, 'Eletroposto Yellot');
+  assert.equal(m1.next_charge?.amount, 9500);
+
+  // Gateway resolve 9500 mesmo se sem cobrança aberta ou ao trocar plano
+  assert.equal(gw.resolveBillableMember(m1, plan.id, null, { allowPlanChange: true }).cents, 9500);
+
+  // Paga a primeira mensalidade e valida que a próxima gerada por syncMembershipCharges sai por 9500
+  await service.recordPayment({
+    member_id: m1.id,
+    plan_id: plan.id,
+    charge_id: m1.next_charge.id,
+    amount_cents: 9500,
+    method: 'pix',
+  }, { requireOpenCash: false });
+  const futureCheckDate = store.get("SELECT date(?, '+25 days') AS d", [today]).d;
+  service.syncMembershipCharges(futureCheckDate);
+  const renewedCharge = store.get('SELECT * FROM membership_charges WHERE member_id = ? AND payment_id IS NULL', [m1.id]);
+  assert.ok(renewedCharge);
+  assert.equal(renewedCharge.amount, 9500);
+
+  // 2) Aluno existente sem desconto recebe Eletroposto Yellot 5% pelo perfil -> recalcula cobrança em aberto
+  const m2 = await service.createMember({
+    name: 'Aluno Adere Yellot Depois',
+    document: nextCpf(),
+    plan_id: plan.id,
+  });
+  assert.equal(m2.next_charge?.amount, 10000);
+  gym.updateMember(m2.id, {
+    name: m2.name,
+    discount_percent: 5,
+    discount_label: 'Eletroposto Yellot',
+  });
+  const updatedOpenCharge = store.get('SELECT * FROM membership_charges WHERE member_id = ? AND payment_id IS NULL', [m2.id]);
+  assert.equal(updatedOpenCharge.amount, 9500);
+});
+
 
 
 
