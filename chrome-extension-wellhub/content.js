@@ -158,40 +158,31 @@
     lastRefreshAt = now;
 
     let clickedAny = false;
+    const isExplicitRefreshEl = (el) => {
+      if (!el || el.disabled || el.getAttribute?.('aria-disabled') === 'true') return false;
+      if (el.closest?.('#oxigenio-wellhub-badge, nav, [role="tablist"]')) return false;
+      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (/^(atualizar|refresh|recarregar)$/.test(txt)) return true;
+      const meta = `${el.getAttribute?.('aria-label') || ''} ${el.getAttribute?.('title') || ''} ${el.getAttribute?.('data-testid') || ''}`.toLowerCase();
+      return meta.includes('atualiz') || meta.includes('refresh') || meta.includes('reload');
+    };
+
     [findPendingCard(), findConfirmedCard()].forEach((card) => {
       if (!card) return;
-      const clickables = [...card.querySelectorAll('button, [role="button"], svg')];
-      const refreshTarget = clickables.find((el) => {
-        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-        if (txt === 'atualizar' || txt === 'refresh' || txt === 'recarregar') return true;
-        const label = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.toLowerCase();
-        if (label.includes('atualiz') || label.includes('refresh') || label.includes('reload')) return true;
-        if (txt) return false;
-        const rect = el.getBoundingClientRect();
-        return rect.width >= 12 && rect.width <= 44 && rect.height >= 12 && rect.height <= 44;
-      });
+      const clickables = [...card.querySelectorAll('button, [role="button"]')];
+      const refreshTarget = clickables.find((el) => isExplicitRefreshEl(el));
       if (refreshTarget) {
-        const btn = refreshTarget.closest('button, [role="button"]') || refreshTarget;
-        if (!btn.disabled) {
-          clickedAny = true;
-          btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-        }
+        clickedAny = true;
+        refreshTarget.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       }
     });
 
-    if (!clickedAny && isClassicWellhub()) {
-      const pageRefresh = [...document.querySelectorAll('button, a, [role="button"]')].find((el) => {
-        if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
-        if (el.closest('#oxigenio-wellhub-badge, nav, [role="tablist"]')) return false;
-        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-        if (/^(atualizar|refresh|recarregar)$/.test(txt)) return true;
-        const label = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.toLowerCase();
-        return label.includes('atualiz') || label.includes('refresh') || label.includes('reload');
-      });
+    if (!clickedAny) {
+      const pageRefresh = [...document.querySelectorAll('button, a, [role="button"]')].find((el) => isExplicitRefreshEl(el));
       if (pageRefresh) {
         clickedAny = true;
         pageRefresh.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-      } else if (performance.now() > Math.max(8000, intervalMs * 2) && now - lastConfirmClickAt > 2500) {
+      } else if (performance.now() > Math.max(7000, intervalMs * 2) && now - lastConfirmClickAt > 3000) {
         location.reload();
       }
     }
