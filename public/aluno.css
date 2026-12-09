@@ -1349,8 +1349,11 @@ details[open] > summary .notices-chevron::before {
 
 .st-open-items {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-top: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .st-open-card,
@@ -1360,6 +1363,17 @@ details[open] > summary .notices-chevron::before {
   padding: 16px;
   border: 1px solid var(--border);
   background: var(--surface-2, rgba(255, 255, 255, 0.04));
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#stTabPayments .pix-qr-details,
+#stTabPayments .form-grid > label,
+#stTabPayments select {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .st-open-card {
