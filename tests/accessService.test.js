@@ -1494,6 +1494,20 @@ test('savePlanEnrollment com vencimento customizado preserva data escolhida ao p
   assert.equal(paid2.member.valid_until, customLongEnd);
   assert.equal(service.getPlanEnrollment(m2.id).ends_on, customLongEnd);
   assert.equal(paid2.payment.enrollment_ends_on, customLongEnd);
+
+  // 3) Matrícula padrão (sem vencimento customizado) -> ao receber cobrança inicial, não soma +30 duas vezes
+  const m3 = await service.createMember({ name: 'Carlos Retorno', document: nextCpf() });
+  const enr3 = await service.savePlanEnrollment(m3.id, { plan_id: plan.id, starts_on: today });
+  assert.equal(enr3.charge?.source, 'enrollment');
+  const expectedEndsOn = enr3.enrollment.ends_on;
+  const paid3 = await service.recordPayment({
+    member_id: m3.id,
+    plan_id: plan.id,
+    amount_cents: plan.price_cents,
+    method: 'cash',
+  }, { requireOpenCash: false, reconcileOpenCharge: true });
+  assert.equal(paid3.member.valid_until, expectedEndsOn);
+  assert.equal(service.getPlanEnrollment(m3.id).ends_on, expectedEndsOn);
 });
 
 test('savePlanEnrollment ao alterar vencimento de matricula existente nao gera cobranca para hoje e sincroniza renovacao em aberto', async () => {

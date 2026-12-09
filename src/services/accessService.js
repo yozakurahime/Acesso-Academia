@@ -2173,19 +2173,28 @@ export class AccessService {
       }
     }
 
-    const isFixedEnrollmentCharge = charge?.source === 'enrollment_fixed' && !planChangedOnReconcile;
     const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
     const enrollment = this.getPlanEnrollment(member.id);
+    const isInitialEnrollmentCharge = !planChangedOnReconcile && (
+      charge?.source === 'enrollment_fixed'
+      || (
+        charge?.source === 'enrollment'
+        && Number(plan.duration_days) > 1
+        && Boolean(enrollment?.ends_on)
+        && enrollment.ends_on > today
+        && enrollment.starts_on >= addDays(today, -3)
+      )
+    );
     const currentDue = [enrollment?.ends_on, member.valid_until]
       .filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
       .sort()
       .pop() || null;
-    const chargeDue = charge?.source !== 'enrollment' && !isFixedEnrollmentCharge && charge?.due && /^\d{4}-\d{2}-\d{2}$/.test(charge.due)
+    const chargeDue = charge?.source !== 'enrollment' && !isInitialEnrollmentCharge && charge?.due && /^\d{4}-\d{2}-\d{2}$/.test(charge.due)
       ? charge.due
       : null;
     const baseDue = chargeDue || currentDue;
     const extendsCurrent = Boolean(baseDue && baseDue >= today);
-    const newValidUntil = isFixedEnrollmentCharge && currentDue && currentDue >= today
+    const newValidUntil = isInitialEnrollmentCharge && currentDue && currentDue >= today
       ? currentDue
       : (extendsCurrent
           ? addDays(baseDue, plan.duration_days)
