@@ -1587,7 +1587,7 @@
           <nav class="settings-nav" id="settingsNav" aria-label="Categorias de configurações">
             <button type="button" class="settings-nav-btn active" data-settings-cat="general">
               <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
-              <span><strong>Geral &amp; Academia</strong><small>Dados, regras e pagamentos</small></span>
+              <span><strong>Geral &amp; Academia</strong><small>Dados, regras e impressora</small></span>
             </button>
             <button type="button" class="settings-nav-btn" data-settings-cat="devices">
               <svg class="icon" aria-hidden="true"><use href="#i-entry"/></svg>
@@ -1621,8 +1621,8 @@
             <section class="panel settings-card" id="settings-general" data-settings-cat="general" data-settings-keywords="academia nome telefone tolerancia antipassback lotacao maxima catraca toletus control id faceid ip porta modo simulado">
               <div class="settings-card-head">
                 <div>
-                  <h3>Dados da Academia &amp; Conexão Padrão</h3>
-                  <p class="muted">Identificação da academia, regras de acesso e credenciais padrão de hardware.</p>
+                  <h3>Dados da Academia &amp; Regras de Acesso</h3>
+                  <p class="muted">Identificação da academia e regras gerais de acesso na catraca.</p>
                 </div>
               </div>
               <form id="settingsForm" class="settings-grouped-form">
@@ -1634,47 +1634,28 @@
                     <label>Tolerância vencimento (dias) <input type="number" id="sTolerance" min="0" /></label>
                     <label>Antipassback (minutos) <input type="number" id="sAntipassback" min="0" value="0" /></label>
                     <label>Lotação máxima (0 = ilimitada) <input type="number" id="sMaxCapacity" min="0" value="0" /></label>
-                    <label style="grid-column: 1 / -1;">Avisos na Tela da Catraca (1 aviso por linha — rodízio automático)
-                      <textarea id="sTurnstileNotices" rows="3" placeholder="Ex.: Sábado aberto das 8h às 14h&#10;Avaliação física toda quarta-feira"></textarea>
-                    </label>
                   </div>
                 </div>
-                <div class="settings-subblock">
-                  <h4>Control iD &amp; Catraca Toletus (Padrão)</h4>
-                  <div class="form-grid">
-                    <label>IP FaceID (Control iD) <input type="text" id="sIp" required /></label>
-                    <label>Porta FaceID <input type="number" id="sPort" required /></label>
-                    <label>Usuário FaceID <input type="text" id="sUser" required /></label>
-                    <label>Senha FaceID <input type="password" id="sPass" /></label>
-                    <label>IP Catraca Toletus <input type="text" id="sToletusIp" required /></label>
-                    <label>Porta Toletus (7878) <input type="number" id="sToletusPort" required /></label>
-                    <label class="checkbox-label"><input type="checkbox" id="sToletusEnabled" /> Usar Catraca Toletus (TCP)</label>
-                    <label class="checkbox-label"><input type="checkbox" id="sMockMode" /> Modo Simulado (sem equipamentos)</label>
+                <details class="pix-qr-details" style="margin-top:4px;">
+                  <summary>Conexão padrão / Modo simulado (Avançado)</summary>
+                  <div class="settings-subblock" style="margin-top:10px;">
+                    <h4>Control iD &amp; Catraca Toletus (Padrão / Fallback)</h4>
+                    <div class="form-grid">
+                      <label>IP FaceID (Control iD) <input type="text" id="sIp" required /></label>
+                      <label>Porta FaceID <input type="number" id="sPort" required /></label>
+                      <label>Usuário FaceID <input type="text" id="sUser" required /></label>
+                      <label>Senha FaceID <input type="password" id="sPass" /></label>
+                      <label>IP Catraca Toletus <input type="text" id="sToletusIp" required /></label>
+                      <label>Porta Toletus (7878) <input type="number" id="sToletusPort" required /></label>
+                      <label class="checkbox-label"><input type="checkbox" id="sToletusEnabled" /> Usar Catraca Toletus (TCP)</label>
+                      <label class="checkbox-label"><input type="checkbox" id="sMockMode" /> Modo Simulado (sem equipamentos)</label>
+                    </div>
                   </div>
-                </div>
+                </details>
                 <div class="settings-form-actions">
                   <button type="submit" class="btn btn-primary">Salvar Configurações</button>
                 </div>
               </form>
-            </section>
-
-            <section class="panel settings-card" id="settings-payment-methods" data-settings-cat="general" data-settings-keywords="formas de pagamento pix dinheiro cartao credito debito link asaas">
-              <div class="settings-card-head">
-                <div>
-                  <h3>Formas de Pagamento</h3>
-                  <p class="muted">Métodos disponíveis no recebimento de mensalidades e vendas no caixa.</p>
-                </div>
-              </div>
-              <form id="pmForm" class="form-grid" style="margin-bottom: 14px;">
-                <input type="text" id="pmName" aria-label="Nome da forma de pagamento" placeholder="Nova forma (ex: Link Asaas)" required />
-                <button type="submit" class="btn btn-primary">Adicionar Forma</button>
-              </form>
-              <div class="table-wrap">
-                <table>
-                  <thead><tr><th>Nome</th><th>Código</th><th>Status</th><th>Ação</th></tr></thead>
-                  <tbody id="pmBody"></tbody>
-                </table>
-              </div>
             </section>
 
             <section class="panel settings-card" id="settings-printer" data-settings-cat="general" data-settings-keywords="impressora recibo cupom termica mp-4200 imprimir automatico">
@@ -1709,10 +1690,11 @@
                     <p class="muted">Testes de comunicação, sincronização biométrica e bloqueio em lote.</p>
                   </div>
                 </div>
-                <div class="inline-actions">
+                <div class="inline-actions" style="flex-wrap:wrap;">
                   <button id="btnTestToletus" class="btn btn-secondary">Testar Toletus</button>
                   <button id="btnTestConn" class="btn btn-secondary">Testar FaceID</button>
                   <button id="btnSyncAllReaders" type="button" class="btn btn-secondary">Sincronizar Faces em Todos Leitores</button>
+                  <button id="btnSyncReaderClocks" type="button" class="btn btn-secondary">Sincronizar Relógios dos Leitores</button>
                   <button id="btnCheckExpired" class="btn btn-warning">Bloquear inadimplentes</button>
                 </div>
               </section>
@@ -1739,6 +1721,23 @@
                 </form>
               </section>
             </div>
+
+            <section class="panel settings-card" id="settings-turnstile-notices" data-settings-cat="devices" data-settings-keywords="avisos tela catraca monitor recados rodizio">
+              <div class="settings-card-head">
+                <div>
+                  <h3>Avisos na Tela da Catraca</h3>
+                  <p class="muted">Mensagens exibidas em rodízio automático no monitor da catraca (1 aviso por linha).</p>
+                </div>
+              </div>
+              <div class="form-stack">
+                <label>Avisos (1 por linha)
+                  <textarea id="sTurnstileNotices" rows="3" placeholder="Ex.: Sábado aberto das 8h às 14h&#10;Avaliação física toda quarta-feira"></textarea>
+                </label>
+                <div class="settings-form-actions">
+                  <button type="button" id="btnSaveTurnstileNotices" class="btn btn-primary">Salvar Avisos da Catraca</button>
+                </div>
+              </div>
+            </section>
 
             <section class="panel settings-card" id="settings-turnstile-themes" data-settings-cat="devices" data-settings-keywords="datas comemorativas natal ano novo goiania goias feriados tema tela catraca automatico manual logo">
               <div class="settings-card-head">
@@ -2238,18 +2237,18 @@
             </section>
 
             <!-- CATEGORIA: PAGAMENTOS & CONVENIOS -->
-            <section class="panel settings-card" id="settings-gateways" data-settings-cat="integrations" data-settings-keywords="pagamentos mercado pago point smart stone pagar.me maquininha pdv webhook">
+            <section class="panel settings-card" id="settings-gateways" data-settings-cat="integrations" data-settings-keywords="pagamentos mercado pago point smart maquininha pdv webhook taxas">
               <div class="settings-card-head">
                 <div>
-                  <h3>Pagamentos (Mercado Pago, Point Smart &amp; Stone)</h3>
-                  <p class="muted">Credenciais de checkout online, maquininha Point Smart, Stone Connect (Pagar.me v5) e webhooks automáticos.</p>
+                  <h3>Pagamentos (Mercado Pago &amp; Point Smart)</h3>
+                  <p class="muted">Credenciais de checkout online, maquininha Point Smart, taxas e webhooks automáticos.</p>
                 </div>
               </div>
               <form id="gatewaysForm" class="settings-grouped-form">
                 <div class="settings-subblock">
                   <h4>Mercado Pago — Online &amp; Maquininha Point</h4>
                   <div class="form-grid">
-                    <label>Provedor da Maquininha (PDV)
+                    <label class="hidden" hidden data-archived-feature="stone-pos">Provedor da Maquininha (PDV)
                       <select id="gwPosProvider">
                         <option value="mercadopago">Mercado Pago Point Smart</option>
                         <option value="stone">Stone Smart POS (Connect / Pagar.me)</option>
@@ -2292,7 +2291,7 @@
                   </div>
                 </div>
 
-                <div class="settings-subblock">
+                <div class="settings-subblock hidden" hidden data-archived-feature="stone-pos">
                   <h4>Stone / Pagar.me (Opcional)</h4>
                   <div class="form-grid">
                     <label>Chave API (Secret Key) <input type="password" id="gwStoneApiKey" placeholder="sk_..." autocomplete="new-password" /></label>
@@ -2306,8 +2305,27 @@
                 </div>
               </form>
               <p class="muted" style="margin-top:10px;font-size:12px;">
-                Webhook Mercado Pago: <code>POST /api/webhooks/mercadopago</code> · Webhook Stone/Pagar.me: <code>POST /api/webhooks/stone</code>.
+                Webhook Mercado Pago: <code>POST /api/webhooks/mercadopago</code>
               </p>
+            </section>
+
+            <section class="panel settings-card" id="settings-payment-methods" data-settings-cat="integrations" data-settings-keywords="formas de pagamento pix dinheiro cartao credito debito link">
+              <div class="settings-card-head">
+                <div>
+                  <h3>Formas de Pagamento no Balcão</h3>
+                  <p class="muted">Métodos disponíveis no recebimento de mensalidades e vendas no caixa.</p>
+                </div>
+              </div>
+              <form id="pmForm" class="form-grid" style="margin-bottom: 14px;">
+                <input type="text" id="pmName" aria-label="Nome da forma de pagamento" placeholder="Nova forma (ex: Link de Pagamento)" required />
+                <button type="submit" class="btn btn-primary">Adicionar Forma</button>
+              </form>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Nome</th><th>Código</th><th>Status</th><th>Ação</th></tr></thead>
+                  <tbody id="pmBody"></tbody>
+                </table>
+              </div>
             </section>
 
             <section class="panel settings-card" id="settings-partners" data-settings-cat="integrations" data-settings-keywords="convenios wellhub gympass totalpass checkin webhook">
@@ -2391,15 +2409,20 @@
             <section class="panel settings-card" id="settings-import" data-settings-cat="system" data-settings-keywords="importar dados sca control id arquivo xls html faces usuarios">
               <div class="settings-card-head">
                 <div>
-                  <h3>Importar Dados (SCA e Control iD)</h3>
-                  <p class="muted">Importe os arquivos exportados do SCA Gerencia (Alunos, Usuários, Professores em .xls/.html) ou puxe os usuários/faces já cadastrados no Control iD.</p>
+                  <h3>Sincronização &amp; Importação (Control iD)</h3>
+                  <p class="muted">Puxe usuários e faces já cadastrados nos leitores Control iD para vincular aos alunos.</p>
                 </div>
               </div>
               <div class="inline-actions" style="flex-wrap: wrap; gap: 12px;">
-                <input type="file" id="scaFileInput" aria-label="Arquivo exportado do SCA" accept=".html,.htm,.xls" />
-                <button id="btnImportSca" type="button" class="btn btn-primary">Importar Arquivo SCA</button>
-                <button id="btnSyncControlIdUsers" type="button" class="btn btn-secondary">Puxar Usuários/Faces do Control iD</button>
+                <button id="btnSyncControlIdUsers" type="button" class="btn btn-primary">Puxar Usuários/Faces do Control iD</button>
               </div>
+              <details class="pix-qr-details" style="margin-top:12px;">
+                <summary>Importação legada (Arquivo SCA .xls / .html)</summary>
+                <div class="inline-actions" style="flex-wrap: wrap; gap: 12px; margin-top:10px;">
+                  <input type="file" id="scaFileInput" aria-label="Arquivo exportado do SCA" accept=".html,.htm,.xls" />
+                  <button id="btnImportSca" type="button" class="btn btn-secondary">Importar Arquivo SCA</button>
+                </div>
+              </details>
               <p id="importResult" class="muted" style="margin-top: 10px;"></p>
             </section>
 

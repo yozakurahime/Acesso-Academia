@@ -15,6 +15,41 @@ document.getElementById('btnSyncAllReaders')?.addEventListener('click', async (e
   });
 });
 
+document.getElementById('btnSyncReaderClocks')?.addEventListener('click', async (e) => {
+  await withLoading(e.currentTarget, async () => {
+    try {
+      const res = await api('/api/devices/readers/sync-clocks', { method: 'POST' });
+      const okCount = (res.results || []).filter((r) => r.ok).length;
+      const errCount = (res.results || []).filter((r) => !r.ok).length;
+      showToast(
+        errCount > 0
+          ? `Relógios: ${okCount} sincronizado(s), ${errCount} falha(s).`
+          : `Relógios sincronizados em ${okCount} leitor(es)!`,
+        errCount > 0,
+      );
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
+
+document.getElementById('btnSaveTurnstileNotices')?.addEventListener('click', async (e) => {
+  await withLoading(e.currentTarget, async () => {
+    try {
+      await api('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          turnstile_notices: document.getElementById('sTurnstileNotices')?.value || '',
+        }),
+      });
+      showToast('Avisos da catraca salvos!');
+      await loadSettings();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
+
 async function loadRbacUsers() {
   const body = document.getElementById('rbacUsersBody');
   if (!body) return;

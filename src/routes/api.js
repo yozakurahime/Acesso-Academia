@@ -1925,6 +1925,28 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   );
 
   router.post(
+    '/devices/readers/sync-clocks',
+    requireAdmin,
+    handle(async (_req, res) => {
+      if (!controlId || typeof controlId.syncSystemTime !== 'function') {
+        return res.status(400).json({ error: 'Cliente Control iD indisponível.' });
+      }
+      const readers = deviceService.listReaders({ includeSecret: true })
+        .filter((r) => r.active && r.brand === 'controlid' && r.ip);
+      const results = [];
+      for (const r of readers) {
+        try {
+          const out = await controlId.syncSystemTime(r);
+          results.push({ id: r.id, name: r.name, ip: r.ip, ok: true, ...out });
+        } catch (err) {
+          results.push({ id: r.id, name: r.name, ip: r.ip, ok: false, error: err.message });
+        }
+      }
+      res.json({ ok: results.every((x) => x.ok), count: results.length, results });
+    }),
+  );
+
+  router.post(
     '/devices/readers/apply-distance',
     requireAdmin,
     handle(async (req, res) => {
