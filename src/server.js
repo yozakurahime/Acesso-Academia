@@ -162,7 +162,7 @@ async function start() {
     '/pagar.html', '/foto-faceid.html',
     '/landing', '/landing/', '/landing.html',
     '/styles.css', '/exercises.js', '/exercise-catalog.js', '/js/name-autocorrect.js', '/oxigenio.jpg',
-    '/manifest.json', '/sw.js', '/favicon.ico',
+    '/manifest.json', '/sw.js', '/favicon.ico', '/robots.txt', '/sitemap.xml',
   ]);
   app.use((req, res, next) => {
     const isAlunoPath = req.path === '/aluno' || req.path === '/aluno/' || req.path === '/aluno.html';
@@ -230,6 +230,28 @@ async function start() {
   app.use(['/new_user_identified.fcgi', '/device_is_alive.fcgi'], (req, _res, next) => {
     if (req.method === 'POST') req.url = `/api${req.path}`;
     next();
+  });
+  app.get('/robots.txt', (_req, res) => {
+    res.type('text/plain; charset=utf-8').setHeader('Cache-Control', 'public, max-age=86400');
+    res.send([
+      'User-agent: *',
+      'Allow: /',
+      'Allow: /matricula',
+      'Allow: /aluno',
+      'Disallow: /api/',
+      'Sitemap: https://academiaoxigenio.com/sitemap.xml',
+      '',
+    ].join('\n'));
+  });
+  app.get('/sitemap.xml', (_req, res) => {
+    res.type('application/xml; charset=utf-8').setHeader('Cache-Control', 'public, max-age=86400');
+    const lastmod = new Date().toISOString().slice(0, 10);
+    res.send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://academiaoxigenio.com/</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://academiaoxigenio.com/matricula</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://academiaoxigenio.com/aluno</loc><lastmod>${lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+</urlset>`);
   });
   app.get('/favicon.ico', (_req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=86400');
