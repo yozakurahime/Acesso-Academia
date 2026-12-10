@@ -56,6 +56,7 @@ export class ToletusClient {
     this._wsStartPromise = null;
     this._wsClients = new Map();
     this._ipToSerial = new Map();
+    this.onLiteNet3Message = null;
     this._wsWaiters = new Map();
     this._wsConnectPromises = new Map();
     this._liteNet3State = new Map();
@@ -692,6 +693,20 @@ export class ToletusClient {
     if (!msg || typeof msg !== 'object') return;
     const targetIp = this._findIpBySerial(serial) || remoteIp;
     if (!targetIp) return;
+
+    if (typeof this.onLiteNet3Message === 'function') {
+      try {
+        this.onLiteNet3Message({
+          at: new Date().toISOString(),
+          serial: serial || '-',
+          ip: targetIp,
+          message: msg,
+          raw: rawText,
+        });
+      } catch {
+        // Logger must never break message handling.
+      }
+    }
 
     const notif = String(msg.notification || '').trim().toLowerCase();
     if (notif === 'passage' || notif === 'timeout') {

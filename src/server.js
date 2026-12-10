@@ -55,9 +55,15 @@ async function start() {
   const toletus = new ToletusClient(() => store.getSettings());
   if (process.env.NODE_ENV !== 'test') {
     const ln3LogPath = path.join(dataDir, 'litenet3-disconnects.log');
+    const ln3EventsLogPath = path.join(dataDir, 'litenet3-events.log');
     toletus.onDisconnect = (ev) => {
       const line = `[${ev.at}] serial=${ev.serial} ip=${ev.ip || '-'}:${ev.port || '-'} uptime=${ev.uptimeSec}s reason=${ev.reason}\n`;
       fs.promises.appendFile(ln3LogPath, line).catch(() => {});
+    };
+    toletus.onLiteNet3Message = (ev) => {
+      const localAt = new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+      const line = `[${localAt}] serial=${ev.serial} ip=${ev.ip || '-'} msg=${String(ev.raw || '').replace(/\r?\n/g, ' ')}\n`;
+      fs.promises.appendFile(ln3EventsLogPath, line).catch(() => {});
     };
   }
   const accessService = new AccessService(store, controlId, toletus);
