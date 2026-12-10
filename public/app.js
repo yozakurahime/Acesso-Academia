@@ -3916,15 +3916,22 @@ window.openProfile = async (id, options = {}) => {
     const photoEmpty = document.getElementById('profPhotoEmpty');
     photoImg.classList.add('hidden');
     photoEmpty.classList.remove('hidden');
-    photoImg.onload = () => {
-      photoImg.classList.remove('hidden');
-      photoEmpty.classList.add('hidden');
-    };
-    photoImg.onerror = () => {
-      photoImg.classList.add('hidden');
-      photoEmpty.classList.remove('hidden');
-    };
-    photoImg.src = `/api/members/${id}/photo?t=${Date.now()}`;
+    const canHavePhoto = Boolean(m.profile_photo) || Boolean(m.has_photo) || (Boolean(m.face_registered) && Boolean(m.controlid_user_id));
+    if (canHavePhoto) {
+      photoImg.onload = () => {
+        photoImg.classList.remove('hidden');
+        photoEmpty.classList.add('hidden');
+      };
+      photoImg.onerror = () => {
+        photoImg.classList.add('hidden');
+        photoEmpty.classList.remove('hidden');
+      };
+      photoImg.src = `/api/members/${id}/photo?t=${Date.now()}`;
+    } else {
+      photoImg.onload = null;
+      photoImg.onerror = null;
+      photoImg.removeAttribute('src');
+    }
 
     document.getElementById('profName').value = m.name || '';
     document.getElementById('profDoc').value = formatCpfMask(m.document || '');
