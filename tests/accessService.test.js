@@ -1617,6 +1617,41 @@ test('desconto fixo de convenio (Eletroposto Yellot 5%) aplica em todas as mensa
   assert.equal(updatedOpenCharge.amount, 9500);
 });
 
+test('createMember evita colisao de controlid_user_id e registerFace bloqueia rosto duplicado com status 409', async () => {
+  const { store, service, controlId } = await createTestEnv();
+  const m1 = await service.createMember({ name: 'Dono Original Face', document: nextCpf() });
+  const futureNextId = m1.id + 1;
+  // Simula cenário legado onde m1 já ocupa o controlid_user_id igual ao próximo id sequencial
+  store.run('UPDATE members SET controlid_user_id = ? WHERE id = ?', [futureNextId, m1.id]);
+
+  const m2 = await service.createMember({ name: 'Novo Aluno Sem Colisao', document: nextCpf() });
+  assert.equal(m2.id, futureNextId);
+  assert.notEqual(m2.controlid_user_id, futureNextId);
+  assert.ok(m2.controlid_user_id > futureNextId);
+
+  // Índice único impede duplicidade direta no banco
+  assert.throws(() => {
+    store.run('UPDATE members SET controlid_user_id = ? WHERE id = ?', [futureNextId, m2.id]);
+  });
+
+  // Rosto duplicado no leitor retorna 409 e não marca face_registered = 1
+  const origUpload = controlId.uploadUserFace.bind(controlId);
+  controlId.uploadUserFace = async () => {
+    const err = new Error(`Rosto já cadastrado no leitor (ID ${futureNextId}).`);
+    err.matchUserId = futureNextId;
+    throw err;
+  };
+  const fakeJpg = Buffer.from('ffd8ffe000104a46494600010101004800480000ffd9', 'hex').toString('base64');
+  await assert.rejects(
+    () => service.registerFace(m2.id, fakeJpg),
+    (err) => err?.statusCode === 409 && err?.matchUserId === futureNextId && err.message.includes('Dono Original Face'),
+  );
+  const m2After = service.getMember(m2.id);
+  assert.equal(m2After.face_registered, 0);
+  assert.ok(String(m2After.last_sync_error || '').includes('Dono Original Face'));
+  controlId.uploadUserFace = origUpload;
+});
+
 
 
 

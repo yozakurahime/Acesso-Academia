@@ -1366,6 +1366,16 @@ export class DatabaseStore {
       );
       CREATE INDEX IF NOT EXISTS idx_member_referrals_referrer ON member_referrals(referrer_member_id, status);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_members_referral_code ON members(referral_code);
+      UPDATE members
+      SET controlid_user_id = NULL,
+          face_registered = 0,
+          last_sync_error = 'Vínculo facial desvinculado por colisão de ID com outro aluno; recadastrar FaceID.'
+      WHERE controlid_user_id IS NOT NULL
+        AND id NOT IN (
+          SELECT MIN(id) FROM members WHERE controlid_user_id IS NOT NULL GROUP BY controlid_user_id
+        );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_members_controlid_user_id_unique
+        ON members(controlid_user_id) WHERE controlid_user_id IS NOT NULL;
     `);
 
     // Mantém os importadores e chamadas legadas de plano em compatibilidade.

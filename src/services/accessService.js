@@ -1295,7 +1295,8 @@ export class AccessService {
       const id = res.lastInsertRowid;
       if (modalityId !== null) this.store.run('INSERT OR IGNORE INTO member_modalities (member_id, modality_id) VALUES (?, ?)', [id, modalityId]);
       if (classId !== null) this.store.run('INSERT OR IGNORE INTO class_enrollments (class_id, member_id) VALUES (?, ?)', [classId, id]);
-      this.store.run('UPDATE members SET controlid_user_id = ? WHERE id = ?', [id, id]);
+      const freeDeviceId = this._allocateFreeControlIdUserId(id, id);
+      this.store.run('UPDATE members SET controlid_user_id = ? WHERE id = ?', [freeDeviceId, id]);
       const chosenPlanId = partner.partner_provider ? null : (plan_id ? Number(plan_id) : null);
       if (access_role === 'student' && !partner.partner_provider && chosenPlanId) {
         const plan = this.store.get('SELECT id, price_cents FROM plans WHERE id = ?', [chosenPlanId]);
@@ -1318,6 +1319,24 @@ export class AccessService {
       await this.trySyncMemberToDevice(member);
     }
     return this.getMemberSummary(memberId);
+  }
+
+  _allocateFreeControlIdUserId(preferredId, excludeMemberId = null) {
+    const start = Number(preferredId) > 0 ? Math.floor(Number(preferredId)) : 1;
+    const exclude = Number(excludeMemberId || 0);
+    const conflict = this.store.get(
+      'SELECT id FROM members WHERE controlid_user_id = ? AND id <> ? LIMIT 1',
+      [start, exclude],
+    );
+    if (!conflict) return start;
+    const row = this.store.get(
+      'SELECT MAX(COALESCE(controlid_user_id, 0)) AS max_cid, MAX(id) AS max_id FROM members',
+    );
+    let candidate = Math.max(start, Number(row?.max_cid || 0), Number(row?.max_id || 0)) + 1;
+    while (this.store.get('SELECT id FROM members WHERE controlid_user_id = ? AND id <> ? LIMIT 1', [candidate, exclude])) {
+      candidate += 1;
+    }
+    return candidate;
   }
 
   scheduleMemberSync(member, options = {}) {
@@ -1353,7 +1372,7 @@ export class AccessService {
     }
     const allowed = !this.getAccessDenial(member);
     try {
-      const deviceId = member.controlid_user_id || member.id;
+      const deviceId = member.controlid_user_id || this._allocateFreeControlIdUserId(member.id, member.id);
       this._invalidateDeviceUserCache(deviceId);
       if (this.store.get('SELECT id FROM members WHERE controlid_user_id = ? AND id <> ?', [deviceId, member.id])) {
         throw new Error('ID facial vinculado a outro cadastro. Confira o vínculo no perfil.');
@@ -1418,7 +1437,7 @@ export class AccessService {
     }
 
     if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'cloud') {
-      const deviceUserId = member.controlid_user_id || member.id;
+      const deviceUserId = member.controlid_user_id || this._allocateFreeControlIdUserId(member.id, member.id);
       this.saveLocalPhoto(member.id, buffer);
       this._saveProfilePhotoIfMissing(member.id, buffer);
       this.store.run(
@@ -1429,12 +1448,16 @@ export class AccessService {
       return this.getMember(member.id);
     }
 
-    const syncResult = await this.trySyncMemberToDevice(member);
+    const allocatedMember = member.controlid_user_id
+      ? member
+      : { ...member, controlid_user_id: this._allocateFreeControlIdUserId(member.id, member.id) };
+    const syncResult = await this.trySyncMemberToDevice(allocatedMember);
     if (!syncResult.synced) {
       throw new Error(`Nao foi possivel sincronizar usuario com a catraca: ${syncResult.error}`);
     }
 
-    const deviceUserId = member.controlid_user_id || member.id;
+    const refreshed = this.getMember(member.id);
+    const deviceUserId = refreshed?.controlid_user_id || allocatedMember.controlid_user_id;
     this._invalidateDeviceUserCache(deviceUserId);
     try {
       await this.controlId.uploadUserFace(deviceUserId, buffer);
@@ -1449,6 +1472,10 @@ export class AccessService {
         );
         dupErr.statusCode = 409;
         dupErr.matchUserId = Number(err.matchUserId);
+        this.store.run(
+          "UPDATE members SET face_registered = 0, last_sync_error = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
+          [dupErr.message, member.id],
+        );
         throw dupErr;
       }
       throw err;
@@ -3832,7 +3859,8 @@ export class AccessService {
         [name.trim(), cleanDoc, phone?.trim() || null, expiresAt, expiresAt],
       );
       const id = res.lastInsertRowid;
-      this.store.run('UPDATE members SET controlid_user_id = ? WHERE id = ?', [id, id]);
+      const freeDeviceId = this._allocateFreeControlIdUserId(id, id);
+      this.store.run('UPDATE members SET controlid_user_id = ? WHERE id = ?', [freeDeviceId, id]);
       return id;
     });
 
