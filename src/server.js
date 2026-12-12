@@ -56,11 +56,17 @@ async function start() {
   if (process.env.NODE_ENV !== 'test') {
     const ln3LogPath = path.join(dataDir, 'litenet3-disconnects.log');
     const ln3EventsLogPath = path.join(dataDir, 'litenet3-events.log');
+    const lastSensorBySerial = new Map();
     toletus.onDisconnect = (ev) => {
       const line = `[${ev.at}] serial=${ev.serial} ip=${ev.ip || '-'}:${ev.port || '-'} uptime=${ev.uptimeSec}s reason=${ev.reason}\n`;
       fs.promises.appendFile(ln3LogPath, line).catch(() => {});
     };
     toletus.onLiteNet3Message = (ev) => {
+      if (ev.message?.fetch === 'sensor') {
+        const snap = JSON.stringify(ev.message.data || {});
+        if (lastSensorBySerial.get(ev.serial) === snap) return;
+        lastSensorBySerial.set(ev.serial, snap);
+      }
       const localAt = new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' });
       const line = `[${localAt}] serial=${ev.serial} ip=${ev.ip || '-'} msg=${String(ev.raw || '').replace(/\r?\n/g, ' ')}\n`;
       fs.promises.appendFile(ln3EventsLogPath, line).catch(() => {});
@@ -531,6 +537,17 @@ async function start() {
       }
     }, 1500);
     warmupTimer.unref?.();
+
+    const sensorPollTimer = setInterval(() => {
+      for (const t of deviceService.listTurnstiles()) {
+        if (!t.active || t.driver !== 'toletus') continue;
+        const st = toletus.getConnectionStatus({ ip: t.ip, port: t.port, enabled: true });
+        if (st?.protocol === 'litenet3-ws' && st?.connected) {
+          toletus._sendLiteNet3Json(t.ip, t.port, { fetch: 'sensor' }).catch(() => {});
+        }
+      }
+    }, 30000);
+    sensorPollTimer.unref?.();
   }
 
   let shuttingDown = false;
