@@ -541,7 +541,9 @@ async function start() {
     const sensorPollTimer = setInterval(() => {
       for (const t of deviceService.listTurnstiles()) {
         if (!t.active || t.driver !== 'toletus') continue;
-        const st = toletus.getConnectionStatus({ ip: t.ip, port: t.port, enabled: true });
+        const st = typeof toletus.getTurnstileTelemetry === 'function'
+          ? toletus.getTurnstileTelemetry(t.ip, t.port)
+          : null;
         if (st?.protocol === 'litenet3-ws' && st?.connected) {
           toletus._sendLiteNet3Json(t.ip, t.port, { fetch: 'sensor' }).catch(() => {});
         }
