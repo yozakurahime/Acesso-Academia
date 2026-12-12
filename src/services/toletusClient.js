@@ -1423,6 +1423,13 @@ export class ToletusClient {
         const inverted = typeof override?.inverted === 'boolean' ? override.inverted : false;
         const inMode = freeSide === 'both' || freeSide === 'entry' ? 'free' : 'controls';
         const outMode = freeSide === 'both' || freeSide === 'exit' ? 'free' : 'controls';
+        const isExitTurnstile = String(override?.defaultDirection || '').trim().toLowerCase() === 'exit';
+        const pictoWaitIn = Number.isInteger(override?.pictoWaitIn)
+          ? override.pictoWaitIn
+          : (isExitTurnstile ? 2 : 3);
+        const pictoWaitOut = Number.isInteger(override?.pictoWaitOut)
+          ? override.pictoWaitOut
+          : (isExitTurnstile ? 1 : 3);
         return this._sendLiteNet3Json(cfg.ip, cfg.port, {
           update: 'flow',
           data: {
@@ -1430,8 +1437,8 @@ export class ToletusClient {
             In: inMode,
             Out: outMode,
             frontWait: '0000FF',
-            pictoWaitIn: 3,
-            pictoWaitOut: 3,
+            pictoWaitIn,
+            pictoWaitOut,
           },
         });
       },
