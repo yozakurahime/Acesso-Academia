@@ -264,6 +264,8 @@ async function openChat(phone) {
             mediaHtml = `<img src="${escapeHtml(m.media_url)}" alt="Figurinha" loading="lazy" width="140" height="140" style="max-width:140px;height:auto;display:block;margin-bottom:6px;" />`;
           } else if (m.media_type === 'audio') {
             mediaHtml = `<audio controls preload="none" src="${escapeHtml(m.media_url)}" style="max-width:240px;height:36px;display:block;margin-bottom:6px;"></audio>`;
+          } else {
+            mediaHtml = `<a href="${escapeHtml(m.media_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;gap:6px;margin-bottom:6px;text-decoration:none;">📄 Abrir comprovante / arquivo</a>`;
           }
         }
         const cleanText = String(m.body || '').replace(/^\[ts=\d+\]\s*/i, '');

@@ -310,6 +310,15 @@ export class WhatsappService {
           let audioMimeType = '';
 
           const mediaId = msg.image?.id || msg.document?.id || msg.audio?.id || msg.sticker?.id || null;
+          const declaredType = msg.type === 'image'
+            ? 'image'
+            : msg.type === 'sticker'
+              ? 'sticker'
+              : msg.type === 'audio'
+                ? 'audio'
+                : msg.type === 'document'
+                  ? 'document'
+                  : null;
           if (mediaId) {
             try {
               const dl = await this._downloadMetaMedia(mediaId, settings);
@@ -321,9 +330,22 @@ export class WhatsappService {
                   mediaType = 'audio';
                 } else if (msg.type === 'image' || msg.type === 'sticker' || mimeType.startsWith('image/')) {
                   mediaType = msg.type === 'sticker' ? 'sticker' : 'image';
+                } else if (msg.type === 'document' || mimeType === 'application/pdf' || mimeType.startsWith('application/')) {
+                  mediaType = 'document';
                 }
                 if (mediaType && dl.buffer.length <= 6 * 1024 * 1024) {
-                  const ext = mediaType === 'audio' ? 'ogg' : mediaType === 'sticker' ? 'webp' : 'jpg';
+                  const docOrigName = String(msg.document?.filename || '');
+                  const docExtMatch = docOrigName.match(/\.([a-z0-9]{1,8})$/i);
+                  const docExt = mimeType === 'application/pdf'
+                    ? 'pdf'
+                    : (docExtMatch ? docExtMatch[1].toLowerCase() : 'bin');
+                  const ext = mediaType === 'audio'
+                    ? 'ogg'
+                    : mediaType === 'sticker'
+                      ? 'webp'
+                      : mediaType === 'document'
+                        ? docExt
+                        : (mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg');
                   const mediaDir = path.join(path.dirname(this.store.filePath || path.join(process.cwd(), 'data', 'acesso.sqlite')), 'chat_media');
                   fs.mkdirSync(mediaDir, { recursive: true });
                   const safeName = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
@@ -344,9 +366,17 @@ export class WhatsappService {
             }
           }
 
-          const fallbackText = !incomingText && !mediaUrl && mediaType
-            ? (mediaType === 'image' ? '[Imagem]' : mediaType === 'audio' ? '[Áudio]' : '[Mídia]')
-            : incomingText;
+          const effectiveMediaType = mediaType || declaredType;
+          const docFileLabel = msg.document?.filename ? ` (${msg.document.filename})` : '';
+          const fallbackText = !incomingText && !mediaUrl && effectiveMediaType
+            ? (effectiveMediaType === 'image'
+              ? '[Imagem]'
+              : effectiveMediaType === 'audio'
+                ? '[Áudio]'
+                : effectiveMediaType === 'document'
+                  ? `[Documento${docFileLabel}]`
+                  : '[Mídia]')
+            : (incomingText || (effectiveMediaType === 'document' && msg.document?.filename ? `📄 ${msg.document.filename}` : ''));
 
           let savedChatMsg = null;
           if ((fallbackText || mediaUrl) && this.onBotMessage?.recordChatMessage) {
@@ -606,11 +636,13 @@ export class WhatsappService {
             || msg.message?.documentWithCaptionMessage?.message
             || msg.message;
           const imageMsg = content?.imageMessage;
+          const docMsg = content?.documentMessage;
           const stickerMsg = content?.stickerMessage || content?.lottieStickerMessage?.message?.stickerMessage;
           const audioMsg = content?.audioMessage;
           const incomingText = content?.conversation
             || content?.extendedTextMessage?.text
             || imageMsg?.caption
+            || docMsg?.caption
             || content?.videoMessage?.caption
             || '';
 
@@ -619,13 +651,20 @@ export class WhatsappService {
           let audioBuffer = null;
           let audioMimeType = '';
 
+          const docOrigName = String(docMsg?.fileName || '');
+          const docExtMatch = docOrigName.match(/\.([a-z0-9]{1,8})$/i);
+          const docExt = docMsg?.mimetype === 'application/pdf'
+            ? 'pdf'
+            : (docExtMatch ? docExtMatch[1].toLowerCase() : 'bin');
           const mediaTarget = imageMsg
             ? { type: 'image', obj: imageMsg, ext: 'jpg' }
-            : stickerMsg
-              ? { type: 'sticker', obj: stickerMsg, ext: stickerMsg.isLottie ? 'tgs' : 'webp' }
-              : audioMsg
-                ? { type: 'audio', obj: audioMsg, ext: 'ogg' }
-                : null;
+            : docMsg
+              ? { type: 'document', obj: docMsg, ext: docExt }
+              : stickerMsg
+                ? { type: 'sticker', obj: stickerMsg, ext: stickerMsg.isLottie ? 'tgs' : 'webp' }
+                : audioMsg
+                  ? { type: 'audio', obj: audioMsg, ext: 'ogg' }
+                  : null;
 
           if (mediaTarget && Number(mediaTarget.obj.fileLength || 0) <= 6 * 1024 * 1024) {
             try {
@@ -649,9 +688,16 @@ export class WhatsappService {
             }
           }
 
+          const docLabel = docOrigName ? ` (${docOrigName})` : '';
           const fallbackText = !incomingText && !mediaUrl && mediaTarget
-            ? (mediaTarget.type === 'sticker' ? '[Figurinha animada]' : mediaTarget.type === 'image' ? '[Imagem]' : '[Áudio]')
-            : incomingText;
+            ? (mediaTarget.type === 'sticker'
+              ? '[Figurinha animada]'
+              : mediaTarget.type === 'image'
+                ? '[Imagem]'
+                : mediaTarget.type === 'document'
+                  ? `[Documento${docLabel}]`
+                  : '[Áudio]')
+            : (incomingText || (mediaTarget?.type === 'document' && docOrigName ? `📄 ${docOrigName}` : ''));
 
           let savedChatMsg = null;
           if ((fallbackText || mediaUrl) && this.onBotMessage?.recordChatMessage) {
@@ -693,7 +739,6 @@ export class WhatsappService {
           }
 
           if (!allowReceipts) continue;
-          const docMsg = content?.documentMessage;
           const mimeType = imageMsg?.mimetype || docMsg?.mimetype || '';
           if (!mimeType.startsWith('image/') && mimeType !== 'application/pdf') continue;
           const declaredLen = Number(imageMsg?.fileLength || docMsg?.fileLength || 0);
