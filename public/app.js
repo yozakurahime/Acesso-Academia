@@ -8171,6 +8171,12 @@ function startPaymentAutoPoll({ type, id, stayOnMember = false, isCart = false, 
     const stillPollingPoint = type === 'point' && Number(activePointWaitOrderId) === Number(id);
     if (Date.now() > paymentPollDeadline || (state.activeTab !== 'billing' && !stillPollingPoint)) {
       stopPaymentAutoPoll();
+      if (stillPollingPoint && Date.now() > paymentPollDeadline) {
+        const statusEl = document.getElementById('pointWaitStatus');
+        if (statusEl) {
+          statusEl.textContent = 'Tempo automático esgotado (2 min). Confira a maquininha e clique em "Verificar agora" ou "Cancelar cobrança".';
+        }
+      }
       return;
     }
     try {
