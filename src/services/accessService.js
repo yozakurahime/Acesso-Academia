@@ -525,11 +525,14 @@ export class AccessService {
     const createdMembers = [];
     const seenMemberIds = new Set();
 
+    const uiLabelRegex = /^(?:tempo restante.*|restante para confirmar|expira em.*|check-ins?\s+(?:confirmados?|validados?|pendentes?|para\s+(?:confirmar|validar))|validados hoje|aguardando\s+(?:confirmacao|validacao)|confirmar\s+check-?in|validar\s+check-?in|nenhum check-?in.*)$/i;
+
     for (const rawItem of list) {
       const name = String(rawItem?.name || '').trim();
       const wellhubId = String(rawItem?.wellhub_id || '').trim() || null;
       const cpfRaw = String(rawItem?.cpf || rawItem?.document || '').replace(/\D/g, '');
       if (!name && !wellhubId && !cpfRaw) continue;
+      if (name && uiLabelRegex.test(normalizeName(name))) continue;
 
       let member = targetProvider === 'wellhub' && wellhubId
         ? partnerService.findMemberByPartner('wellhub', wellhubId)

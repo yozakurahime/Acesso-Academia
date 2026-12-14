@@ -189,7 +189,7 @@
   }
 
   const WELLHUB_TIME_REGEX = /^(?:\d{1,2}\s+de\s+[a-zç.]+(?:\s+de\s+\d{4})?\s*,?\s*\d{1,2}[h:]\d{2}(?::\d{2})?|\d{2}\/\d{2}(?:\/\d{2,4})?(?:\s+(?:[àa]s\s+)?)?\d{1,2}:\d{2}(?::\d{2})?|\d{1,2}:\d{2}(?::\d{2})?|hoje\s*,?\s*\d{1,2}[h:]\d{2}|validado\s+[àa]s\s+\d{1,2}[h:]\d{2}|h[áa]\s+\d+\s+(?:min|minuto|minutos|seg|segundos?)|agora(?:\s+mesmo)?)$/i;
-  const WELLHUB_HEADER_IGNORE = /^(check-ins confirmados|check-ins validados|check-ins para confirmar|check-ins para validar|validados hoje|ver check-ins de hoje|hist[oó]rico de check-ins|hist[oó]rico|atualizar|refresh|recarregar|confirmar|validar|aceitar|validado|confirmado|aprovado|pendente|aguardando|nenhum check-in.*|atualize para novos check-ins|\d+)$/i;
+  const WELLHUB_HEADER_IGNORE = /^(check-ins confirmados|check-ins validados|check-ins para confirmar|check-ins para validar|validados hoje|ver check-ins de hoje|hist[oó]rico de check-ins|hist[oó]rico|atualizar|refresh|recarregar|confirmar|validar|aceitar|validado|confirmado|aprovado|pendente|aguardando|aguardando confirma[çc][aã]o|tempo restante.*|restante para confirmar|expira em.*|nenhum check-in.*|atualize para novos check-ins|\d+)$/i;
 
   function isTodayBrText(txt) {
     const low = String(txt || '').toLowerCase().trim();
