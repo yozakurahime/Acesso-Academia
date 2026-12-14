@@ -108,3 +108,34 @@ test('POST /api/whatsapp/webhook valida x-hub-signature-256 contra req.rawBody',
   assert.deepEqual(await okRes.json(), { ok: true });
   assert.deepEqual(handledPayload, { object: 'whatsapp_business_account', entry: [] });
 });
+
+test('PUT /api/settings persiste whatsapp_bot_context e whatsapp_bot_enabled para GET /api/whatsapp/bot-context', async (context) => {
+  const store = await DatabaseStore.create(null);
+  const app = express();
+  app.use(express.json());
+  app.use('/api', createApiRouter({ store }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  context.after(() => server.close());
+
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const customContext = 'Contexto personalizado da Academia Oxigênio.';
+  const putRes = await fetch(`${base}/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      whatsapp_bot_enabled: '1',
+      whatsapp_bot_context: customContext,
+    }),
+  });
+  assert.equal(putRes.status, 200);
+
+  const getRes = await fetch(`${base}/whatsapp/bot-context`);
+  assert.equal(getRes.status, 200);
+  const data = await getRes.json();
+  assert.equal(data.enabled, true);
+  assert.equal(data.isCustom, true);
+  assert.equal(data.context, customContext);
+});
+

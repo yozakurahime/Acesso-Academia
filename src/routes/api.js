@@ -87,6 +87,8 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'pix_recipient_key',
   'whatsapp_receipt_enabled',
   'whatsapp_receipt_auto_approve',
+  'whatsapp_bot_enabled',
+  'whatsapp_bot_context',
   'whatsapp_provider',
   'whatsapp_meta_phone_number_id',
   'whatsapp_meta_access_token',
