@@ -1470,6 +1470,7 @@ export class GatewayService {
               {
                 reconcileOpenCharge: true,
                 exactCharge: Boolean(item.charge_id),
+                allowDiscount: true,
                 onRecorded: (recordedId) => {
                   if (!firstPaymentId) firstPaymentId = recordedId;
                 },
@@ -1507,6 +1508,7 @@ export class GatewayService {
             {
               reconcileOpenCharge: true,
               exactCharge: Boolean(item.charge_id),
+              allowDiscount: true,
               autoPrint: true,
               onRecorded: (recordedId) => {
                 if (!firstPaymentId) firstPaymentId = recordedId;

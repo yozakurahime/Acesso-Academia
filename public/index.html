@@ -810,6 +810,21 @@
             </div>
           </div>
           <div id="billingCartItems" class="billing-cart-items"></div>
+          <div id="billingCartDiscountBar" class="inline-actions" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:10px 0 4px;">
+            <div class="inline-actions" style="flex-wrap:wrap;gap:6px;align-items:center;">
+              <span class="muted" style="font-size:12.5px;font-weight:600;">Desconto no carrinho:</span>
+              <button type="button" class="btn btn-secondary btn-sm" data-cart-discount="flat:10">- R$ 10</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-cart-discount="pct:10">- 10%</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-cart-discount="pct:5">- 5%</button>
+              <select id="cartDiscountType" aria-label="Tipo de desconto no carrinho" style="width:auto;min-width:110px;padding:4px 8px;font-size:12.5px;">
+                <option value="flat">Desconto (R$)</option>
+                <option value="pct">Desconto (%)</option>
+              </select>
+              <input type="number" id="cartDiscountValue" min="0" step="0.01" placeholder="0,00" aria-label="Valor do desconto no carrinho" style="width:92px;padding:4px 8px;font-size:12.5px;" />
+              <button type="button" class="btn btn-secondary btn-sm" data-cart-discount="reset">Valor original</button>
+            </div>
+            <span id="billingCartDiscountInfo" class="muted" style="font-size:12px;"></span>
+          </div>
           <div class="billing-cart-actions">
             <div class="inline-actions" style="flex-wrap:wrap;gap:10px;align-items:center;">
               <div id="cartPointMethodCards" class="billing-method-cards" role="radiogroup" aria-label="Forma de pagamento na maquininha" style="display:grid;grid-template-columns:repeat(3,minmax(130px,1fr));flex:1;min-width:320px;">

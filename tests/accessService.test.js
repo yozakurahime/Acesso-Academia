@@ -1652,6 +1652,40 @@ test('createMember evita colisao de controlid_user_id e registerFace bloqueia ro
   controlId.uploadUserFace = origUpload;
 });
 
+test('recordPaymentSync permite desconto em lote (allowDiscount) conciliando cobranca em aberto', async () => {
+  const { store, service } = await createTestEnv();
+  const mensal = service.listPlans().find((p) => p.name === 'Mensal');
+  const member = await service.createMember({
+    name: 'Aluno Carrinho Desconto',
+    document: nextCpf(),
+    plan_id: mensal.id,
+  });
+  store.run(
+    `INSERT INTO cash_sessions (opening_cents, status) VALUES (0, 'open')`,
+  );
+  store.run(
+    `UPDATE membership_charges SET amount = 15000, source = 'manual' WHERE member_id = ?`,
+    [member.id],
+  );
+
+  const discountedCents = 13500;
+  const res = service.recordPaymentSync(
+    {
+      member_id: member.id,
+      plan_id: mensal.id,
+      amount_cents: discountedCents,
+      method: 'pix',
+      notes: 'Recebimento em lote com desconto',
+    },
+    { requireOpenCash: true, reconcileOpenCharge: true, allowDiscount: true },
+  );
+
+  assert.equal(res.payment.amount_cents, discountedCents);
+  const charge = store.get('SELECT payment_id FROM membership_charges WHERE member_id = ?', [member.id]);
+  assert.equal(charge.payment_id, res.payment.id);
+});
+
+
 
 
 

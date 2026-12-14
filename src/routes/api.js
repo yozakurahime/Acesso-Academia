@@ -2424,7 +2424,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
                 method,
                 notes: item.notes || `Recebimento em lote (${i + 1}/${items.length})`,
               },
-              { requireOpenCash: true, reconcileOpenCharge: true },
+              { requireOpenCash: true, reconcileOpenCharge: true, allowDiscount: true },
             ),
           );
         }

@@ -8691,9 +8691,21 @@ function renderBillingCart() {
   if (!panel || !itemsEl) return;
 
   panel.classList.toggle('hidden', cart.length === 0);
+  if (!cart.length) {
+    const valInput = document.getElementById('cartDiscountValue');
+    if (valInput) valInput.value = '';
+  }
   if (countEl) countEl.textContent = String(cart.length);
   const totalCents = cart.reduce((acc, item) => acc + Number(item.amount_cents || 0), 0);
+  const originalTotalCents = cart.reduce((acc, item) => acc + Number(item.original_amount_cents || item.amount_cents || 0), 0);
   if (totalEl) totalEl.textContent = fmtMoney(totalCents);
+  const discountInfoEl = document.getElementById('billingCartDiscountInfo');
+  if (discountInfoEl) {
+    const diffCents = originalTotalCents - totalCents;
+    discountInfoEl.textContent = diffCents > 0
+      ? `Original: ${fmtMoney(originalTotalCents)} · Desconto: -${fmtMoney(diffCents)}`
+      : '';
+  }
 
   itemsEl.innerHTML = cart
     .map(
@@ -8728,6 +8740,7 @@ function addMemberItemToBillingCart({ member, planId = null, amountCents = null 
     plan_id: plan?.id || member.plan_id || null,
     plan_name: plan?.name || member.plan_name || 'Mensalidade',
     amount_cents: resolvedAmount,
+    original_amount_cents: resolvedAmount,
   };
   if (existingIdx >= 0) state.billingCart[existingIdx] = entry;
   else state.billingCart.push(entry);
@@ -8772,21 +8785,110 @@ document.getElementById('cartPointMethodCards')?.addEventListener('click', (e) =
   selectCartPointMethod(card.dataset.cartPointMethod);
 });
 
+function applyBillingCartDiscount({ type = 'flat', value = 0 } = {}) {
+  const cart = Array.isArray(state.billingCart) ? state.billingCart : [];
+  if (!cart.length) return;
+  cart.forEach((item) => {
+    if (!Number(item.original_amount_cents)) {
+      item.original_amount_cents = Number(item.amount_cents || 0);
+    }
+  });
+  const totalOriginal = cart.reduce((acc, item) => acc + Number(item.original_amount_cents || 0), 0);
+  const numVal = Number(value || 0);
+  if (type === 'reset' || !Number.isFinite(numVal) || numVal <= 0 || totalOriginal <= 0) {
+    cart.forEach((item) => {
+      item.amount_cents = Number(item.original_amount_cents || item.amount_cents || 0);
+    });
+    const valInput = document.getElementById('cartDiscountValue');
+    if (valInput && (type === 'reset' || numVal <= 0)) valInput.value = '';
+    renderBillingCart();
+    return;
+  }
+
+  let targetTotal = totalOriginal;
+  if (type === 'pct') {
+    const pct = Math.min(99.9, Math.max(0, numVal));
+    targetTotal = Math.max(cart.length, Math.round((totalOriginal * (100 - pct)) / 100));
+  } else {
+    const flatCents = Math.round(numVal * 100);
+    targetTotal = Math.max(cart.length, totalOriginal - flatCents);
+  }
+
+  let assigned = 0;
+  for (let i = 0; i < cart.length; i += 1) {
+    const item = cart[i];
+    if (i === cart.length - 1) {
+      item.amount_cents = Math.max(1, targetTotal - assigned);
+    } else {
+      const share = Math.max(1, Math.round((Number(item.original_amount_cents || 0) / totalOriginal) * targetTotal));
+      item.amount_cents = share;
+      assigned += share;
+    }
+  }
+  renderBillingCart();
+}
+
 document.getElementById('billingCartPanel')?.addEventListener('input', (e) => {
+  if (e.target.id === 'cartDiscountValue' || e.target.id === 'cartDiscountType') {
+    const type = document.getElementById('cartDiscountType')?.value || 'flat';
+    const val = Number(document.getElementById('cartDiscountValue')?.value || 0);
+    applyBillingCartDiscount({ type, value: val });
+    return;
+  }
   const input = e.target.closest('[data-cart-amount]');
   if (!input) return;
   const idx = Number(input.dataset.cartAmount);
   if (!Number.isInteger(idx) || !state.billingCart?.[idx]) return;
   const cents = toCents(input.value);
   state.billingCart[idx].amount_cents = Math.max(0, cents);
+  const valInput = document.getElementById('cartDiscountValue');
+  if (valInput) valInput.value = '';
   const totalEl = document.getElementById('billingCartTotal');
   if (totalEl) {
     const sum = state.billingCart.reduce((acc, item) => acc + Number(item.amount_cents || 0), 0);
     totalEl.textContent = fmtMoney(sum);
   }
+  const discountInfoEl = document.getElementById('billingCartDiscountInfo');
+  if (discountInfoEl) {
+    const origSum = state.billingCart.reduce((acc, item) => acc + Number(item.original_amount_cents || item.amount_cents || 0), 0);
+    const curSum = state.billingCart.reduce((acc, item) => acc + Number(item.amount_cents || 0), 0);
+    const diff = origSum - curSum;
+    discountInfoEl.textContent = diff > 0 ? `Original: ${fmtMoney(origSum)} · Desconto: -${fmtMoney(diff)}` : '';
+  }
+});
+
+document.getElementById('billingCartPanel')?.addEventListener('change', (e) => {
+  if (e.target.id === 'cartDiscountType') {
+    const type = e.target.value || 'flat';
+    const val = Number(document.getElementById('cartDiscountValue')?.value || 0);
+    if (val > 0) applyBillingCartDiscount({ type, value: val });
+  }
 });
 
 document.getElementById('billingCartPanel')?.addEventListener('click', async (e) => {
+  const discountBtn = e.target.closest('[data-cart-discount]');
+  if (discountBtn) {
+    const spec = discountBtn.dataset.cartDiscount;
+    const typeEl = document.getElementById('cartDiscountType');
+    const valEl = document.getElementById('cartDiscountValue');
+    if (spec === 'reset') {
+      if (valEl) valEl.value = '';
+      applyBillingCartDiscount({ type: 'reset', value: 0 });
+    } else if (spec === 'flat:10') {
+      const currentTotal = (state.billingCart || []).reduce((acc, item) => acc + Number(item.amount_cents || 0), 0);
+      const originalTotal = (state.billingCart || []).reduce((acc, item) => acc + Number(item.original_amount_cents || item.amount_cents || 0), 0);
+      const nextFlatReais = Math.max(0, (originalTotal - Math.max(state.billingCart.length, currentTotal - 1000)) / 100);
+      if (typeEl) typeEl.value = 'flat';
+      if (valEl) valEl.value = nextFlatReais.toFixed(2);
+      applyBillingCartDiscount({ type: 'flat', value: nextFlatReais });
+    } else if (spec.startsWith('pct:')) {
+      const pct = Number(spec.split(':')[1] || 0);
+      if (typeEl) typeEl.value = 'pct';
+      if (valEl) valEl.value = String(pct);
+      applyBillingCartDiscount({ type: 'pct', value: pct });
+    }
+    return;
+  }
   const rmBtn = e.target.closest('[data-cart-remove]');
   if (rmBtn) {
     state.billingCart.splice(Number(rmBtn.dataset.cartRemove), 1);
@@ -8795,6 +8897,8 @@ document.getElementById('billingCartPanel')?.addEventListener('click', async (e)
   }
   if (e.target.closest('#btnClearBillingCart')) {
     state.billingCart = [];
+    const valEl = document.getElementById('cartDiscountValue');
+    if (valEl) valEl.value = '';
     renderBillingCart();
     return;
   }

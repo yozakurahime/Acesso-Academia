@@ -2115,7 +2115,7 @@ export class AccessService {
   }
 
   recordPaymentSync({ member_id, plan_id, amount_cents, method = 'pix', external_id = null, notes = null, charge_id = null, use_credit = false, credit_excess_cents = 0, staff_id = null, commission_cents = 0, split_payments = null, debt_cents = 0, debt_due_date = null, debt_notes = null } = {},
-    { requireOpenCash = false, reconcileOpenCharge = false, exactCharge = false, onRecorded = null, separateOnlineCash = false } = {}) {
+    { requireOpenCash = false, reconcileOpenCharge = false, exactCharge = false, allowDiscount = false, onRecorded = null, separateOnlineCash = false } = {}) {
     const existing = external_id && this.store.get('SELECT * FROM payments WHERE external_id = ?', [external_id]);
     if (existing) {
       const creditUsed = this.store.get(
@@ -2147,7 +2147,8 @@ export class AccessService {
       [member.id],
     );
     const matchesOpen = reconcileOpenCharge && !exactCharge && charge && charge_id == null &&
-      Number(amount_cents) === charge.amount && (!plan_id || Number(plan_id) === member.plan_id);
+      (Number(amount_cents) === charge.amount || (allowDiscount && Number(amount_cents) > 0)) &&
+      (!plan_id || Number(plan_id) === member.plan_id);
     const matchesEnrollment = !exactCharge && charge && charge_id == null &&
       (charge.source === 'enrollment' || charge.source === 'enrollment_fixed') &&
       (!plan_id || Number(plan_id) === member.plan_id);
@@ -2159,7 +2160,7 @@ export class AccessService {
     const planChangedOnReconcile = Boolean(
       reconcileOpenCharge && plan_id && Number(plan_id) !== Number(member.plan_id),
     );
-    if (reconcileOpenCharge && charge && !planChangedOnReconcile && Number(amount_cents) !== charge.amount) {
+    if (reconcileOpenCharge && charge && !planChangedOnReconcile && !allowDiscount && Number(amount_cents) !== charge.amount) {
       throw Object.assign(new Error('Valor confirmado difere da mensalidade. Confira a cobrança.'), { statusCode: 409 });
     }
     const chosenPlanId = planChangedOnReconcile
@@ -2172,7 +2173,7 @@ export class AccessService {
     const hasExplicitAmount = amount_cents !== undefined && amount_cents !== null;
     const finalAmount = planChangedOnReconcile
       ? (hasExplicitAmount ? Number(amount_cents) : plan?.price_cents)
-      : (exactCharge || reconcileOpenCharge
+      : ((exactCharge || reconcileOpenCharge) && !(allowDiscount && hasExplicitAmount && Number(amount_cents) > 0)
           ? (charge?.amount ?? (hasExplicitAmount ? Number(amount_cents) : plan?.price_cents))
           : (hasExplicitAmount ? Number(amount_cents) : (charge?.amount ?? plan?.price_cents)));
 
