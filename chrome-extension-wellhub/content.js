@@ -173,6 +173,7 @@
       const refreshTarget = clickables.find((el) => isExplicitRefreshEl(el));
       if (refreshTarget) {
         clickedAny = true;
+        try { refreshTarget.click(); } catch {}
         refreshTarget.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       }
     });
@@ -181,10 +182,17 @@
       const pageRefresh = [...document.querySelectorAll('button, a, [role="button"]')].find((el) => isExplicitRefreshEl(el));
       if (pageRefresh) {
         clickedAny = true;
+        try { pageRefresh.click(); } catch {}
         pageRefresh.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       } else if (performance.now() > Math.max(7000, intervalMs * 2) && now - lastConfirmClickAt > 3000) {
         location.reload();
+        return;
       }
+    }
+
+    // Recarga completa periódica (igual ao TotalPass) para evitar SPA/lista travada no Wellhub
+    if (performance.now() >= Math.max(20000, intervalMs * 5) && now - lastConfirmClickAt > 3000) {
+      location.reload();
     }
   }
 
