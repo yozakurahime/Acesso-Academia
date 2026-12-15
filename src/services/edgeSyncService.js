@@ -578,6 +578,13 @@ export class EdgeSyncClient {
 
       for (const m of effectiveMembers) {
         const id = Number(m.id);
+        const cid = m.controlid_user_id != null ? Number(m.controlid_user_id) : null;
+        if (cid != null) {
+          this.store.run(
+            'UPDATE members SET controlid_user_id = NULL WHERE controlid_user_id = ? AND id <> ?',
+            [cid, id],
+          );
+        }
         this.store.run(
           `INSERT INTO members (
             id, name, document, phone, birth_date, manual_access, access_role,

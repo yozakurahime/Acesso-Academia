@@ -664,5 +664,27 @@ test('Sincronizacao bidirecional de fotos Nuvem <-> Edge: baixa fotos da nuvem e
   );
 });
 
+test('Edge applySnapshot transfere controlid_user_id apos mesclagem sem erro UNIQUE constraint', async () => {
+  const edgeStore = await DatabaseStore.create(null);
+  edgeStore.run(
+    "INSERT INTO members (id, name, status, controlid_user_id, face_registered) VALUES (6777, 'Celma', 'active', 6777, 0)",
+  );
+  edgeStore.run(
+    "INSERT INTO members (id, name, status, controlid_user_id, face_registered) VALUES (6871, 'Selma', 'blocked', 6871, 1)",
+  );
+
+  const client = new EdgeSyncClient({ store: edgeStore, cloudUrl: 'http://localhost:3999', token: 'tok' });
+  client.applySnapshot({
+    delta: true,
+    members: [
+      { id: 6777, name: 'Celma', status: 'active', controlid_user_id: 6871, face_registered: 1, updated_at: '2026-12-15 19:00:00' },
+    ],
+  });
+
+  assert.equal(edgeStore.get('SELECT controlid_user_id FROM members WHERE id = 6777')?.controlid_user_id, 6871);
+  assert.equal(edgeStore.get('SELECT controlid_user_id FROM members WHERE id = 6871')?.controlid_user_id, null);
+});
+
+
 
 
