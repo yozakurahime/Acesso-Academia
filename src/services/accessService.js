@@ -499,6 +499,15 @@ export class AccessService {
         .toLowerCase()
         .replace(/\s+/g, ' ')
         .trim();
+    const normalizePhonetic = (v) =>
+      normalizeName(v)
+        .replace(/\b(da|de|do|das|dos|e)\b/g, ' ')
+        .replace(/ph/g, 'f')
+        .replace(/y/g, 'i')
+        .replace(/z/g, 's')
+        .replace(/([a-z])\1+/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim();
 
     const candidates = this.store.all(
       `SELECT id, name, document, partner_provider, wellhub_id, modality_id, status, access_role
@@ -543,6 +552,18 @@ export class AccessService {
       if (!member && name) {
         const target = normalizeName(name);
         member = candidates.find((c) => normalizeName(c.name) === target) || null;
+        if (!member) {
+          const targetPh = normalizePhonetic(name);
+          if (targetPh.includes(' ')) {
+            const phProviderMatches = candidates.filter((c) => c.partner_provider === targetProvider && normalizePhonetic(c.name) === targetPh);
+            if (phProviderMatches.length === 1) {
+              member = phProviderMatches[0];
+            } else if (phProviderMatches.length === 0) {
+              const phAllMatches = candidates.filter((c) => normalizePhonetic(c.name) === targetPh);
+              if (phAllMatches.length === 1) member = phAllMatches[0];
+            }
+          }
+        }
         if (!member) {
           const targetTokens = target.split(' ').filter((t) => t.length >= 2);
           if (targetTokens.length >= 2) {

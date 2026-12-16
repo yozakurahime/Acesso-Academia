@@ -1685,6 +1685,29 @@ test('recordPaymentSync permite desconto em lote (allowDiscount) conciliando cob
   assert.equal(charge.payment_id, res.payment.id);
 });
 
+test('syncWellhubExtensionCheckins casa variacoes graficas (Souza vs Sousa) sem criar duplicata', async () => {
+  const { store, service } = await createTestEnv();
+  const member = await service.createMember({
+    name: 'Carlos Antonio de Souza Almeida',
+    document: nextCpf(),
+    partner_provider: 'wellhub',
+    wellhub_id: '3311406857441',
+  });
+  store.run("UPDATE members SET status = 'active' WHERE id = ?", [member.id]);
+
+  const res = await service.syncWellhubExtensionCheckins(
+    [{ name: 'Carlos antonio de sousa almeida', modality: 'Musculação' }],
+    'wellhub',
+  );
+
+  assert.equal(res.createdCount, 0);
+  assert.equal(res.matched.length, 1);
+  assert.equal(res.matched[0].member_id, member.id);
+  const total = store.get("SELECT count(*) AS n FROM members WHERE lower(name) LIKE '%carlos%antonio%'").n;
+  assert.equal(total, 1);
+});
+
+
 
 
 
