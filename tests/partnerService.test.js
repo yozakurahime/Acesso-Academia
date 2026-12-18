@@ -310,3 +310,43 @@ test('RBAC: /partner-requests/:id/approve e /cancel exigem recepcao/admin', asyn
   assert.equal(recepCancel.status, 200);
   assert.equal(cancelledId, '11');
 });
+
+test('Webhook TotalPass aceita payload oficial de homologacao (user.document_number, staging endpoint, booking slot e ?secret=)', async () => {
+  const { store } = await createEnv();
+  store.updateSettings({ totalpass_webhook_secret: 'tp-homolog-secret-123' });
+  const confirmedUrls = [];
+  const partner = new PartnerService(store, async (url) => {
+    confirmedUrls.push(url);
+    return { ok: true, status: 200 };
+  });
+
+  const checkinRes = await partner.handleTotalpassWebhook(
+    {
+      type: 'CHECK_IN_CREATED',
+      endpoint: 'https://admin.staging.totalpass.com/api/v1/webhook_confirmations/abc123==',
+      check_in: { started_at: '2026-12-18T17:45:00-03:00', plan_code: '59TADO9F' },
+      user: { name: 'Teste Staging', document_number: '66844563680', document_type: 'cpf' },
+    },
+    {},
+    null,
+    { secret: 'tp-homolog-secret-123' },
+  );
+  assert.equal(checkinRes.ok, true);
+  assert.equal(checkinRes.confirmed, true);
+  assert.equal(confirmedUrls[0], 'https://admin.staging.totalpass.com/api/v1/webhook_confirmations/abc123==');
+
+  const bookingRes = await partner.handleTotalpassWebhook(
+    {
+      event: { id: 'evt-1', title: 'Hidroginástica' },
+      user: { name: 'Teste Booking', document_number: '66844563680', document_type: 'cpf' },
+      slot: { id: 'slot-1', date: '2026-12-18T18:00:00Z', confirmation_url: 'https://booking-api.totalpass.com/partner/slot/confirmSlot/slot-1' },
+    },
+    {},
+    null,
+    { secret: 'tp-homolog-secret-123' },
+  );
+  assert.equal(bookingRes.ok, true);
+  assert.equal(bookingRes.confirmed, true);
+  assert.equal(confirmedUrls[1], 'https://booking-api.totalpass.com/partner/slot/confirmSlot/slot-1');
+});
+

@@ -3383,7 +3383,15 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     '/webhooks/totalpass',
     limitWebhook,
     handle(async (req, res) => {
-      res.json(await partnerService.handleTotalpassWebhook(req.body || {}, req.headers || {}, req.rawBody ?? null));
+      res.json(await partnerService.handleTotalpassWebhook(req.body || {}, req.headers || {}, req.rawBody ?? null, req.query || {}));
+    }),
+  );
+
+  router.post(
+    '/webhooks/totalpass/booking',
+    limitWebhook,
+    handle(async (req, res) => {
+      res.json(await partnerService.handleTotalpassWebhook(req.body || {}, req.headers || {}, req.rawBody ?? null, req.query || {}));
     }),
   );
 

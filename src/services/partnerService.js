@@ -28,11 +28,16 @@ function isSafeTotalpassConfirmUrl(rawUrl) {
   if (!rawUrl) return false;
   try {
     const parsed = new URL(rawUrl);
-    return (
-      parsed.protocol === 'https:' &&
-      (parsed.hostname === 'gym-service-api.totalpass.com' || parsed.hostname === 'gym-service-api.totalpass.com.br') &&
-      parsed.pathname.startsWith('/webhook_confirmations/')
-    );
+    const host = parsed.hostname.toLowerCase();
+    const isTotalpassHost =
+      host === 'totalpass.com' ||
+      host === 'totalpass.com.br' ||
+      host.endsWith('.totalpass.com') ||
+      host.endsWith('.totalpass.com.br');
+    const isValidPath =
+      parsed.pathname.includes('/webhook_confirmations/') ||
+      parsed.pathname.includes('/confirmSlot/');
+    return parsed.protocol === 'https:' && isTotalpassHost && isValidPath;
   } catch {
     return false;
   }
@@ -271,7 +276,7 @@ export class PartnerService {
     return { ok: true, matched: Boolean(member), member_id: member?.id || null, checkin };
   }
 
-  async handleTotalpassWebhook(payload = {}, headers = {}, rawBody = null) {
+  async handleTotalpassWebhook(payload = {}, headers = {}, rawBody = null, query = {}) {
     const settings = this.store.getSettings();
     const secret = String(settings.totalpass_webhook_secret || '').trim();
     if (!secret) {
@@ -283,6 +288,8 @@ export class PartnerService {
       headers['x-totalpass-signature'] ||
       headers['x-webhook-secret'] ||
       headers.authorization?.replace(/^Bearer\s+/i, '') ||
+      query?.secret ||
+      query?.token ||
       '';
     if (!equalWebhookSecret(provided, secret, rawBody)) {
       const err = new Error('Assinatura do webhook TotalPass inválida.');
@@ -292,10 +299,12 @@ export class PartnerService {
 
     const cpf = normalizeCpf(
       payload?.cpf ||
+        payload?.user?.document_number ||
         payload?.user?.cpf ||
         payload?.member?.cpf ||
         payload?.document ||
         payload?.data?.cpf ||
+        payload?.data?.user?.document_number ||
         payload?.data?.user?.cpf ||
         '',
     );
@@ -308,7 +317,11 @@ export class PartnerService {
 
     const member = this.findMemberByPartner('totalpass', cpf);
     const confirmUrl = String(
-      payload?.endpoint || payload?.confirmation_url || payload?.data?.endpoint || '',
+      payload?.endpoint ||
+        payload?.confirmation_url ||
+        payload?.slot?.confirmation_url ||
+        payload?.data?.endpoint ||
+        '',
     ).trim();
 
     let confirmed = false;
@@ -331,15 +344,23 @@ export class PartnerService {
       memberId: member?.id || null,
       identifier: cpf,
       source: 'webhook',
-      externalId: payload?.id || payload?.event_id || payload?.checkin_id || payload?.token || null,
+      externalId:
+        payload?.id ||
+        payload?.event_id ||
+        payload?.checkin_id ||
+        payload?.check_in?.id ||
+        payload?.slot?.id ||
+        payload?.event?.id ||
+        payload?.token ||
+        null,
       rawPayload: payload,
     });
 
     const aquaticEnrollment = member?.id
       ? autoEnrollTotalpassAquaticClass(this.store, {
           memberId: member.id,
-          modalityText: payload?.modality || payload?.plan_name || payload?.activity || payload?.service || '',
-          timeText: payload?.checkin_time || payload?.time || payload?.time_text || '',
+          modalityText: payload?.event?.title || payload?.modality || payload?.plan_name || payload?.activity || payload?.service || '',
+          timeText: payload?.checkin_time || payload?.check_in?.started_at || payload?.slot?.date || payload?.time || payload?.time_text || '',
           checkinDate: checkin?.checkin_date || null,
         })
       : null;
