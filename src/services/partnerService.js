@@ -36,6 +36,7 @@ function isSafeTotalpassConfirmUrl(rawUrl) {
       host.endsWith('.totalpass.com.br');
     const isValidPath =
       parsed.pathname.includes('/webhook_confirmations/') ||
+      parsed.pathname.includes('/webhook-confirmations/') ||
       parsed.pathname.includes('/confirmSlot/');
     return parsed.protocol === 'https:' && isTotalpassHost && isValidPath;
   } catch {

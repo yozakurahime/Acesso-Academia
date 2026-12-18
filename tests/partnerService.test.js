@@ -323,7 +323,7 @@ test('Webhook TotalPass aceita payload oficial de homologacao (user.document_num
   const checkinRes = await partner.handleTotalpassWebhook(
     {
       type: 'CHECK_IN_CREATED',
-      endpoint: 'https://admin.staging.totalpass.com/api/v1/webhook_confirmations/abc123==',
+      endpoint: 'https://developers-api.totalpass.com/sandbox/webhook-confirmations/abc123==',
       check_in: { started_at: '2026-12-18T17:45:00-03:00', plan_code: '59TADO9F' },
       user: { name: 'Teste Staging', document_number: '66844563680', document_type: 'cpf' },
     },
@@ -333,7 +333,7 @@ test('Webhook TotalPass aceita payload oficial de homologacao (user.document_num
   );
   assert.equal(checkinRes.ok, true);
   assert.equal(checkinRes.confirmed, true);
-  assert.equal(confirmedUrls[0], 'https://admin.staging.totalpass.com/api/v1/webhook_confirmations/abc123==');
+  assert.equal(confirmedUrls[0], 'https://developers-api.totalpass.com/sandbox/webhook-confirmations/abc123==');
 
   const bookingRes = await partner.handleTotalpassWebhook(
     {
