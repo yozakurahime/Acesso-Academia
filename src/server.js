@@ -226,6 +226,7 @@ async function start() {
       req.path.startsWith('/api/student/')
       || req.path.startsWith('/api/professor/')
       || req.path.startsWith('/api/public/')
+      || req.path.startsWith('/api/webhooks/')
       || req.path === '/api/health'
       || /^\/api\/exercise-catalog\/[^/]+\/(video|gif)$/.test(req.path)
     ) {
