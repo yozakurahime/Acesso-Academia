@@ -327,19 +327,42 @@ export class PartnerService {
     ).trim();
 
     let confirmed = false;
+    let confirmStatus = null;
     if (isSafeTotalpassConfirmUrl(confirmUrl)) {
       try {
+        const confirmHeaders = { accept: 'application/json' };
+        if (confirmUrl.includes('/confirmSlot/') && settings.totalpass_api_token && settings.totalpass_gym_id) {
+          const authOrigin = new URL(confirmUrl).origin;
+          const authResp = await this.fetchFn(`${authOrigin}/partner/auth`, {
+            method: 'POST',
+            headers: { accept: 'application/json', 'content-type': 'application/json' },
+            body: JSON.stringify({
+              partner_api_key: String(settings.totalpass_api_token).trim(),
+              place_api_key: String(settings.totalpass_gym_id).trim(),
+            }),
+            signal: AbortSignal.timeout(8000),
+          });
+          if (authResp?.ok) {
+            const authData = await authResp.json().catch(() => ({}));
+            const jwt = authData?.token || authData?.access_token || authData?.jwt || authData?.data?.token || '';
+            if (jwt) confirmHeaders.Authorization = `Bearer ${jwt}`;
+          }
+        }
         const resp = await this.fetchFn(confirmUrl, {
           method: 'POST',
-          headers: { accept: 'application/json' },
+          headers: confirmHeaders,
           redirect: 'manual',
           signal: AbortSignal.timeout(10000),
         });
+        confirmStatus = resp?.status ?? null;
         confirmed = Boolean(resp?.ok);
       } catch (err) {
         console.warn('[TOTALPASS WEBHOOK] Falha ao confirmar endpoint TotalPass:', err?.message || err);
       }
     }
+    console.log(
+      `[TOTALPASS WEBHOOK] type=${payload?.type || (payload?.slot ? 'BOOKING' : 'UNKNOWN')} confirmUrl=${confirmUrl ? new URL(confirmUrl).origin + new URL(confirmUrl).pathname.slice(0, 36) : 'none'} confirmed=${confirmed} status=${confirmStatus}`,
+    );
 
     const checkin = this.recordCheckin({
       provider: 'totalpass',

@@ -311,12 +311,19 @@ test('RBAC: /partner-requests/:id/approve e /cancel exigem recepcao/admin', asyn
   assert.equal(cancelledId, '11');
 });
 
-test('Webhook TotalPass aceita payload oficial de homologacao (user.document_number, staging endpoint, booking slot e ?secret=)', async () => {
+test('Webhook TotalPass aceita payload oficial de homologacao (user.document_number, staging endpoint, booking slot e ?secret=) e autentica confirmSlot com JWT', async () => {
   const { store } = await createEnv();
-  store.updateSettings({ totalpass_webhook_secret: 'tp-homolog-secret-123' });
-  const confirmedUrls = [];
-  const partner = new PartnerService(store, async (url) => {
-    confirmedUrls.push(url);
+  store.updateSettings({
+    totalpass_webhook_secret: 'tp-homolog-secret-123',
+    totalpass_api_token: 'partner-key-1',
+    totalpass_gym_id: 'place-key-1',
+  });
+  const calls = [];
+  const partner = new PartnerService(store, async (url, opts) => {
+    calls.push({ url, opts });
+    if (url.endsWith('/partner/auth')) {
+      return { ok: true, status: 201, json: async () => ({ token: 'jwt-booking-123' }) };
+    }
     return { ok: true, status: 200 };
   });
 
@@ -333,7 +340,7 @@ test('Webhook TotalPass aceita payload oficial de homologacao (user.document_num
   );
   assert.equal(checkinRes.ok, true);
   assert.equal(checkinRes.confirmed, true);
-  assert.equal(confirmedUrls[0], 'https://developers-api.totalpass.com/sandbox/webhook-confirmations/abc123==');
+  assert.equal(calls[0].url, 'https://developers-api.totalpass.com/sandbox/webhook-confirmations/abc123==');
 
   const bookingRes = await partner.handleTotalpassWebhook(
     {
@@ -347,6 +354,8 @@ test('Webhook TotalPass aceita payload oficial de homologacao (user.document_num
   );
   assert.equal(bookingRes.ok, true);
   assert.equal(bookingRes.confirmed, true);
-  assert.equal(confirmedUrls[1], 'https://booking-api.totalpass.com/partner/slot/confirmSlot/slot-1');
+  assert.equal(calls[1].url, 'https://booking-api.totalpass.com/partner/auth');
+  assert.equal(calls[2].url, 'https://booking-api.totalpass.com/partner/slot/confirmSlot/slot-1');
+  assert.equal(calls[2].opts.headers.Authorization, 'Bearer jwt-booking-123');
 });
 
