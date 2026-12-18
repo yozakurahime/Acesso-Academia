@@ -726,7 +726,10 @@ export class ToletusClient {
   _onLiteNet3ReleaseRejected(ip) {
     const st = this._liteNet3Releases.get(ip);
     if (!st || !st.active) return;
-    if (st.active.retries >= 1) return;
+    if (st.active.retries >= 1) {
+      this._onLiteNet3ReleaseFinished(ip, 'rejected');
+      return;
+    }
     const retryItem = { ...st.active, retries: st.active.retries + 1, enqueuedAt: Date.now() };
     st.active = null;
     st.queue.unshift(retryItem);
@@ -790,7 +793,11 @@ export class ToletusClient {
     const memberId = meta.memberId != null && Number.isFinite(Number(meta.memberId)) ? Number(meta.memberId) : null;
     const direction = String(meta.direction || payloadObj?.data?.release || '');
 
-    if (!st.busy) {
+    const isManual = memberId == null || Boolean(meta.immediate);
+
+    if (!st.busy || isManual) {
+      if (st.fallbackTimer) { clearTimeout(st.fallbackTimer); st.fallbackTimer = null; }
+      if (st.settleTimer) { clearTimeout(st.settleTimer); st.settleTimer = null; }
       st.busy = true;
       st.active = { payloadObj, port, memberId, direction, sentAt: now, retries: 0 };
       this._armLiteNet3FallbackTimer(ip, st);
