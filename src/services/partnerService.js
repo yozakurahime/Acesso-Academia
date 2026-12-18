@@ -285,14 +285,15 @@ export class PartnerService {
       err.statusCode = 503;
       throw err;
     }
-    const provided =
-      headers['x-totalpass-signature'] ||
-      headers['x-webhook-secret'] ||
-      headers.authorization?.replace(/^Bearer\s+/i, '') ||
-      query?.secret ||
-      query?.token ||
-      '';
-    if (!equalWebhookSecret(provided, secret, rawBody)) {
+    const authCandidates = [
+      headers['x-totalpass-signature'],
+      headers['x-webhook-secret'],
+      headers.authorization?.replace(/^Bearer\s+/i, ''),
+      query?.secret,
+      query?.token,
+    ].filter(Boolean);
+    const hasValidAuth = authCandidates.some((candidate) => equalWebhookSecret(candidate, secret, rawBody));
+    if (!hasValidAuth) {
       const err = new Error('Assinatura do webhook TotalPass inválida.');
       err.statusCode = 401;
       throw err;
