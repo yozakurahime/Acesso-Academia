@@ -364,6 +364,7 @@ export class PartnerService {
         const resp = await this.fetchFn(confirmUrl, {
           method: isSlotConfirm ? 'PUT' : 'POST',
           headers: confirmHeaders,
+          ...(isSlotConfirm ? { body: JSON.stringify({ state: 'confirmed' }) } : {}),
           redirect: 'manual',
           signal: AbortSignal.timeout(10000),
         });
