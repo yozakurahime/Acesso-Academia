@@ -332,6 +332,7 @@ export class PartnerService {
       try {
         const isSlotConfirm = confirmUrl.includes('/confirmSlot/');
         const confirmHeaders = { accept: 'application/json' };
+        if (isSlotConfirm) confirmHeaders['content-type'] = 'application/json';
         if (isSlotConfirm && settings.totalpass_api_token && settings.totalpass_gym_id) {
           const parsedConfirm = new URL(confirmUrl);
           const authPrefix = parsedConfirm.pathname.startsWith('/sandbox/') ? '/sandbox' : '';
@@ -368,6 +369,10 @@ export class PartnerService {
         });
         confirmStatus = resp?.status ?? null;
         confirmed = Boolean(resp?.ok);
+        if (!confirmed && typeof resp?.text === 'function') {
+          const errText = await resp.text().catch(() => '');
+          if (errText) console.warn('[TOTALPASS WEBHOOK] confirm error body:', errText.slice(0, 300));
+        }
       } catch (err) {
         console.warn('[TOTALPASS WEBHOOK] Falha ao confirmar endpoint TotalPass:', err?.message || err);
       }
