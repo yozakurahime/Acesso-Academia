@@ -330,26 +330,38 @@ export class PartnerService {
     let confirmStatus = null;
     if (isSafeTotalpassConfirmUrl(confirmUrl)) {
       try {
+        const isSlotConfirm = confirmUrl.includes('/confirmSlot/');
         const confirmHeaders = { accept: 'application/json' };
-        if (confirmUrl.includes('/confirmSlot/') && settings.totalpass_api_token && settings.totalpass_gym_id) {
-          const authOrigin = new URL(confirmUrl).origin;
-          const authResp = await this.fetchFn(`${authOrigin}/partner/auth`, {
-            method: 'POST',
-            headers: { accept: 'application/json', 'content-type': 'application/json' },
-            body: JSON.stringify({
-              partner_api_key: String(settings.totalpass_api_token).trim(),
-              place_api_key: String(settings.totalpass_gym_id).trim(),
-            }),
-            signal: AbortSignal.timeout(8000),
+        if (isSlotConfirm && settings.totalpass_api_token && settings.totalpass_gym_id) {
+          const parsedConfirm = new URL(confirmUrl);
+          const authPrefix = parsedConfirm.pathname.startsWith('/sandbox/') ? '/sandbox' : '';
+          const authPayload = JSON.stringify({
+            partner_api_key: String(settings.totalpass_api_token).trim(),
+            place_api_key: String(settings.totalpass_gym_id).trim(),
           });
-          if (authResp?.ok) {
-            const authData = await authResp.json().catch(() => ({}));
-            const jwt = authData?.token || authData?.access_token || authData?.jwt || authData?.data?.token || '';
-            if (jwt) confirmHeaders.Authorization = `Bearer ${jwt}`;
+          const authUrls = [`${parsedConfirm.origin}${authPrefix}/partner/auth`];
+          if (parsedConfirm.origin !== 'https://booking-api.totalpass.com') {
+            authUrls.push('https://booking-api.totalpass.com/partner/auth');
+          }
+          for (const authUrl of authUrls) {
+            const authResp = await this.fetchFn(authUrl, {
+              method: 'POST',
+              headers: { accept: 'application/json', 'content-type': 'application/json' },
+              body: authPayload,
+              signal: AbortSignal.timeout(8000),
+            }).catch(() => null);
+            if (authResp?.ok) {
+              const authData = await authResp.json().catch(() => ({}));
+              const jwt = authData?.token || authData?.access_token || authData?.jwt || authData?.data?.token || '';
+              if (jwt) {
+                confirmHeaders.Authorization = `Bearer ${jwt}`;
+                break;
+              }
+            }
           }
         }
         const resp = await this.fetchFn(confirmUrl, {
-          method: 'POST',
+          method: isSlotConfirm ? 'PUT' : 'POST',
           headers: confirmHeaders,
           redirect: 'manual',
           signal: AbortSignal.timeout(10000),

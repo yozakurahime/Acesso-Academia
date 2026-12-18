@@ -356,6 +356,7 @@ test('Webhook TotalPass aceita payload oficial de homologacao (user.document_num
   assert.equal(bookingRes.confirmed, true);
   assert.equal(calls[1].url, 'https://booking-api.totalpass.com/partner/auth');
   assert.equal(calls[2].url, 'https://booking-api.totalpass.com/partner/slot/confirmSlot/slot-1');
+  assert.equal(calls[2].opts.method, 'PUT');
   assert.equal(calls[2].opts.headers.Authorization, 'Bearer jwt-booking-123');
 });
 
