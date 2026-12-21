@@ -833,10 +833,10 @@ test('portal do aluno: tela unica inteligente gera codigo de 6 digitos como 1a s
     /senha atual está incorreta/,
   );
 
-  // Esqueci minha senha gera novo codigo e aplica cooldown de 60s
+  // Esqueci minha senha gera codigo pendente (sem trocar a senha atual) e aplica cooldown de 60s
   const forgot = portal.requestStudentPasswordReset('99988877766');
   assert.match(forgot.code, /^\d{6}$/);
-  assert.equal(gymService.getMemberProfile(alunoId).member.portal_access_code, forgot.code);
+  assert.equal(portal.authenticateStudent('99988877766', '123456').id, alunoId);
   assert.throws(
     () => portal.requestStudentPasswordReset('99988877766'),
     /Aguarde/,
@@ -1036,6 +1036,84 @@ test('Portal do Aluno: envia portal_code no maximo 1 vez a cada 24h pelo site e 
   }
 });
 
+async function createResetFixture() {
+  const store = await DatabaseStore.create(null);
+  const portal = new StudentPortalService(store, new GymService(store));
+  const id = Number(store.run(
+    "INSERT INTO members (name, document, phone, access_role, status) VALUES ('Rita Reset', '52998224725', '62999990000', 'student', 'active')",
+  ).lastInsertRowid);
+  return { store, portal, id, doc: '52998224725' };
+}
 
+test('Esqueci a senha: pedido anonimo preserva senha e sessao do aluno', async () => {
+  const { store, portal, id, doc } = await createResetFixture();
+  portal.updatePortalPassword(id, { new_password: 'minhasenha1', force: true });
+  const authService = new AuthService(store);
+  const app = express();
+  app.use(express.json());
+  app.use('/api', createApiRouter({
+    store,
+    gymService: new GymService(store),
+    authService,
+    studentPortalService: portal,
+    whatsappService: { sendImmediate: async () => {} },
+  }));
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const post = (path, body) => fetch(`http://127.0.0.1:${server.address().port}/api/student/auth/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  try {
+    const token = authService.signStudentToken(id);
+    assert.equal((await post('forgot-password', { identifier: doc })).status, 200);
+    assert.ok(authService.verifyStudentToken(token), 'sessao aberta deve continuar valida');
+    assert.equal((await post('login', { identifier: doc, secret: 'minhasenha1' })).status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
 
+test('Esqueci a senha: usar o codigo troca a senha antiga e revoga sessoes', async () => {
+  const { store, portal, id, doc } = await createResetFixture();
+  portal.updatePortalPassword(id, { new_password: 'minhasenha1', force: true });
+  const authService = new AuthService(store);
+  const token = authService.signStudentToken(id);
+  const { code } = portal.requestStudentPasswordReset(doc);
 
+  const logged = portal.authenticateStudent(doc, code);
+  assert.equal(logged.id, id);
+  assert.equal(logged.using_initial_code, true);
+  assert.equal(authService.verifyStudentToken(token), null);
+  assert.throws(() => portal.authenticateStudent(doc, 'minhasenha1'), /credencial inválidos/);
+  portal.updatePortalPassword(id, { new_password: 'outrasenha2' });
+  assert.equal(portal.authenticateStudent(doc, 'outrasenha2').id, id);
+});
+
+test('Esqueci a senha: codigo expirado e recusado e a senha antiga continua valendo', async () => {
+  const { store, portal, id, doc } = await createResetFixture();
+  portal.updatePortalPassword(id, { new_password: 'minhasenha1', force: true });
+  const { code } = portal.requestStudentPasswordReset(doc);
+  store.run('UPDATE members SET portal_invite_expires_at = ? WHERE id = ?', [Date.now() - 1, id]);
+  assert.throws(() => portal.authenticateStudent(doc, code), /credencial inválidos/);
+  assert.equal(portal.authenticateStudent(doc, 'minhasenha1').id, id);
+});
+
+test('Esqueci a senha: 5 erros invalidam o codigo sem afetar a senha antiga', async () => {
+  const { portal, id, doc } = await createResetFixture();
+  portal.updatePortalPassword(id, { new_password: 'minhasenha1', force: true });
+  const { code } = portal.requestStudentPasswordReset(doc);
+  for (let i = 0; i < 5; i += 1) {
+    assert.throws(() => portal.authenticateStudent(doc, 'errada99'), /credencial inválidos/);
+  }
+  assert.throws(() => portal.authenticateStudent(doc, code), /credencial inválidos/);
+  assert.equal(portal.authenticateStudent(doc, 'minhasenha1').id, id);
+});
+
+test('Esqueci a senha: aluno que ainda usa o codigo inicial recebe o mesmo codigo', async () => {
+  const { portal, doc } = await createResetFixture();
+  const { code } = portal.startStudentLogin(doc);
+  assert.equal(portal.requestStudentPasswordReset(doc).code, code);
+});

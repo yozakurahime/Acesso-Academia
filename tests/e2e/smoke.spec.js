@@ -761,3 +761,37 @@ test('Recepcao: botões manuais Crédito/Débito visíveis direto, cadastro abre
   expect(errors).toEqual([]);
 });
 
+test('Portal do Aluno: Esqueci minha senha mantem a senha atual valendo', async ({ page, request }) => {
+  const errors = trackErrors(page);
+  const doc = '11144477735';
+  const created = await request.post('/api/members', {
+    data: { name: 'Rita Reset E2E', document: doc, phone: '62999990011', access_role: 'student' },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  const reset = await request.post(`/api/members/${id}/portal-reset-password`);
+  const { code } = await reset.json();
+  await request.post('/api/student/auth/login', { data: { identifier: doc, secret: code } });
+  const changed = await request.put('/api/student/me/password', { data: { new_password: 'minhasenha1' } });
+  expect(changed.ok()).toBe(true);
+
+  const openPasswordStep = async () => {
+    await page.goto('/aluno');
+    await page.locator('#stLoginIdentifier').fill(doc);
+    await page.locator('#stLoginSubmitBtn').click();
+    await expect(page.locator('#stLoginSecret')).toBeVisible();
+  };
+
+  await openPasswordStep();
+  const forgot = page.waitForResponse((r) => r.url().includes('/api/student/auth/forgot-password'));
+  await page.locator('#btnStudentForgotPass').click();
+  expect((await forgot).status()).toBe(200);
+
+  await openPasswordStep();
+  await page.locator('#stLoginSecret').fill('minhasenha1');
+  const login = page.waitForResponse((r) => r.url().includes('/api/student/auth/login'));
+  await page.locator('#stLoginSubmitBtn').click();
+  expect((await login).status()).toBe(200);
+  await expect(page.locator('#studentLoginForm')).toBeHidden();
+  expect(errors).toEqual([]);
+});

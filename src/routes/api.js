@@ -3545,7 +3545,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     }
     const gymName = store.getSettings()?.gym_name || 'Academia Oxigênio';
     const message = isReset
-      ? `Olá, ${firstName || 'Aluno'}! Seu novo código de acesso ao Portal do Aluno da ${gymName} é: *${code}*\n\nUse esse código como senha para entrar. Depois, você pode trocar por uma senha sua no Perfil.`
+      ? `Olá, ${firstName || 'Aluno'}! Seu novo código de acesso ao Portal do Aluno da ${gymName} é: *${code}*\n\nUse esse código como senha para entrar. Depois, você pode trocar por uma senha sua no Perfil.${bypassCooldown ? '' : ' Se você não pediu, ignore esta mensagem: sua senha atual continua valendo.'}`
       : `Olá, ${firstName || 'Aluno'}! Seu código de 1º acesso ao Portal do Aluno da ${gymName} é: *${code}*\n\nDigite esse código para entrar. Ele vale como sua senha até você trocar por outra no Perfil.`;
     try {
       await whatsappService.sendImmediate(phone, message, {
@@ -3699,7 +3699,6 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         });
       }
       const info = portalService.requestStudentPasswordReset(req.body?.identifier);
-      if (authService) authService.revokeStudentTokens(info.memberId);
       const waResult = await sendPortalCodeWhatsapp({
         memberId: info.memberId,
         phone: info.phone,

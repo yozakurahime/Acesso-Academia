@@ -1775,7 +1775,7 @@ document.getElementById('btnStudentForgotPass')?.addEventListener('click', async
       } else {
         showToast(info.whatsappSent
           ? 'Código enviado no seu WhatsApp! Confira sua conversa.'
-          : 'Código gerado! Peça o código na recepção.');
+          : 'Não conseguimos enviar no WhatsApp. Peça um código na recepção.');
       }
     } catch (err) {
       showToast(err.message, true);
