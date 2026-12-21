@@ -1852,10 +1852,109 @@ function statusBadge(status) {
   return map[status] || `<span class="badge badge-pending">${escapeHtml(status || 'Pendente')}</span>`;
 }
 
+const CLASS_CANCEL_STATES = {
+  ready: 'vai receber o aviso',
+  queued: 'na fila de envio',
+  sent: 'enviado, aguardando confirmação de entrega',
+  delivered: 'entregue',
+  read: 'lido',
+  failed: 'não entregue',
+  no_phone: 'sem telefone válido no cadastro, avise por outro meio',
+  no_whatsapp: 'número sem WhatsApp, avise por outro meio',
+  opted_out: 'pediu para não receber mensagens, avise por outro meio',
+};
+let classCancelInfo = null;
+let classCancelTimer = null;
+
+function resetClassCancelForm() {
+  clearTimeout(classCancelTimer);
+  classCancelInfo = null;
+  document.getElementById('classCancelBox').open = false;
+  document.getElementById('ccReason').value = '';
+  document.getElementById('ccDate').value = billingDateFormat.format(new Date());
+  document.getElementById('ccPreview').textContent = '';
+  document.getElementById('ccRecipients').innerHTML = '';
+}
+
+function classCancelTargets() {
+  return (classCancelInfo?.recipients || []).filter((r) => ['ready', 'failed'].includes(r.state));
+}
+
+function renderClassCancelInfo(info) {
+  classCancelInfo = info;
+  const reason = document.getElementById('ccReason').value.trim().replace(/\.+$/, '') || '...';
+  const [year, month, day] = info.date.split('-');
+  const warning = info.matchesSchedule ? '' : 'Atenção: esta turma não tem aula nesse dia da semana. ';
+  document.getElementById('ccPreview').textContent = `${warning}Texto: "Olá, (nome)! Aqui é da Academia Oxigênio. A aula ${info.label} do dia ${day}/${month}/${year} foi cancelada. Motivo: ${reason}. Pedimos desculpas pelo transtorno. Se tiver dúvidas, responda esta mensagem."`;
+  document.getElementById('ccRecipients').innerHTML = info.recipients.length
+    ? info.recipients
+        .map((r) => `<li>${escapeHtml(r.name)}: ${escapeHtml(CLASS_CANCEL_STATES[r.state] || r.state)}${r.error ? ` (${escapeHtml(r.error)})` : ''}</li>`)
+        .join('')
+    : '<li class="muted">Nenhum aluno nesta turma.</li>';
+  const count = classCancelTargets().length;
+  const btn = document.getElementById('btnSendClassCancel');
+  btn.textContent = count ? `Enviar aviso para ${count} aluno(s)` : 'Ninguém para avisar';
+  btn.disabled = count === 0;
+}
+
+async function loadClassCancelInfo() {
+  const classId = activeClassMembersId;
+  const date = document.getElementById('ccDate').value;
+  if (!classId || !date || !document.getElementById('classCancelBox').open) return;
+  const info = await api(`/api/classes/${classId}/cancellation-notice?date=${encodeURIComponent(date)}`);
+  if (classId === activeClassMembersId && date === document.getElementById('ccDate').value) renderClassCancelInfo(info);
+}
+
+// Depois do envio, atualiza a lista por cerca de 1 minuto para mostrar entregas e falhas.
+function pollClassCancelInfo(attempts = 12) {
+  clearTimeout(classCancelTimer);
+  if (!attempts || document.getElementById('classMembersModal').classList.contains('hidden')) return;
+  classCancelTimer = setTimeout(async () => {
+    await loadClassCancelInfo().catch(() => {});
+    if ((classCancelInfo?.recipients || []).some((r) => ['queued', 'sent'].includes(r.state))) pollClassCancelInfo(attempts - 1);
+  }, 5000);
+}
+
+document.getElementById('classCancelBox')?.addEventListener('toggle', () => {
+  loadClassCancelInfo().catch((err) => showToast(err.message, true));
+});
+document.getElementById('ccDate')?.addEventListener('change', () => {
+  loadClassCancelInfo().catch((err) => showToast(err.message, true));
+});
+document.getElementById('ccReason')?.addEventListener('input', () => {
+  if (classCancelInfo) renderClassCancelInfo(classCancelInfo);
+});
+document.getElementById('classCancelForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const date = document.getElementById('ccDate').value;
+  const reason = document.getElementById('ccReason').value.trim();
+  const count = classCancelTargets().length;
+  const classId = activeClassMembersId;
+  if (!classId || !count || classCancelInfo?.date !== date) return;
+  if (!window.confirm(`Enviar o aviso de aula cancelada para ${count} aluno(s) no WhatsApp?`)) return;
+  await withLoading(e.target, async () => {
+    try {
+      const result = await api(`/api/classes/${classId}/cancellation-notice`, {
+        method: 'POST',
+        body: JSON.stringify({ date, reason }),
+      });
+      showToast(`${result.queued} aviso(s) na fila de envio.`);
+      if (classId === activeClassMembersId) {
+        renderClassCancelInfo(result);
+        pollClassCancelInfo();
+      }
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  if (classCancelInfo) renderClassCancelInfo(classCancelInfo);
+});
+
 async function openClassMembersModal(classId) {
   activeClassMembersId = Number(classId);
   const tbody = document.getElementById('classMembersBody');
   tbody.innerHTML = '<tr><td colspan="4" class="muted">Carregando...</td></tr>';
+  resetClassCancelForm();
   showModal('classMembersModal', 'btnCloseClassMembersModal');
   try {
     const data = await api(`/api/classes/${activeClassMembersId}/members`);
@@ -7753,6 +7852,7 @@ async function loadWhatsappStatus() {
     workout_review: 'Revisão de ficha',
     winback: 'Reativação (Win-back)',
     class_reminder: 'Lembrete de aula',
+    class_cancellation: 'Aula cancelada',
     test: 'Teste',
     manual: 'Manual',
   };

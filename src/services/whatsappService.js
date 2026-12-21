@@ -273,6 +273,28 @@ export class WhatsappService {
     return { buffer, mimeType: metaJson.mime_type || fileRes.headers.get('content-type') || '' };
   }
 
+  // A Meta aceita o envio (HTTP 200) e só depois informa pelo webhook se a mensagem chegou ou falhou.
+  _applyMetaDeliveryStatus(status) {
+    const messageId = String(status?.id || '').trim();
+    if (!messageId) return;
+    if (status.status === 'failed') {
+      const err = status.errors?.[0] || {};
+      const detail = err.error_data?.details || err.title || err.message || 'motivo não informado';
+      const code = err.code ? ` (${err.code})` : '';
+      this.store.run(
+        "UPDATE whatsapp_logs SET status = 'failed', delivery_status = 'failed', error = ? WHERE wa_message_id = ?",
+        [`Não entregue${code}: ${detail}`, messageId],
+      );
+    } else if (status.status === 'delivered') {
+      this.store.run(
+        "UPDATE whatsapp_logs SET delivery_status = 'delivered' WHERE wa_message_id = ? AND COALESCE(delivery_status, '') <> 'read'",
+        [messageId],
+      );
+    } else if (status.status === 'read') {
+      this.store.run("UPDATE whatsapp_logs SET delivery_status = 'read' WHERE wa_message_id = ?", [messageId]);
+    }
+  }
+
   async handleMetaWebhook(payload) {
     if (!payload?.entry?.length) return { processed: 0 };
     const settings = this.store.getSettings();
@@ -284,6 +306,7 @@ export class WhatsappService {
       for (const change of entry?.changes || []) {
         const value = change?.value;
         const contacts = Array.isArray(value?.contacts) ? value.contacts : [];
+        for (const status of value?.statuses || []) this._applyMetaDeliveryStatus(status);
         for (const msg of value?.messages || []) {
           const msgId = msg?.id;
           if (msgId) {
@@ -918,40 +941,44 @@ export class WhatsappService {
     return false;
   }
 
+  isOptedOut(memberId, normalizedPhone) {
+    const optedOut = memberId
+      ? this.store.get('SELECT whatsapp_opt_out FROM members WHERE id = ?', [Number(memberId)])?.whatsapp_opt_out
+      : null;
+    if (Number(optedOut) === 1) return true;
+
+    const candidates = this.store.all(
+      "SELECT id, phone FROM members WHERE whatsapp_opt_out = 1 AND replace(replace(replace(replace(COALESCE(phone, ''), ' ', ''), '-', ''), '(', ''), ')', '') LIKE '%' || ?",
+      [normalizedPhone.slice(-8)],
+    );
+    if (candidates.some((m) => areEquivalentBrPhones(m.phone, normalizedPhone))) return true;
+
+    const variants = brPhoneVariants(normalizedPhone);
+    return Boolean(this.store.get(
+      `SELECT phone FROM whatsapp_chats WHERE opt_out = 1 AND phone IN (${variants.map(() => '?').join(', ')}) LIMIT 1`,
+      variants,
+    ));
+  }
+
+  isKnownWithoutWhatsapp(normalizedPhone) {
+    return Boolean(this.store.get(
+      `SELECT id FROM whatsapp_logs
+       WHERE phone = ? AND status = 'skipped' AND error = 'Número sem WhatsApp'
+         AND created_at >= datetime('now', 'localtime', '-30 days')
+       LIMIT 1`,
+      [normalizedPhone],
+    ));
+  }
+
   enqueueMessage({ memberId = null, phone, kind, refKey = null, message, templateName = null, templateParams = null }) {
     if (this.isMetaCloudMode() && !templateName) return null;
     const normalizedPhone = normalizeBrPhone(phone);
     if (!normalizedPhone) return null;
     if (!message?.trim()) return null;
 
-    if (AUTOMATED_CAMPAIGN_KINDS.includes(kind)) {
-      const optedOut = memberId
-        ? this.store.get('SELECT whatsapp_opt_out FROM members WHERE id = ?', [Number(memberId)])?.whatsapp_opt_out
-        : null;
-      if (Number(optedOut) === 1) return null;
+    if (AUTOMATED_CAMPAIGN_KINDS.includes(kind) && this.isOptedOut(memberId, normalizedPhone)) return null;
 
-      const phoneOptedOutCandidates = this.store.all(
-        "SELECT id, phone FROM members WHERE whatsapp_opt_out = 1 AND replace(replace(replace(replace(COALESCE(phone, ''), ' ', ''), '-', ''), '(', ''), ')', '') LIKE '%' || ?",
-        [normalizedPhone.slice(-8)],
-      );
-      if (phoneOptedOutCandidates.some((m) => areEquivalentBrPhones(m.phone, normalizedPhone))) return null;
-
-      const variants = brPhoneVariants(normalizedPhone);
-      const chatOptedOut = this.store.get(
-        `SELECT phone FROM whatsapp_chats WHERE opt_out = 1 AND phone IN (${variants.map(() => '?').join(', ')}) LIMIT 1`,
-        variants,
-      );
-      if (chatOptedOut) return null;
-    }
-
-    const knownBad = this.store.get(
-      `SELECT id FROM whatsapp_logs
-       WHERE phone = ? AND status = 'skipped' AND error = 'Número sem WhatsApp'
-         AND created_at >= datetime('now', 'localtime', '-30 days')
-       LIMIT 1`,
-      [normalizedPhone],
-    );
-    if (knownBad) return null;
+    if (this.isKnownWithoutWhatsapp(normalizedPhone)) return null;
 
     if (refKey) {
       const exists = this.store.get(
@@ -1842,8 +1869,9 @@ export class WhatsappService {
 
         try {
           let sentBody = next.message;
+          let metaMessageId = null;
           if (metaMode) {
-            if (next.template_name) { let tplParams = []; if (next.template_params) { try { tplParams = JSON.parse(next.template_params); } catch {} } await withTimeout(this.sendMetaTemplate(next.phone, next.template_name, tplParams, 'pt_BR', settings), 15000, 'sendMetaTemplate'); } else { this.store.run("UPDATE whatsapp_logs SET status = 'skipped', error = 'Mensagem sem modelo aprovado para API Meta' WHERE id = ?", [next.id]); continue; }
+            if (next.template_name) { let tplParams = []; if (next.template_params) { try { tplParams = JSON.parse(next.template_params); } catch {} } const metaResult = await withTimeout(this.sendMetaTemplate(next.phone, next.template_name, tplParams, 'pt_BR', settings), 15000, 'sendMetaTemplate'); metaMessageId = metaResult?.messages?.[0]?.id || null; } else { this.store.run("UPDATE whatsapp_logs SET status = 'skipped', error = 'Mensagem sem modelo aprovado para API Meta' WHERE id = ?", [next.id]); continue; }
           } else {
             let cached = this.verifiedJids.get(next.phone);
             if (!cached || Date.now() - cached.checkedAt > 86400000) {
@@ -1876,8 +1904,8 @@ export class WhatsappService {
           }
 
           this.store.run(
-            `UPDATE whatsapp_logs SET status = 'sent', sent_at = datetime('now', 'localtime') WHERE id = ?`,
-            [next.id],
+            `UPDATE whatsapp_logs SET status = 'sent', sent_at = datetime('now', 'localtime'), wa_message_id = ? WHERE id = ?`,
+            [metaMessageId, next.id],
           );
           this._recordOutboundChatMessage(next.phone, sentBody, 'bot');
 

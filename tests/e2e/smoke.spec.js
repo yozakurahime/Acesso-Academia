@@ -761,3 +761,33 @@ test('Recepcao: botões manuais Crédito/Débito visíveis direto, cadastro abre
   expect(errors).toEqual([]);
 });
 
+
+test('Turmas: aviso de aula cancelada mostra quem recebe e exige WhatsApp ativo', async ({ page }) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  const cls = await (await page.request.post('/api/classes', {
+    data: { name: 'Turma Aviso E2E', schedule: 'Seg a Dom 20:00', capacity: 6 },
+  })).json();
+
+  await page.goto('/');
+  await page.locator('button.tab[data-tab="classes"]').click();
+  await page.locator(`[data-class-members="${cls.id}"]`).click();
+  await page.locator('#classCancelBox summary').click();
+  await expect(page.locator('#ccRecipients')).toContainText('Nenhum aluno nesta turma');
+  await expect(page.locator('#btnSendClassCancel')).toBeDisabled();
+  await page.locator('#btnCloseClassMembersModal').click();
+
+  const member = await (await page.request.post('/api/members', {
+    data: { name: 'Ana Aviso', document: '52998224725', phone: '62999990001', birth_date: '1990-01-01' },
+  })).json();
+  const enroll = await page.request.post(`/api/classes/${cls.id}/enroll`, { data: { member_id: member.id } });
+  expect(enroll.ok()).toBe(true);
+
+  await page.locator(`[data-class-members="${cls.id}"]`).click();
+  await page.locator('#classCancelBox summary').click();
+  await expect(page.locator('#ccRecipients')).toContainText('Ana Aviso: vai receber o aviso');
+  await page.locator('#ccReason').fill('problema na bomba da piscina');
+  await expect(page.locator('#ccPreview')).toContainText('Motivo: problema na bomba da piscina.');
+  await page.locator('#btnSendClassCancel').click();
+  await expect(page.locator('body')).toContainText('Ative os envios automáticos');
+  await expect(page.locator('#btnSendClassCancel')).toHaveText('Enviar aviso para 1 aluno(s)');
+});
