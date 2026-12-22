@@ -139,6 +139,8 @@ body.student-page {
   box-shadow: var(--vidro-borda);
 }
 .student-page dialog .modal-content { box-shadow: none; }
+/* A imagem é invertida no escuro; um fundo próprio viraria faixas claras. */
+:is(.workspace-app, .student-page) .ex-anim-gif { background: transparent; }
 .workspace-app .modal-card { width: 100%; padding: 22px; }
 .workspace-app :is(.member-row-menu, .member-row-dropdown) { background: var(--solido); border-radius: 18px; }
 
