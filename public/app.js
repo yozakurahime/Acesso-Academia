@@ -54,12 +54,16 @@ const ROLE_RESTRICTED_ADMIN_SELECTORS = [
 ];
 
 const INSTRUCTOR_HIDDEN_TABS = ['balcao', 'billing', 'cash', 'products', 'reports'];
+const RECEPTION_HIDDEN_TABS = ['reports', 'workouts'];
+// Únicas seções de Configurações que a API libera para a recepção.
+const RECEPTION_SETTINGS_CARDS = ['settings-turnstile-themes', 'settings-hardware-health', 'settings-classes'];
 
 function isTabAllowedForRole(tabName, role = state.authRole) {
   const effectiveRole = role || 'admin';
   if (effectiveRole === 'admin') return true;
   if (tabName === 'reports') return false;
   if (effectiveRole === 'instructor' && INSTRUCTOR_HIDDEN_TABS.includes(tabName)) return false;
+  if (effectiveRole === 'reception' && RECEPTION_HIDDEN_TABS.includes(tabName)) return false;
   return true;
 }
 
@@ -68,6 +72,22 @@ function getDefaultTabForRole(role = state.authRole) {
     if (isTabAllowedForRole(candidate, role)) return candidate;
   }
   return 'members';
+}
+
+function applyReceptionSettingsUi(isReception) {
+  const cards = [...document.querySelectorAll('#settingsContent .settings-card')];
+  for (const card of cards) {
+    card.classList.toggle('role-hidden', isReception && !RECEPTION_SETTINGS_CARDS.includes(card.id));
+  }
+  const allowedCats = new Set(
+    cards.filter((card) => !card.classList.contains('role-hidden')).map((card) => card.dataset.settingsCat),
+  );
+  document.querySelectorAll('#settingsNav .settings-nav-btn').forEach((btn) => {
+    btn.classList.toggle('role-hidden', !allowedCats.has(btn.dataset.settingsCat));
+  });
+  if (typeof activateSettingsCategory === 'function' && !allowedCats.has(activeSettingsCategory)) {
+    activateSettingsCategory(activeSettingsCategory);
+  }
 }
 
 function applyRoleUi(role, { syncTab = true } = {}) {
@@ -79,9 +99,12 @@ function applyRoleUi(role, { syncTab = true } = {}) {
   for (const selector of ROLE_RESTRICTED_ADMIN_SELECTORS) {
     document.querySelectorAll(selector).forEach((el) => el.classList.toggle('hidden', !isAdmin));
   }
-  for (const tab of INSTRUCTOR_HIDDEN_TABS) {
-    document.querySelectorAll(`.tab[data-tab="${tab}"]`).forEach((el) => el.classList.toggle('hidden', isInstructor));
+  for (const tab of new Set([...INSTRUCTOR_HIDDEN_TABS, ...RECEPTION_HIDDEN_TABS])) {
+    document.querySelectorAll(`.tab[data-tab="${tab}"]`).forEach((el) => {
+      el.classList.toggle('hidden', !isTabAllowedForRole(tab, effectiveRole));
+    });
   }
+  applyReceptionSettingsUi(effectiveRole === 'reception');
   const canMembers = isTabAllowedForRole('members', effectiveRole);
   const canBilling = isTabAllowedForRole('billing', effectiveRole);
   document.getElementById('btnQuickDockRegister')?.classList.toggle('hidden', !canMembers);
@@ -9500,7 +9523,9 @@ document.getElementById('pointOrdersList')?.addEventListener('click', async (e) 
       try {
         const res = await api(`/api/gateways/mp/point-orders/${checkBtn.dataset.checkPoint}/check`, { method: 'POST' });
         if (res.paid) {
-          showToast('Pagamento na Point Smart confirmado e baixado!');
+          showToast(res.manualReconciled
+            ? 'Cobrança encerrada: o pagamento já estava lançado à mão e não foi duplicado.'
+            : 'Pagamento na Point Smart confirmado e baixado!');
           await Promise.all([loadPointOrders(), loadPayments(), loadCurrentCash(), loadMembers(), loadDashboard()]);
         } else {
           showToast(`Status na maquininha: ${res.status || 'pendente'}`);

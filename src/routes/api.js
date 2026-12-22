@@ -145,6 +145,17 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'backup_gdrive_service_account_json',
 ]);
 
+// O que o balcão precisa para operar. Credenciais, WhatsApp e login ficam só com o admin.
+const RECEPTION_SETTINGS_KEYS = [
+  'gym_name', 'gym_phone', 'tolerance_days', 'receipt_printer_name', 'receipt_direct_print',
+  'pos_provider', 'mp_point_terminal_id', 'mp_point_terminals_json', 'stone_terminal_serial',
+  'controlid_ip', 'controlid_mock_mode', 'backup_last_at', 'backup_gdrive_last_at',
+];
+
+function pickReceptionSettings(settings) {
+  return Object.fromEntries(RECEPTION_SETTINGS_KEYS.map((key) => [key, settings[key]]));
+}
+
 function maskSettings(settings) {
   const { auth_password_hash: _ph, auth_session_secret: _ss, ...safe } = settings;
   for (const key of SECRET_SETTING_KEYS) {
@@ -1669,8 +1680,9 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   );
 
   // Configuracoes e Catraca Control iD
-  router.get('/settings', requireAdmin, (_req, res) => {
-    res.json(maskSettings(store.getSettings()));
+  router.get('/settings', requireReception, (req, res) => {
+    const settings = maskSettings(store.getSettings());
+    res.json(req.authRole === 'reception' ? pickReceptionSettings(settings) : settings);
   });
 
   router.put(
