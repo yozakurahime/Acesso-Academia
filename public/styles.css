@@ -3147,11 +3147,12 @@ input.is-cpf-error {
   table-layout: auto;
   width: 100%;
 }
-#settings-audit th:nth-child(-n+4),
-#settings-audit td:nth-child(-n+4) {
-  white-space: nowrap;
+#settings-audit :is(th, td):nth-child(-n+4) {
   overflow-wrap: normal;
   word-break: normal;
+}
+#settings-audit :is(th, td):first-child {
+  white-space: nowrap;
   width: 1%;
 }
 #settings-audit td:nth-child(5) {

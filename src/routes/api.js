@@ -290,6 +290,66 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   const backupService = new BackupService(store, path.join(dataDir || './data', 'backups'));
   const gdriveBackup = googleDriveBackupService || new GoogleDriveBackupService(store);
   const auditService = new AuditService(store);
+  // Registra quem fez a ação. Uma falha no histórico não pode desfazer o que já foi gravado.
+  const audit = (req, action, entity, entityId = null, details = null) => {
+    try {
+      auditService.log({ actorUser: req.authUser, actorRole: req.authRole, action, entity, entityId, details });
+    } catch (err) {
+      console.error('[AUDIT]', action, err.message);
+    }
+  };
+  const memberName = (id) => (id ? store.get('SELECT name FROM members WHERE id = ?', [Number(id)])?.name || null : null);
+  const withDiscount = (amountCents, expectedCents) => {
+    const diff = Number(expectedCents || 0) - Number(amountCents || 0);
+    return Number(amountCents) > 0 && diff > 0 ? { discount_cents: diff } : {};
+  };
+  // Valor que a mensalidade teria sem o desconto dado na hora (já considera o desconto fixo do cadastro).
+  const expectedMembershipCents = (memberId, planId = null) => {
+    const member = store.get('SELECT plan_id, discount_percent FROM members WHERE id = ?', [Number(memberId) || 0]);
+    if (!member) return 0;
+    const chosenPlan = Number(planId) || member.plan_id;
+    if (chosenPlan === member.plan_id) {
+      const charge = store.get(
+        'SELECT amount FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1',
+        [Number(memberId)],
+      );
+      if (charge) return Number(charge.amount);
+    }
+    const plan = store.get('SELECT price_cents FROM plans WHERE id = ?', [chosenPlan || 0]);
+    const pct = Math.min(100, Math.max(0, Number(member.discount_percent || 0)));
+    return Math.round((Number(plan?.price_cents || 0) * (100 - pct)) / 100);
+  };
+  const auditPayments = (req, result, { memberId, amountCents, expectedCents, extra = {} }) => {
+    if (!result || result.alreadyRecorded) return;
+    const payments = result.payments?.length ? result.payments : [result.payment].filter(Boolean);
+    const base = { member_id: Number(memberId), member_name: memberName(memberId), ...extra };
+    const discount = withDiscount(amountCents, expectedCents);
+    const debt = result.debt ? { debt_cents: result.debt.amount_cents } : {};
+    if (!payments.length) {
+      audit(req, 'payment.create', 'member_debt', result.debt?.id ?? null, { ...base, amount_cents: 0, ...debt, ...discount });
+      return;
+    }
+    payments.forEach((payment, index) => {
+      if (req.authUser) store.run('UPDATE payments SET received_by = ? WHERE id = ?', [req.authUser, payment.id]);
+      audit(req, 'payment.create', 'payment', payment.id, {
+        ...base,
+        amount_cents: payment.amount_cents,
+        method: payment.method,
+        ...(index === 0 ? { ...debt, ...discount } : {}),
+      });
+    });
+  };
+  const auditPointOrder = (req, order, expectedCents = 0) => {
+    if (!order?.id) return;
+    if (req.authUser) store.run('UPDATE point_orders SET created_by = ? WHERE id = ?', [req.authUser, order.id]);
+    audit(req, 'point_order.create', 'point_order', order.id, {
+      member_id: order.member_id ?? null,
+      member_name: order.member_name || memberName(order.member_id),
+      amount_cents: order.amount_cents,
+      method: order.payment_method,
+      ...withDiscount(order.amount_cents, expectedCents),
+    });
+  };
   const edgeHub = edgeCloudHub || new EdgeCloudHub(store);
   const requireAdmin = authService ? authService.requireRole('admin') : (_req, _res, next) => next();
   const requireReception = authService ? authService.requireRole('admin', 'reception') : (_req, _res, next) => next();
@@ -1264,6 +1324,8 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       enabled,
       authenticated,
       username: authenticated ? (session?.u || settings.auth_username || 'admin') : null,
+      displayName: session ? authService.getAccount(session.u)?.display_name || null : null,
+      individualAccount: Boolean(session && authService.getAccount(session.u)),
       role: authenticated ? (session?.role || 'admin') : null,
       hasPassword: Boolean(settings.auth_password_hash),
       idleTimeoutMinutes: authService.getIdleTimeoutMinutes(),
@@ -1291,9 +1353,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     authService.setSessionCookie(req, res, user.username, user.role, {
       persistent: rememberSession !== false,
     });
+    auditService?.log({ actorUser: user.username, actorRole: user.role, action: 'auth.login', entity: 'auth' });
     return res.json({
       ok: true,
       username: user.username,
+      displayName: user.display_name || null,
+      individualAccount: Boolean(user.id),
       role: user.role,
       idleTimeoutMinutes: authService.getIdleTimeoutMinutes(),
     });
@@ -1329,6 +1394,8 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     return res.json({
       ok: true,
       username: user.username,
+      displayName: user.display_name || null,
+      individualAccount: Boolean(user.id),
       role: user.role,
       idleTimeoutMinutes: authService.getIdleTimeoutMinutes(),
     });
@@ -1385,6 +1452,24 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json(authService ? authService.listUsers() : []);
   }));
 
+  router.post('/auth/me/password', limitSetup, handle(async (req, res) => {
+    if (!authService?.isEnabled() || !req.authUser) {
+      throw Object.assign(new Error('Entre com a sua conta para trocar a senha.'), { statusCode: 400 });
+    }
+    const user = authService.changeOwnPassword(req.authUser, req.body?.current_password, req.body?.new_password);
+    authService.setSessionCookie(req, res, user.username, user.role);
+    audit(req, 'auth.password_change', 'auth');
+    res.json({ ok: true });
+  }));
+
+  // Impede que a pessoa se tranque para fora ao editar a própria conta.
+  const assertNotOwnAccount = (req, message) => {
+    const own = authService.getAccount(req.authUser);
+    if (own && own.id === Number(req.params.id)) {
+      throw Object.assign(new Error(message), { statusCode: 400 });
+    }
+  };
+
   router.post('/auth/users', requireAdmin, handle(async (req, res) => {
     if (!authService) throw new Error('Serviço de autenticação não inicializado.');
     const user = authService.createUser(req.body || {});
@@ -1394,27 +1479,37 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       action: 'user.create',
       entity: 'app_user',
       entityId: user.id,
-      details: { username: user.username, role: user.role },
+      details: { username: user.username, display_name: user.display_name, role: user.role },
     });
     res.status(201).json(user);
   }));
 
   router.put('/auth/users/:id', requireAdmin, handle(async (req, res) => {
     if (!authService) throw new Error('Serviço de autenticação não inicializado.');
-    const user = authService.updateUser(req.params.id, req.body || {});
+    const body = req.body || {};
+    if (body.active !== undefined || body.role !== undefined) {
+      assertNotOwnAccount(req, 'Peça a outro administrador para mudar o perfil ou desativar a sua própria conta.');
+    }
+    const user = authService.updateUser(req.params.id, body);
     auditService.log({
       actorUser: req.authUser,
       actorRole: req.authRole,
       action: 'user.update',
       entity: 'app_user',
       entityId: user.id,
-      details: { role: user.role, active: user.active },
+      details: {
+        username: user.username,
+        role: user.role,
+        active: user.active,
+        ...(body.password ? { password_reset: true } : {}),
+      },
     });
     res.json(user);
   }));
 
   router.delete('/auth/users/:id', requireAdmin, handle(async (req, res) => {
     if (!authService) throw new Error('Serviço de autenticação não inicializado.');
+    assertNotOwnAccount(req, 'Você não pode excluir a sua própria conta.');
     const result = authService.deleteUser(req.params.id);
     auditService.log({
       actorUser: req.authUser,
@@ -2182,6 +2277,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         } catch {}
         whatsappService.enqueueWelcomeMessage({ member, inviteCode }).catch(() => {});
       }
+      audit(req, 'member.create', 'member', member.id, { member_name: member.name });
       res.status(201).json(member);
     }),
   );
@@ -2204,6 +2300,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         reason: req.body?.reason,
         notes: req.body?.notes,
       }, { backgroundSync: true });
+      audit(req, 'member.cancel', 'member', req.params.id, {
+        member_name: memberName(req.params.id),
+        reason: req.body?.reason || null,
+      });
       res.status(201).json(result);
     }),
   );
@@ -2237,6 +2337,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireReception,
     handle(async (req, res) => {
       const result = await accessService.setMemberStatus(req.params.id, req.body.status, { backgroundSync: true });
+      audit(req, 'member.status', 'member', req.params.id, {
+        member_name: memberName(req.params.id),
+        status: req.body?.status || null,
+      });
       res.json(result);
     }),
   );
@@ -2389,25 +2493,25 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   });
 
   router.post('/members/:id/charges', requireReception, handle(async (req, res) => {
-    res.status(201).json(accessService.createMembershipCharge(req.params.id, req.body));
+    const result = accessService.createMembershipCharge(req.params.id, req.body);
+    audit(req, 'membership_charge.create', 'member', req.params.id, { member_name: memberName(req.params.id) });
+    res.status(201).json(result);
   }));
 
   router.post(
     '/payments',
     requireReception,
     handle(async (req, res) => {
+      const expectedCents = expectedMembershipCents(req.body?.member_id, req.body?.plan_id);
       const result = await accessService.recordPayment(req.body || {}, {
         requireOpenCash: true,
         backgroundSync: true,
         autoPrint: true,
       });
-      auditService.log({
-        actorUser: req.authUser,
-        actorRole: req.authRole,
-        action: 'payment.create',
-        entity: 'payment',
-        entityId: result?.payment?.id ?? result?.id ?? null,
-        details: { member_id: req.body?.member_id, amount_cents: result?.payment?.amount_cents ?? req.body?.amount_cents },
+      auditPayments(req, result, {
+        memberId: req.body?.member_id,
+        amountCents: req.body?.amount_cents ?? expectedCents,
+        expectedCents,
       });
       if (whatsappService) {
         whatsappService.enqueuePaymentReceipt(result).catch(() => {});
@@ -2425,10 +2529,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       if (!items.length) {
         throw Object.assign(new Error('Adicione ao menos um aluno no carrinho.'), { statusCode: 400 });
       }
+      const expectedByItem = [];
       const txItems = store.transaction(() => {
         const out = [];
         for (let i = 0; i < items.length; i += 1) {
           const item = items[i] || {};
+          expectedByItem.push(expectedMembershipCents(item.member_id, item.plan_id));
           out.push(
             accessService.recordPaymentSync(
               {
@@ -2449,13 +2555,11 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         const { _updatedMember, ...result } = txItems[i];
         result.sync = _updatedMember ? accessService.scheduleMemberSync(_updatedMember) : null;
         const item = items[i] || {};
-        auditService.log({
-          actorUser: req.authUser,
-          actorRole: req.authRole,
-          action: 'payment.create',
-          entity: 'payment',
-          entityId: result?.payment?.id ?? result?.id ?? null,
-          details: { member_id: item.member_id, amount_cents: result?.payment?.amount_cents ?? item.amount_cents, batch: true },
+        auditPayments(req, result, {
+          memberId: item.member_id,
+          amountCents: item.amount_cents ?? expectedByItem[i],
+          expectedCents: expectedByItem[i],
+          extra: { batch: true },
         });
         if (whatsappService) {
           whatsappService.enqueuePaymentReceipt(result).catch(() => {});
@@ -2490,6 +2594,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     '/payments/:id',
     requireReception,
     handle(async (req, res) => {
+      const removed = store.get('SELECT amount_cents, method, member_id FROM payments WHERE id = ?', [Number(req.params.id) || 0]);
       const result = await accessService.deletePayment(req.params.id, { backgroundSync: true });
       auditService.log({
         actorUser: req.authUser || 'system',
@@ -2497,7 +2602,13 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         action: 'payment.delete',
         entity: 'payment',
         entityId: result.id,
-        details: { member_id: result.member?.id ?? null, valid_until: result.member?.valid_until ?? null },
+        details: {
+          member_id: removed?.member_id ?? null,
+          member_name: memberName(removed?.member_id),
+          amount_cents: removed?.amount_cents ?? null,
+          method: removed?.method ?? null,
+          valid_until: result.member?.valid_until ?? null,
+        },
       });
       res.json(result);
     }),
@@ -2524,8 +2635,17 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         action: 'debt.pay',
         entity: 'member_debt',
         entityId: Number(req.params.id),
-        details: { member_id: result.debt?.member_id, payments: (result.payments || []).map((p) => p.amount_cents) },
+        details: {
+          member_id: result.debt?.member_id,
+          member_name: memberName(result.debt?.member_id),
+          amount_cents: (result.payments || []).reduce((sum, p) => sum + Number(p.amount_cents || 0), 0),
+        },
       });
+      if (req.authUser) {
+        for (const p of result.payments || []) {
+          store.run('UPDATE payments SET received_by = ? WHERE id = ?', [req.authUser, p.id]);
+        }
+      }
       res.status(201).json(result);
     }),
   );
@@ -2541,7 +2661,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         action: 'debt.cancel',
         entity: 'member_debt',
         entityId: Number(req.params.id),
-        details: { member_id: result.debt?.member_id, reason: req.body?.reason || null },
+        details: {
+          member_id: result.debt?.member_id,
+          member_name: memberName(result.debt?.member_id),
+          amount_cents: result.debt ? result.debt.amount_cents - Number(result.debt.paid_cents || 0) : null,
+          reason: req.body?.reason || null,
+        },
       });
       res.json(result);
     }),
@@ -2606,7 +2731,17 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     '/members/:id',
     requireReception,
     handle(async (req, res) => {
+      const before = store.get('SELECT discount_percent FROM members WHERE id = ?', [Number(req.params.id) || 0]);
       const updated = gymService.updateMember(req.params.id, req.body);
+      const after = store.get('SELECT name, discount_percent FROM members WHERE id = ?', [Number(req.params.id) || 0]);
+      audit(req, 'member.update', 'member', req.params.id, { member_name: after?.name });
+      if (Number(before?.discount_percent || 0) !== Number(after?.discount_percent || 0)) {
+        audit(req, 'member.discount', 'member', req.params.id, {
+          member_name: after?.name,
+          from_percent: Number(before?.discount_percent || 0),
+          to_percent: Number(after?.discount_percent || 0),
+        });
+      }
       if (updated?.member) {
         accessService.scheduleMemberSync(updated.member, {
           forceIdentityUpdate: Boolean(updated.member.controlid_user_id),
@@ -2644,7 +2779,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
         action: 'membership_charge.delete',
         entity: 'membership_charge',
         entityId: result.id,
-        details: { member_id: result.member_id, due: result.due, amount: result.amount },
+        details: {
+          member_id: result.member_id,
+          member_name: memberName(result.member_id),
+          due: result.due,
+          amount_cents: result.amount,
+        },
       });
       res.json(result);
     }),
@@ -2655,7 +2795,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   }));
 
   router.put('/members/:id/plan-enrollment', requireReception, handle(async (req, res) => {
-    res.json(await accessService.savePlanEnrollment(req.params.id, req.body, { backgroundSync: true }));
+    const result = await accessService.savePlanEnrollment(req.params.id, req.body, { backgroundSync: true });
+    audit(req, 'member.plan_enrollment', 'member', req.params.id, {
+      member_name: memberName(req.params.id),
+      ends_on: req.body?.ends_on || null,
+    });
+    res.json(result);
   }));
 
   router.put('/members/:id/access-role', requireAdmin, handle(async (req, res) => {
@@ -2776,7 +2921,17 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   router.post(
     '/sales',
     requireReception,
-    handle(async (req, res) => res.status(201).json(gymService.recordSale(req.body))),
+    handle(async (req, res) => {
+      const sale = gymService.recordSale(req.body);
+      audit(req, 'sale.create', 'sale', sale.id, {
+        product: store.get('SELECT name FROM products WHERE id = ?', [sale.product_id])?.name || null,
+        quantity: sale.quantity,
+        amount_cents: sale.total_cents,
+        method: sale.method,
+        member_name: memberName(sale.member_id),
+      });
+      res.status(201).json(sale);
+    }),
   );
 
   // Diária Avulsa (sem cadastro)
@@ -2852,17 +3007,43 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   router.post(
     '/cash/open',
     requireReception,
-    handle(async (req, res) => res.status(201).json(gymService.openCashSession(req.body))),
+    handle(async (req, res) => {
+      // Com conta individual, o turno leva o nome de quem entrou, não o escolhido na lista.
+      const account = authService?.getAccount(req.authUser);
+      const session = gymService.openCashSession({
+        ...(req.body || {}),
+        staff_name: account ? account.display_name || account.username : null,
+        ...(account ? { staff_id: account.staff_id } : {}),
+      });
+      audit(req, 'cash.open', 'cash_session', session.id, { opening_cents: session.opening_cents });
+      res.status(201).json(session);
+    }),
   );
   router.post(
     '/cash/movement',
     requireReception,
-    handle(async (req, res) => res.status(201).json(gymService.addManualCashMovement(req.body))),
+    handle(async (req, res) => {
+      const movement = gymService.addManualCashMovement(req.body);
+      audit(req, movement.type === 'out' ? 'cash.withdraw' : 'cash.supply', 'cash_session', movement.session_id, {
+        amount_cents: movement.amount_cents,
+        method: movement.method,
+        description: movement.description,
+      });
+      res.status(201).json(movement);
+    }),
   );
   router.post(
     '/cash/close',
     requireReception,
-    handle(async (req, res) => res.json(gymService.closeCashSession(req.body))),
+    handle(async (req, res) => {
+      const session = gymService.closeCashSession(req.body);
+      audit(req, 'cash.close', 'cash_session', session.id, {
+        expected_cents: session.expected_cents,
+        closing_cents: session.closing_cents,
+        difference_cents: session.closing_cents - session.expected_cents,
+      });
+      res.json(session);
+    }),
   );
 
   // Importacao SCA e Control iD
@@ -3076,7 +3257,17 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireReception,
     handle(async (req, res) => {
       if (!receiptService) throw new Error('Leitor de comprovantes não inicializado.');
-      res.json(await receiptService.approveReceipt(req.params.id, req.body || {}));
+      const result = await receiptService.approveReceipt(req.params.id, req.body || {});
+      const payment = result.paymentResult?.payment;
+      if (payment && !result.paymentResult.alreadyRecorded) {
+        if (req.authUser) store.run('UPDATE payments SET received_by = ? WHERE id = ?', [req.authUser, payment.id]);
+        audit(req, 'receipt.approve', 'payment', payment.id, {
+          member_id: payment.member_id,
+          member_name: memberName(payment.member_id),
+          amount_cents: payment.amount_cents,
+        });
+      }
+      res.json(result);
     }),
   );
 
@@ -3090,6 +3281,15 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   );
 
   // Gateways Online (Mercado Pago & Asaas)
+  const auditOnlineCharge = (req, charge, expectedCents) => {
+    if (!charge?.id) return;
+    audit(req, 'online_charge.create', 'gateway_charge', charge.id, {
+      member_id: charge.member_id ?? null,
+      member_name: charge.member_name || memberName(charge.member_id),
+      amount_cents: charge.amount_cents,
+      ...withDiscount(charge.amount_cents, expectedCents),
+    });
+  };
   router.get('/gateways/charges', requireReception, (req, res) => {
     if (!gatewayService) return res.json([]);
     res.json(gatewayService.listCharges(req.query.limit || 20));
@@ -3100,7 +3300,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireReception,
     handle(async (req, res) => {
       if (!gatewayService) throw new Error('Gateway de pagamento não inicializado.');
-      res.status(201).json(await gatewayService.createPixCharge(req.body || {}));
+      const expectedCents = expectedMembershipCents(req.body?.member_id, req.body?.plan_id);
+      const charge = await gatewayService.createPixCharge(req.body || {});
+      auditOnlineCharge(req, charge, expectedCents);
+      res.status(201).json(charge);
     }),
   );
 
@@ -3130,9 +3333,11 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       const phone = String(member.phone || member.guardian_phone || '').trim();
       if (!phone) throw Object.assign(new Error('Cadastre um WhatsApp válido no perfil do aluno antes de enviar.'), { statusCode: 400 });
 
+      const expectedCents = expectedMembershipCents(member.id, plan_id);
       const charge = mode === 'checkout'
         ? await gatewayService.createCheckoutCharge({ member_id: member.id, plan_id, amount_cents })
         : await gatewayService.createPixCharge({ member_id: member.id, plan_id, amount_cents });
+      auditOnlineCharge(req, charge, expectedCents);
 
       const settings = store.getSettings();
       const portalBase = String(settings.portal_url || process.env.PORTAL_URL || 'https://sistema.academiaoxigenio.com')
@@ -3174,7 +3379,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireReception,
     handle(async (req, res) => {
       if (!gatewayService) throw new Error('Gateway de pagamento não inicializado.');
-      res.status(201).json(await gatewayService.createMpSubscription(req.body || {}));
+      const subscription = await gatewayService.createMpSubscription(req.body || {});
+      audit(req, 'subscription.create', 'subscription', subscription?.id ?? null, {
+        member_name: memberName(subscription?.member_id ?? req.body?.member_id),
+        amount_cents: subscription?.amount_cents ?? null,
+      });
+      res.status(201).json(subscription);
     }),
   );
 
@@ -3192,7 +3402,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireReception,
     handle(async (req, res) => {
       if (!gatewayService) throw new Error('Gateway de pagamento não inicializado.');
-      res.json(await gatewayService.cancelMpSubscription(req.params.id));
+      const subscription = gatewayService.getSubscriptionById(req.params.id);
+      const result = await gatewayService.cancelMpSubscription(req.params.id);
+      audit(req, 'subscription.cancel', 'subscription', req.params.id, { member_name: memberName(subscription?.member_id) });
+      res.json(result);
     }),
   );
 
@@ -3257,7 +3470,14 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireReception,
     handle(async (req, res) => {
       if (!gatewayService) throw new Error('Gateway de pagamento não inicializado.');
-      res.status(201).json(await gatewayService.createPointOrder(req.body || {}));
+      const items = Array.isArray(req.body?.items) ? req.body.items : [req.body || {}];
+      const splitOrDebt = ['debt', 'partial'].includes(String(req.body?.lower_mode || ''));
+      const expectedCents = splitOrDebt
+        ? 0
+        : items.reduce((sum, item) => sum + expectedMembershipCents(item?.member_id, item?.plan_id), 0);
+      const order = await gatewayService.createPointOrder(req.body || {});
+      auditPointOrder(req, order, expectedCents);
+      res.status(201).json(order);
     }),
   );
 
@@ -3275,7 +3495,12 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     requireReception,
     handle(async (req, res) => {
       if (!gatewayService) throw new Error('Gateway de pagamento não inicializado.');
-      res.json(await gatewayService.cancelPointOrder(req.params.id));
+      const result = await gatewayService.cancelPointOrder(req.params.id);
+      audit(req, 'point_order.cancel', 'point_order', req.params.id, {
+        member_name: result.order?.member_name || null,
+        amount_cents: result.order?.amount_cents ?? null,
+      });
+      res.json(result);
     }),
   );
 

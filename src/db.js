@@ -1119,6 +1119,7 @@ export class DatabaseStore {
       online_available: 'INTEGER NOT NULL DEFAULT 1',
     });
     this.ensureColumns('app_users', {
+      display_name: 'TEXT',
       token_version: 'INTEGER NOT NULL DEFAULT 1',
     });
     this.ensureColumns('members', {
@@ -1200,6 +1201,7 @@ export class DatabaseStore {
     this.ensureColumns('payments', {
       staff_id: 'INTEGER',
       enrollment_ends_on: 'TEXT',
+      received_by: 'TEXT',
     });
     this.ensureColumns('whatsapp_logs', {
       template_name: 'TEXT',
@@ -1264,6 +1266,8 @@ export class DatabaseStore {
         this.db.run('PRAGMA foreign_keys = ON');
       }
     }
+    this.ensureColumns('point_orders', { created_by: 'TEXT' });
+    this.db.run('CREATE INDEX IF NOT EXISTS idx_point_orders_payment ON point_orders(payment_id)');
     this.ensureColumns('sales', {
       customer_name: 'TEXT',
       notes: 'TEXT',

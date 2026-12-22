@@ -50,21 +50,31 @@ document.getElementById('btnSaveTurnstileNotices')?.addEventListener('click', as
   });
 });
 
+let rbacUsers = [];
+
 async function loadRbacUsers() {
   const body = document.getElementById('rbacUsersBody');
   if (!body) return;
   const users = await api('/api/auth/users');
+  rbacUsers = users;
+  fillAuditActorFilter();
+  const me = String(authUiState.username || '').toLowerCase();
   body.innerHTML = users.length
-    ? users.map((u) => `<tr>
-        <td><strong>${escapeHtml(u.username)}</strong></td>
-        <td>${escapeHtml(u.role)}</td>
+    ? users.map((u) => {
+        const isMe = String(u.username).toLowerCase() === me;
+        return `<tr>
+        <td><strong>${escapeHtml(u.display_name || u.username)}</strong>${isMe ? ' <span class="muted">(você)</span>' : ''}</td>
+        <td>${escapeHtml(u.username)}</td>
+        <td>${escapeHtml(ROLE_LABELS_PT[u.role] || u.role)}</td>
         <td><span class="badge ${u.active ? 'badge-active' : 'badge-blocked'}">${u.active ? 'Ativo' : 'Inativo'}</span></td>
-        <td class="inline-actions">
+        <td class="inline-actions">${isMe ? '' : `
+          <button type="button" class="btn btn-secondary btn-sm" data-password-rbac-user="${u.id}">Nova senha</button>
           <button type="button" class="btn btn-secondary btn-sm" data-toggle-rbac-user="${u.id}" data-next-active="${u.active ? 0 : 1}">${u.active ? 'Desativar' : 'Ativar'}</button>
-          <button type="button" class="btn btn-danger btn-sm" data-del-rbac-user="${u.id}">Excluir</button>
+          <button type="button" class="btn btn-danger btn-sm" data-del-rbac-user="${u.id}">Excluir</button>`}
         </td>
-      </tr>`).join('')
-    : '<tr><td colspan="4" class="empty-cell">Nenhum usuário RBAC cadastrado.</td></tr>';
+      </tr>`;
+      }).join('')
+    : '<tr><td colspan="5" class="empty-cell">Nenhuma conta individual ainda. Crie a primeira acima.</td></tr>';
 }
 
 document.getElementById('rbacUserForm')?.addEventListener('submit', async (e) => {
@@ -74,13 +84,14 @@ document.getElementById('rbacUserForm')?.addEventListener('submit', async (e) =>
       await api('/api/auth/users', {
         method: 'POST',
         body: JSON.stringify({
+          display_name: document.getElementById('rbacDisplayName').value.trim(),
           username: document.getElementById('rbacUsername').value.trim(),
           password: document.getElementById('rbacPassword').value,
           role: document.getElementById('rbacRole').value,
         }),
       });
       e.target.reset();
-      showToast('Usuário criado.');
+      showToast('Conta criada.');
       await loadRbacUsers();
     } catch (err) {
       showToast(err.message, true);
@@ -89,6 +100,12 @@ document.getElementById('rbacUserForm')?.addEventListener('submit', async (e) =>
 });
 
 document.getElementById('rbacUsersBody')?.addEventListener('click', async (e) => {
+  const passwordBtn = e.target.closest('[data-password-rbac-user]');
+  if (passwordBtn) {
+    const user = rbacUsers.find((u) => u.id === Number(passwordBtn.dataset.passwordRbacUser));
+    if (user) openPasswordModal({ id: user.id, name: user.display_name || user.username });
+    return;
+  }
   const toggleBtn = e.target.closest('[data-toggle-rbac-user]');
   if (toggleBtn) {
     await withLoading(toggleBtn, async () => {
@@ -97,7 +114,7 @@ document.getElementById('rbacUsersBody')?.addEventListener('click', async (e) =>
           method: 'PUT',
           body: JSON.stringify({ active: Number(toggleBtn.dataset.nextActive) }),
         });
-        showToast('Usuário atualizado.');
+        showToast('Conta atualizada.');
         await loadRbacUsers();
       } catch (err) {
         showToast(err.message, true);
@@ -106,11 +123,11 @@ document.getElementById('rbacUsersBody')?.addEventListener('click', async (e) =>
     return;
   }
   const delBtn = e.target.closest('[data-del-rbac-user]');
-  if (delBtn && window.confirm('Excluir este usuário?')) {
+  if (delBtn && window.confirm('Excluir esta conta?')) {
     await withLoading(delBtn, async () => {
       try {
         await api(`/api/auth/users/${delBtn.dataset.delRbacUser}`, { method: 'DELETE' });
-        showToast('Usuário excluído.');
+        showToast('Conta excluída.');
         await loadRbacUsers();
       } catch (err) {
         showToast(err.message, true);
@@ -122,6 +139,109 @@ document.getElementById('rbacUsersBody')?.addEventListener('click', async (e) =>
 let auditActiveCategory = '';
 let auditSearchQuery = '';
 let auditSearchTimer = null;
+let auditActor = '';
+
+const AUDIT_ACTION_LABELS = {
+  'payment.create': 'Recebeu mensalidade',
+  'payment.delete': 'Excluiu pagamento',
+  'debt.pay': 'Recebeu débito',
+  'debt.cancel': 'Cancelou débito',
+  'receipt.approve': 'Aprovou comprovante',
+  'online_charge.create': 'Gerou cobrança online',
+  'point_order.create': 'Enviou à maquininha',
+  'point_order.cancel': 'Cancelou cobrança da maquininha',
+  'subscription.create': 'Criou assinatura',
+  'subscription.cancel': 'Cancelou assinatura',
+  'sale.create': 'Vendeu produto',
+  'day_pass.create': 'Recebeu diária',
+  'day_pass.point_order': 'Enviou diária à maquininha',
+  'membership_charge.create': 'Lançou mensalidade',
+  'membership_charge.delete': 'Excluiu mensalidade em aberto',
+  'cash.open': 'Abriu o caixa',
+  'cash.close': 'Fechou o caixa',
+  'cash.supply': 'Suprimento de caixa',
+  'cash.withdraw': 'Sangria de caixa',
+  'member.create': 'Cadastrou aluno',
+  'member.update': 'Alterou cadastro',
+  'member.discount': 'Mudou desconto fixo',
+  'member.cancel': 'Cancelou matrícula',
+  'enrollment.cancel': 'Cancelou matrícula',
+  'member.delete': 'Excluiu aluno',
+  'member.status': 'Mudou situação do aluno',
+  'member.plan_enrollment': 'Alterou plano ou vencimento',
+  'member.access_role.update': 'Mudou tipo de acesso',
+  'member.freeze': 'Trancou matrícula',
+  'member.unfreeze': 'Destrancou matrícula',
+  'access.manual_release': 'Liberou a catraca',
+  'access.manual_exit': 'Registrou saída manual',
+  'turnstile.manual_release': 'Liberou a catraca',
+  'user.create': 'Criou conta',
+  'user.update': 'Alterou conta',
+  'user.delete': 'Excluiu conta',
+  'auth.login': 'Entrou',
+  'auth.login_failed': 'Senha incorreta',
+  'auth.switch_operator': 'Trocou de operador',
+  'auth.password_change': 'Trocou a própria senha',
+  'auth.setup': 'Alterou o login do sistema',
+  'settings.update': 'Alterou configurações',
+};
+const AUDIT_ENTITY_LABELS = {
+  auth: '', settings: '', cash_session: 'Caixa', member: 'Aluno', payment: 'Pagamento', member_debt: 'Débito',
+  membership_charge: 'Mensalidade', sale: 'Venda', point_order: 'Maquininha', gateway_charge: 'Cobrança',
+  subscription: 'Assinatura', app_user: 'Conta', turnstile: 'Catraca', reader: 'Leitor',
+};
+const AUDIT_STATUS_LABELS = { active: 'Ativo', blocked: 'Bloqueado', pending: 'Pendente' };
+
+function parseAuditDetails(raw) {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : { text: String(parsed) };
+  } catch {
+    return { text: String(raw) };
+  }
+}
+
+function describeAuditDetails(d) {
+  const parts = [];
+  const money = (key, label) => { if (d[key] != null) parts.push(`${label}${fmtMoney(d[key])}`); };
+  money('amount_cents', '');
+  if (d.method) parts.push(methodName(d.method));
+  if (d.quantity > 1) parts.push(`${d.quantity} unidades`);
+  money('discount_cents', 'Desconto de ');
+  money('debt_cents', 'Ficou devendo ');
+  if (d.to_percent != null) parts.push(`De ${d.from_percent}% para ${d.to_percent}%`);
+  money('opening_cents', 'Saldo inicial ');
+  money('expected_cents', 'Esperado ');
+  money('closing_cents', 'Conferido ');
+  if (d.difference_cents) money('difference_cents', 'Diferença ');
+  if (d.status) parts.push(AUDIT_STATUS_LABELS[d.status] || d.status);
+  if (d.ends_on) parts.push(`Vence em ${String(d.ends_on).split('-').reverse().join('/')}`);
+  if (d.role) parts.push(ROLE_LABELS_PT[d.role] || d.role);
+  if (d.active === 0) parts.push('Desativada');
+  if (d.password_reset) parts.push('Nova senha');
+  if (d.reason) parts.push(`Motivo: ${d.reason}`);
+  if (d.description) parts.push(d.description);
+  if (d.text) parts.push(d.text);
+  return parts;
+}
+
+function fillAuditActorFilter() {
+  const select = document.getElementById('auditActorFilter');
+  if (!select) return;
+  const people = new Map();
+  for (const op of authUiState.operators || []) people.set(op.username.toLowerCase(), op.displayName || op.username);
+  for (const u of rbacUsers) people.set(u.username.toLowerCase(), u.display_name || u.username);
+  select.innerHTML = '<option value="">Todos os funcionários</option>' + [...people]
+    .map(([username, name]) => `<option value="${escapeHtml(username)}">${escapeHtml(name)}</option>`)
+    .join('');
+  select.value = people.has(auditActor) ? auditActor : '';
+}
+
+document.getElementById('auditActorFilter')?.addEventListener('change', (e) => {
+  auditActor = e.target.value;
+  loadAuditLogs().catch((err) => showToast(err.message, true));
+});
 
 function renderHardwareHealthTable(report) {
   const body = document.getElementById('hardwareHealthBody');
@@ -197,16 +317,25 @@ async function loadAuditLogs() {
   if (!body) return;
   const params = new URLSearchParams({ limit: '80' });
   if (auditActiveCategory) params.set('category', auditActiveCategory);
+  if (auditActor) params.set('actor_user', auditActor);
   if (auditSearchQuery) params.set('search', auditSearchQuery);
   const rows = await api(`/api/audit-logs?${params.toString()}`);
   body.innerHTML = rows.length
-    ? rows.map((r) => `<tr>
+    ? rows.map((r) => {
+        const d = parseAuditDetails(r.details);
+        const target = d.member_name || d.name || d.customer_name || d.product || d.display_name || d.username
+          || [AUDIT_ENTITY_LABELS[r.entity] ?? r.entity, r.entity_id].filter(Boolean).join(' #') || '—';
+        const known = AUDIT_ACTION_LABELS[r.action];
+        const parts = describeAuditDetails(d);
+        const summary = parts.length ? parts : [known ? '—' : r.details || '—'];
+        return `<tr>
         <td>${escapeHtml(fmtDateTime(r.created_at))}</td>
-        <td>${escapeHtml(r.actor_user || 'sistema')}</td>
-        <td>${escapeHtml(r.action)}</td>
-        <td>${escapeHtml([r.entity, r.entity_id].filter(Boolean).join(' #') || '—')}</td>
-        <td>${escapeHtml(r.details || '—')}</td>
-      </tr>`).join('')
+        <td>${escapeHtml(r.actor_name || r.actor_user || 'sistema')}</td>
+        <td>${escapeHtml(known || r.action)}</td>
+        <td>${escapeHtml(target)}</td>
+        <td>${summary.map(escapeHtml).join('<br>')}</td>
+      </tr>`;
+      }).join('')
     : '<tr><td colspan="5" class="empty-cell">Nenhum registro de auditoria.</td></tr>';
 }
 

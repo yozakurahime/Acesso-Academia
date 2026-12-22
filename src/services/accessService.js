@@ -2057,10 +2057,15 @@ export class AccessService {
     }
     params.push(limit);
     return this.store.all(
-      `SELECT pay.*, m.name AS member_name, m.document AS member_document, m.valid_until AS member_valid_until, p.name AS plan_name
+      `SELECT pay.*, m.name AS member_name, m.document AS member_document, m.valid_until AS member_valid_until, p.name AS plan_name,
+              COALESCE(s.name, (SELECT COALESCE(u.display_name, u.username) FROM app_users u
+                WHERE LOWER(TRIM(u.username)) = LOWER(TRIM(COALESCE(pay.received_by, po.created_by)))),
+                pay.received_by, po.created_by) AS staff_name
        FROM payments pay
        JOIN members m ON m.id = pay.member_id
        LEFT JOIN plans p ON p.id = pay.plan_id
+       LEFT JOIN staff s ON s.id = pay.staff_id
+       LEFT JOIN point_orders po ON po.id = (SELECT MIN(id) FROM point_orders WHERE payment_id = pay.id)
        ${where}
        ORDER BY pay.paid_at DESC, pay.id DESC
        LIMIT ?`,

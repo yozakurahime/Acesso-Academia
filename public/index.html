@@ -7,7 +7,7 @@
   <title>Academia Oxigênio | Recepção</title>
   <link rel="manifest" href="/admin-manifest.json" />
   <link rel="icon" href="/oxigenio.jpg" />
-  <link rel="stylesheet" href="/styles.css?v=20261222.1" />
+  <link rel="stylesheet" href="/styles.css?v=20261222.2" />
   <link rel="stylesheet" href="/admin.css?v=20261222.2" />
   <link rel="stylesheet" href="/admin-operations.css?v=20261222.2" />
   <link rel="stylesheet" href="/landing-assets/sistema/vidro.css?v=20261222.1" />
@@ -46,6 +46,7 @@
         <div class="login-actions">
           <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-block">Entrar</button>
           <button type="button" id="btnLoginCancelSwitch" class="btn btn-secondary btn-block hidden">Continuar na sessão atual</button>
+          <button type="button" id="btnMyPassword" class="btn btn-secondary btn-block hidden">Mudar minha senha</button>
         </div>
       </form>
     </div>
@@ -535,7 +536,7 @@
           <div id="cashClosedView">
             <div id="cashOpeningNotice" class="alert-banner hidden" role="status">Caixa fechado. Informe o operador e o saldo inicial para continuar o recebimento.</div>
             <form id="openCashForm" class="form-grid">
-              <label>Atendente / Operador
+              <label data-cash-operator-field>Atendente / Operador
                 <select id="openCashStaff"></select>
               </label>
               <label>Saldo Inicial (R$)
@@ -728,7 +729,7 @@
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Data</th><th>Aluno</th><th>Plano</th><th>Forma</th><th>Valor</th><th>Recibo</th></tr></thead>
+              <thead><tr><th>Data</th><th>Aluno</th><th>Plano</th><th>Forma</th><th>Valor</th><th>Recebido por</th><th>Recibo</th></tr></thead>
               <tbody id="paymentsBody"></tbody>
             </table>
           </div>
@@ -2442,26 +2443,27 @@
               <p id="importResult" class="muted" style="margin-top: 10px;"></p>
             </section>
 
-            <section class="panel settings-card" id="settings-rbac" data-settings-cat="system" data-settings-keywords="usuarios permissoes rbac recepcao professor administrador">
+            <section class="panel settings-card" id="settings-rbac" data-settings-cat="system" data-settings-keywords="usuarios permissoes rbac recepcao professor administrador funcionario login conta senha">
               <div class="settings-card-head">
                 <div>
-                  <h3>Usuários &amp; Permissões (RBAC)</h3>
-                  <p class="muted">Gerencie contas de acesso da recepção, professores e administradores.</p>
+                  <h3>Contas dos funcionários</h3>
+                  <p class="muted">Crie um login para cada pessoa. Assim o histórico mostra quem recebeu, deu desconto ou cancelou.</p>
                 </div>
               </div>
               <form id="rbacUserForm" class="form-grid" style="margin-bottom:12px;">
-                <label>Usuário <input type="text" id="rbacUsername" required autocomplete="off" /></label>
-                <label>Senha <input type="password" id="rbacPassword" minlength="8" maxlength="128" required autocomplete="new-password" /></label>
+                <label>Nome <input type="text" id="rbacDisplayName" maxlength="80" placeholder="Maria Souza" required autocomplete="off" /></label>
+                <label>Usuário <input type="text" id="rbacUsername" pattern="[a-zA-Z0-9._\-]{2,64}" title="De 2 a 64 letras sem acento, números, ponto ou traço, sem espaços" placeholder="maria.souza" required autocomplete="off" /></label>
+                <label>Senha inicial <input type="password" id="rbacPassword" minlength="8" maxlength="128" required autocomplete="new-password" /></label>
                 <label>Perfil <select id="rbacRole">
                   <option value="reception">Recepção</option>
                   <option value="instructor">Professor</option>
                   <option value="admin">Administrador</option>
                 </select></label>
-                <div style="align-self:end;"><button type="submit" class="btn btn-primary">Criar usuário</button></div>
+                <div style="align-self:end;"><button type="submit" class="btn btn-primary">Criar conta</button></div>
               </form>
               <div class="table-wrap">
                 <table>
-                  <thead><tr><th>Usuário</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>
+                  <thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>
                   <tbody id="rbacUsersBody"></tbody>
                 </table>
               </div>
@@ -2471,23 +2473,27 @@
               <div class="settings-card-head">
                 <div>
                   <h3>Auditoria de Ações</h3>
-                  <p class="muted">Registro das operações críticas realizadas no sistema.</p>
+                  <p class="muted">Quem fez o quê no sistema: recebimentos, descontos, cancelamentos, caixa e cadastros.</p>
                 </div>
                 <button type="button" id="btnRefreshAudit" class="btn btn-secondary btn-sm">Atualizar auditoria</button>
               </div>
               <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:12px;">
                 <div id="auditFilterPills" style="display:flex; flex-wrap:wrap; gap:6px;">
                   <button type="button" class="btn btn-primary btn-sm" data-audit-category="">Todos</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-audit-category="payments">Recebimentos</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-audit-category="discounts">Descontos</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-audit-category="manual_release">Liberações manuais</button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-audit-category="refunds">Estornos / Cancel.</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-audit-category="refunds">Cancelamentos e exclusões</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-audit-category="cash">Caixa</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-audit-category="validity">Vencimentos / Planos</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-audit-category="devices">Equipamentos</button>
                 </div>
+                <select id="auditActorFilter" aria-label="Filtrar por funcionário" style="max-width:220px;"><option value="">Todos os funcionários</option></select>
                 <input type="search" id="auditSearchInput" class="search-input" placeholder="Filtrar usuário, ação ou detalhe..." aria-label="Filtrar auditoria" style="max-width:260px;" />
               </div>
               <div class="table-wrap">
                 <table>
-                  <thead><tr><th>Data/Hora</th><th>Usuário</th><th>Ação</th><th>Entidade</th><th>Detalhes</th></tr></thead>
+                  <thead><tr><th>Data/Hora</th><th>Funcionário</th><th>Ação</th><th>Aluno / Item</th><th>Detalhes</th></tr></thead>
                   <tbody id="auditLogsBody"></tbody>
                 </table>
               </div>
@@ -3037,6 +3043,32 @@
   </div>
 
   <!-- MODAL ABERTURA RÁPIDA DE CAIXA (NA COBRANÇA) -->
+  <div id="passwordModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="passwordModalTitle">
+    <div class="modal-content" style="max-width:440px;">
+      <div class="panel-header">
+        <div>
+          <h2 id="passwordModalTitle" style="margin:0;">Minha senha</h2>
+          <p id="passwordModalHint" class="muted" style="margin:4px 0 0;"></p>
+        </div>
+        <button id="btnClosePasswordModal" type="button" class="btn btn-secondary btn-sm">Fechar</button>
+      </div>
+      <form id="passwordForm" class="form-stack" style="margin-top:12px;">
+        <label id="passwordCurrentField">Senha atual
+          <input type="password" id="passwordCurrent" autocomplete="current-password" />
+        </label>
+        <label>Nova senha (mínimo 8 caracteres)
+          <input type="password" id="passwordNew" minlength="8" maxlength="128" autocomplete="new-password" required />
+        </label>
+        <label>Repita a nova senha
+          <input type="password" id="passwordRepeat" minlength="8" maxlength="128" autocomplete="new-password" required />
+        </label>
+        <div class="inline-actions" style="justify-content:flex-end;margin-top:4px;">
+          <button type="submit" class="btn btn-primary">Salvar senha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="billingOpenCashModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="billingOpenCashTitle">
     <div class="modal-content" style="max-width:440px;">
       <div class="panel-header">
@@ -3047,7 +3079,7 @@
         <button id="btnCloseBillingOpenCash" type="button" class="btn btn-secondary btn-sm">Fechar</button>
       </div>
       <form id="billingOpenCashForm" class="form-stack" style="margin-top:12px;">
-        <label>Atendente / Operador
+        <label data-cash-operator-field>Atendente / Operador
           <select id="billingOpenCashStaff"></select>
         </label>
         <label>Saldo Inicial (R$)
@@ -3428,10 +3460,10 @@
   <script src="/exercises.js?v=20261207.2" defer></script>
   <script src="/exercise-catalog.js?v=20261114.5" defer></script>
   <script src="/receipt-print.js?v=20261207.1" defer></script>
-  <script src="/app.js?v=20261222.2" defer></script>
+  <script src="/app.js?v=20261222.3" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
   <script src="/js/finance-reports.js?v=20261125.1" defer></script>
-  <script src="/js/settings-ux.js?v=20261222.1" defer></script>
+  <script src="/js/settings-ux.js?v=20261222.2" defer></script>
   <script src="/js/chat.js?v=20261125.1" defer></script>
   <script src="/js/name-autocorrect.js?v=20261202.1" defer></script>
 </body>
