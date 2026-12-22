@@ -3547,7 +3547,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     return false;
   };
 
-  const sendPortalCodeWhatsapp = async ({ memberId, phone, firstName, code, isReset = false, bypassCooldown = false }) => {
+  const sendPortalCodeWhatsapp = async ({ memberId, phone, firstName, code, isReset = false, bypassCooldown = false, isTeam = false }) => {
     const cleanPhone = String(phone || '').replace(/\D/g, '');
     if (!whatsappService || cleanPhone.length < 10 || !code) {
       return { sent: false, alreadySentToday: false };
@@ -3556,9 +3556,11 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       return { sent: false, alreadySentToday: true };
     }
     const gymName = store.getSettings()?.gym_name || 'Academia Oxigênio';
-    const message = isReset
-      ? `Olá, ${firstName || 'Aluno'}! Seu novo código de acesso ao Portal do Aluno da ${gymName} é: *${code}*\n\nUse esse código como senha para entrar. Depois, você pode trocar por uma senha sua no Perfil.${bypassCooldown ? '' : ' Se você não pediu, ignore esta mensagem: sua senha atual continua valendo.'}`
-      : `Olá, ${firstName || 'Aluno'}! Seu código de 1º acesso ao Portal do Aluno da ${gymName} é: *${code}*\n\nDigite esse código para entrar. Ele vale como sua senha até você trocar por outra no Perfil.`;
+    const message = isTeam
+      ? `Olá, ${firstName || 'Professor'}! Seu novo código de acesso ao Portal do Professor da ${gymName} é: *${code}*\n\nEle vale por 24 horas. Entre com ele e crie uma senha sua no Perfil.`
+      : isReset
+        ? `Olá, ${firstName || 'Aluno'}! Seu novo código de acesso ao Portal do Aluno da ${gymName} é: *${code}*\n\nUse esse código como senha para entrar. Depois, você pode trocar por uma senha sua no Perfil.${bypassCooldown ? '' : ' Se você não pediu, ignore esta mensagem: sua senha atual continua valendo.'}`
+        : `Olá, ${firstName || 'Aluno'}! Seu código de 1º acesso ao Portal do Aluno da ${gymName} é: *${code}*\n\nDigite esse código para entrar. Ele vale como sua senha até você trocar por outra no Perfil.`;
     try {
       await whatsappService.sendImmediate(phone, message, {
         kind: 'portal_code',
@@ -3573,7 +3575,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   };
 
   router.post('/members/:id/portal-reset-password', requireReception, handle(async (req, res) => {
-    const result = portalService.resetStudentPassword(req.params.id);
+    const result = portalService.resetPortalPassword(req.params.id);
     if (authService) authService.revokeStudentTokens(Number(req.params.id));
     const waResult = await sendPortalCodeWhatsapp({
       memberId: req.params.id,
@@ -3582,6 +3584,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       code: result.code,
       isReset: true,
       bypassCooldown: true,
+      isTeam: result.isTeam,
     });
     res.set('Cache-Control', 'no-store').json({
       ok: true,

@@ -4076,8 +4076,9 @@ window.openProfile = async (id, options = {}) => {
     document.getElementById('profFitnessGoal').value = data.weeklyGoal ?? 3;
     document.getElementById('profFitnessGoalForm').querySelector('button').disabled = false;
     document.getElementById('profCreditSection').classList.toggle('hidden', m.access_role !== 'student');
+    state.selectedProfileRole = m.access_role;
     renderStudentPortalCodeUi(m);
-    document.getElementById('btnStudentResetPassword')?.classList.toggle('hidden', m.access_role !== 'student');
+    document.getElementById('btnStudentResetPassword').textContent = team ? 'Gerar nova senha do professor' : 'Gerar / Resetar código do portal';
     document.getElementById('workoutForm').classList.add('hidden');
     state.profileLoadedTabs = new Set(['finance', 'personal', 'enrollments']);
     showModal('profileModal', 'btnCloseProfile');
@@ -11083,7 +11084,9 @@ function applyTheme(theme) {
   const btn = document.getElementById('btnThemeToggle');
   if (btn) {
     btn.setAttribute('aria-pressed', String(next === 'dark'));
-    btn.textContent = next === 'dark' ? '☀ Tema claro' : '🌙 Tema escuro';
+    btn.innerHTML = next === 'dark'
+      ? '<span aria-hidden="true">☀</span> <span class="theme-toggle-label">Tema claro</span>'
+      : '<span aria-hidden="true">🌙</span> <span class="theme-toggle-label">Tema escuro</span>';
   }
 }
 
@@ -11639,7 +11642,7 @@ function renderStudentPortalCodeUi(member) {
   const box = document.getElementById('studentAccessCodeBox');
   const valEl = document.getElementById('studentAccessCodeValue');
   const output = document.getElementById('studentInviteCode');
-  if (!member || member.access_role !== 'student') {
+  if (!member || (member.access_role !== 'student' && !member.portal_access_code)) {
     box?.classList.add('hidden');
     if (valEl) valEl.textContent = '';
     if (output) output.textContent = '';
@@ -11649,7 +11652,11 @@ function renderStudentPortalCodeUi(member) {
   if (code) {
     if (valEl) valEl.textContent = code;
     box?.classList.remove('hidden');
-    if (output) output.textContent = '1ª senha do aluno (vale até ele trocar no app)';
+    if (output) {
+      output.textContent = member.access_role === 'student'
+        ? '1ª senha do aluno (vale até ele trocar no app)'
+        : 'Vale 24h no Portal do Professor. Anote: não aparece de novo.';
+    }
   } else {
     box?.classList.add('hidden');
     if (valEl) valEl.textContent = '';
@@ -11675,26 +11682,29 @@ document.getElementById('btnCopyStudentCode')?.addEventListener('click', async (
 document.getElementById('btnStudentResetPassword')?.addEventListener('click', (event) => {
   const id = state.selectedProfileId;
   if (!id) return;
-  if (!confirm('Gerar um novo código de 6 dígitos para o portal deste aluno? A senha anterior deixará de funcionar.')) return;
+  const isTeam = state.selectedProfileRole !== 'student';
+  if (!confirm(isTeam
+    ? 'Gerar um novo código de acesso ao Portal do Professor? A senha atual deixará de funcionar.'
+    : 'Gerar um novo código de 6 dígitos para o portal deste aluno? A senha anterior deixará de funcionar.')) return;
   return withLoading(event.currentTarget, async () => {
     try {
       const res = await api(`/api/members/${id}/portal-reset-password`, { method: 'POST' });
       const cachedMember = state.allMembers.find((item) => Number(item.id) === Number(id));
-      if (cachedMember) {
+      if (cachedMember && !isTeam) {
         cachedMember.portal_access_code = res.code;
         cachedMember.has_portal_password = true;
         rebuildMemberSearchIndex();
       }
       if (state.selectedProfileId === id) {
         renderStudentPortalCodeUi({
-          access_role: 'student',
+          access_role: isTeam ? 'instructor' : 'student',
           has_portal_password: true,
           portal_access_code: res.code,
         });
       }
       showToast(res.whatsappSent
         ? `Novo código ${res.code} gerado e enviado no WhatsApp!`
-        : `Novo código ${res.code} gerado! Informe ao aluno.`);
+        : `Novo código ${res.code} gerado! Informe ${isTeam ? 'ao professor' : 'ao aluno'}.`);
     } catch (err) {
       showToast(err.message, true);
     }

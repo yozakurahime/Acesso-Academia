@@ -1117,3 +1117,57 @@ test('Esqueci a senha: aluno que ainda usa o codigo inicial recebe o mesmo codig
   const { code } = portal.startStudentLogin(doc);
   assert.equal(portal.requestStudentPasswordReset(doc).code, code);
 });
+
+test('Recepcao gera nova senha do professor: senha antiga cai, codigo entra e o aluno segue igual', async () => {
+  const { store, portal, id, doc } = await createResetFixture();
+  const accessService = new AccessService(store);
+  const authService = new AuthService(store);
+  const prof = await accessService.createMember({
+    name: 'Paula Prof', document: '11144477735', phone: '62999994444', access_role: 'instructor',
+  });
+  portal.updatePortalPassword(id, { new_password: 'senhaaluno1', force: true });
+  const { code: firstCode } = portal.issueInvite(prof.id);
+  assert.equal(portal.authenticateProfessor('11144477735', firstCode).id, prof.id);
+  portal.updateProfessorPassword(prof.id, { new_password: 'senhaprof1', force: true });
+
+  const sent = [];
+  const app = express();
+  app.use(express.json());
+  app.use('/api', createApiRouter({
+    store,
+    accessService,
+    gymService: new GymService(store),
+    authService,
+    studentPortalService: portal,
+    whatsappService: { sendImmediate: async (_phone, message) => { sent.push(message); } },
+  }));
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const reset = async (memberId) => {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/members/${memberId}/portal-reset-password`, { method: 'POST' });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    const team = await reset(prof.id);
+    assert.equal(team.status, 200);
+    assert.match(team.body.code, /^[A-Z2-9]{6}$/);
+    assert.match(sent[0], /Portal do Professor/);
+    assert.throws(() => portal.authenticateProfessor('11144477735', 'senhaprof1'), /credencial inválidos/);
+    assert.equal(portal.authenticateProfessor('11144477735', team.body.code).id, prof.id);
+    assert.equal(portal.authenticateStudent(doc, 'senhaaluno1').id, id, 'a senha do aluno nao pode mudar');
+
+    portal.updateProfessorPassword(prof.id, { new_password: 'senhaprof2', force: true });
+    assert.equal(portal.authenticateProfessor('11144477735', 'senhaprof2').id, prof.id);
+    assert.throws(() => portal.authenticateProfessor('11144477735', team.body.code), /credencial inválidos/);
+
+    const student = await reset(id);
+    assert.equal(student.status, 200);
+    assert.match(student.body.code, /^\d{6}$/);
+    assert.match(sent[1], /Portal do Aluno/);
+
+    assert.equal((await reset(999999)).status, 404);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
