@@ -491,12 +491,12 @@
           clearInterval(pixPollTimer);
           pixPollTimer = null;
           pixStatusText.textContent = '✅ Pagamento confirmado! Seu acesso na catraca já está liberado.';
-          pixStatusText.style.color = '#4ade80';
+          pixStatusText.style.color = '#12703f';
         } else if (data.status === 'expired' || data.status === 'cancelled') {
           clearInterval(pixPollTimer);
           pixPollTimer = null;
           pixStatusText.textContent = 'Cobrança PIX expirada ou cancelada. Recarregue a página para gerar um novo código.';
-          pixStatusText.style.color = '#f87171';
+          pixStatusText.style.color = '#b3261e';
         }
       } catch {}
     }, 5000);
