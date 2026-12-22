@@ -1430,3 +1430,79 @@ test('Point Smart com lower_mode discount ou debt renova matricula e desbloqueia
   assert.equal(createdDebt.amount_cents, 2000);
   assert.equal(createdDebt.due_date, '2026-12-20');
 });
+
+async function setupStuckPointCart(manualMethod = 'debit') {
+  const store = await DatabaseStore.create(null);
+  store.updateSettings({ controlid_mock_mode: 'true', mp_access_token: 'APP_USR_TEST', mp_point_terminal_id: 'NEWLAND_N950__TEST' });
+  const access = new AccessService(store, new ControlIdClient(() => store.getSettings()));
+  const plan = access.listPlans().find((p) => p.name === 'Mensal');
+  const cents = 10000;
+  const members = [];
+  for (const [name, document] of [['Manual Um', '52998224725'], ['Manual Dois', '15350946056']]) {
+    members.push(await access.createMember({ name, document, phone: '62999991111', plan_id: plan.id }));
+  }
+  const gw = new GatewayService(store, access, {
+    fetchFn: async (url, init = {}) => (init.method === 'POST'
+      ? { ok: true, status: 201, json: async () => ({ id: 'ORD_STUCK', status: 'created' }) }
+      : {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'ORD_STUCK',
+            status: 'processed',
+            transactions: { payments: [{ status: 'processed', amount: '200.00', payment_method: { type: 'debit_card' } }] },
+          }),
+        }),
+  });
+  const order = await gw.createPointOrder({
+    items: members.map((m) => ({ member_id: m.id, plan_id: plan.id, amount_cents: cents })),
+    payment_method: 'debit',
+  });
+  // Cobrança enviada há 8 dias; a recepção lançou à mão 6 minutos depois.
+  store.run("UPDATE point_orders SET created_at = datetime('now', 'localtime', '-8 days') WHERE id = ?", [order.id]);
+  const addManual = (memberId, offset) => store.run(
+    `INSERT INTO payments (member_id, plan_id, amount_cents, method, status, paid_at)
+     VALUES (?, ?, ?, ?, 'paid', datetime('now', 'localtime', '-8 days', ?))`,
+    [memberId, plan.id, cents, manualMethod, offset],
+  );
+  const count = () => store.get('SELECT COUNT(*) AS c FROM payments').c;
+  return { store, gw, order, members, addManual, count };
+}
+
+test('Maquininha: carrinho já lançado à mão é encerrado sem duplicar pagamento nem caixa', async () => {
+  const { store, gw, order, members, addManual, count } = await setupStuckPointCart();
+  members.forEach((m) => addManual(m.id, '+6 minutes'));
+  const cashBefore = store.get('SELECT COUNT(*) AS c FROM cash_movements').c;
+
+  const check = await gw.checkPointOrder(order.id);
+  assert.equal(check.paid, true);
+  assert.equal(check.manualReconciled, true);
+  assert.equal(check.order.status, 'paid');
+  assert.equal(count(), 2);
+  assert.equal(store.get('SELECT COUNT(*) AS c FROM cash_movements').c, cashBefore);
+
+  await gw.checkPointOrder(order.id);
+  assert.equal(count(), 2);
+});
+
+test('Maquininha: lança só o aluno do carrinho que ainda não tinha pagamento manual', async () => {
+  const { store, gw, order, members, addManual, count } = await setupStuckPointCart();
+  addManual(members[0].id, '+6 minutes');
+
+  const check = await gw.checkPointOrder(order.id);
+  assert.equal(check.manualReconciled, false);
+  assert.equal(count(), 2);
+  assert.equal(store.get('SELECT COUNT(*) AS c FROM payments WHERE member_id = ?', [members[1].id]).c, 1);
+});
+
+test('Maquininha: pagamento em dinheiro ou fora das 24h não é confundido com a cobrança', async () => {
+  const cash = await setupStuckPointCart('cash');
+  cash.members.forEach((m) => cash.addManual(m.id, '+6 minutes'));
+  await cash.gw.checkPointOrder(cash.order.id);
+  assert.equal(cash.count(), 4);
+
+  const later = await setupStuckPointCart();
+  later.members.forEach((m) => later.addManual(m.id, '+2 days'));
+  await later.gw.checkPointOrder(later.order.id);
+  assert.equal(later.count(), 4);
+});

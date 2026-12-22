@@ -1540,6 +1540,7 @@ input.is-cpf-error {
   text-align: center;
   padding: 28px 16px;
 }
+.role-hidden,
 .settings-cat-hidden,
 .settings-sub-hidden {
   display: none !important;

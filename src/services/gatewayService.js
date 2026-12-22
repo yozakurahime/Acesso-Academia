@@ -1397,6 +1397,34 @@ export class GatewayService {
     return 'mercadopago';
   }
 
+  // Pagamento que a recepção já lançou à mão para esta mesma cobrança (até 24h depois do envio à maquininha).
+  _findManualPaymentForPointOrder(order, { member_id, amount_cents, method }) {
+    const isPix = (m) => String(m || '').toLowerCase() === 'pix';
+    const isCard = (m) => /credit|debit|cartao|cartão|card/i.test(String(m || ''));
+    const rows = this.store.all(
+      `SELECT * FROM payments
+       WHERE member_id = ? AND amount_cents = ? AND status = 'paid' AND external_id IS NULL
+         AND paid_at >= ? AND paid_at <= datetime(?, '+24 hours')
+         AND COALESCE(notes, '') NOT LIKE '%Conciliado com a maquininha%'
+         AND id NOT IN (SELECT payment_id FROM point_orders WHERE payment_id IS NOT NULL)
+       ORDER BY id`,
+      [Number(member_id), Number(amount_cents), order.created_at, order.created_at],
+    );
+    return rows.find((row) => (isPix(method) ? isPix(row.method) : isCard(row.method))) || null;
+  }
+
+  _linkManualPayment(payment, order) {
+    const note = `Conciliado com a maquininha (ordem ${order.order_id})`;
+    this.store.run('UPDATE payments SET notes = ? WHERE id = ?', [[payment.notes, note].filter(Boolean).join(' · '), payment.id]);
+    return {
+      payment: this.store.get('SELECT * FROM payments WHERE id = ?', [payment.id]),
+      member: this.accessService.getMember(payment.member_id),
+      sync: null,
+      alreadyRecorded: true,
+      manualReconciled: true,
+    };
+  }
+
   async _markPointOrderPaid(order, method, externalId, notes) {
     if (order.order_kind === 'day_pass') {
       const { alreadyPaid, sale } = this.store.transaction(() => {
@@ -1457,6 +1485,12 @@ export class GatewayService {
           let firstPaymentId = null;
           for (let i = 0; i < batchItems.length; i += 1) {
             const item = batchItems[i];
+            const manual = this._findManualPaymentForPointOrder(order, { ...item, method });
+            if (manual) {
+              if (!firstPaymentId) firstPaymentId = manual.id;
+              out.push(this._linkManualPayment(manual, order));
+              continue;
+            }
             const res = this.accessService.recordPaymentSync(
               {
                 member_id: item.member_id,
@@ -1532,10 +1566,23 @@ export class GatewayService {
       return {
         paid: true,
         alreadyPaid: paymentResults.every((r) => Boolean(r.alreadyRecorded)),
+        manualReconciled: paymentResults.every((r) => Boolean(r.manualReconciled)),
         order: this.getPointOrderById(order.id),
         paymentResult: paymentResults[0] || null,
         paymentResults,
       };
+    }
+
+    const manualPayment = this._findManualPaymentForPointOrder(order, { ...order, method });
+    if (manualPayment) {
+      const paymentResult = this.store.transaction(() => {
+        this.store.run(
+          `UPDATE point_orders SET status = 'paid', payment_method = ?, payment_id = ?, paid_at = COALESCE(paid_at, datetime('now', 'localtime')) WHERE id = ? AND status <> 'paid'`,
+          [method, manualPayment.id, order.id],
+        );
+        return this._linkManualPayment(manualPayment, order);
+      });
+      return { paid: true, alreadyPaid: true, manualReconciled: true, order: this.getPointOrderById(order.id), paymentResult };
     }
 
     const openCharge = order.membership_charge_id

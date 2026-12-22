@@ -396,6 +396,24 @@ test('RBAC protege rotas de recepcao/financeiro contra anonimo e instructor mant
   assert.equal(recepMembersRes.status, 200);
   const recepMembers = await recepMembersRes.json();
   assert.equal(recepMembers[0].document, '12345678901');
+
+  // /settings: a recepção recebe só o necessário para o balcão, sem credenciais nem dados de login
+  store.updateSettings({ gym_name: 'Academia Teste', mp_access_token: 'APP_USR_X', whatsapp_meta_phone_number_id: '123' });
+  assert.equal((await fetch(`${base}/settings`)).status, 401);
+  assert.equal((await fetch(`${base}/settings`, { headers: { cookie: instCookie } })).status, 403);
+  const recepSettingsRes = await fetch(`${base}/settings`, { headers: { cookie: recepCookie } });
+  assert.equal(recepSettingsRes.status, 200);
+  const recepSettings = await recepSettingsRes.json();
+  assert.equal(recepSettings.gym_name, 'Academia Teste');
+  for (const key of ['mp_access_token', 'whatsapp_meta_phone_number_id', 'auth_username', 'controlid_password']) {
+    assert.equal(key in recepSettings, false, `${key} não deve chegar à recepção`);
+  }
+  const recepPut = await fetch(`${base}/settings`, {
+    method: 'PUT',
+    headers: { cookie: recepCookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ gym_name: 'Outro' }),
+  });
+  assert.equal(recepPut.status, 403);
 });
 
 test('Endurecimento P0/P1: redacao de errorLogs, webhook Meta fail-closed, local-release restrito, logout revoga admin, CSRF e face-upload uso unico', async (t) => {
