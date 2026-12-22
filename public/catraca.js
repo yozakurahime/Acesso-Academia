@@ -839,7 +839,7 @@ function renderRankingView() {
     updateIdleWidgetsVisibility();
     return;
   }
-  if (rankingTitle) rankingTitle.textContent = '🔥 Top 5 · Sequência Contínua';
+  if (rankingTitle) rankingTitle.textContent = 'Top 5 · Sequência Contínua';
   rankingList.replaceChildren(...buildRankingEntries(targetList));
   updateIdleWidgetsVisibility();
 }

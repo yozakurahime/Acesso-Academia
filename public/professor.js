@@ -51,17 +51,18 @@
   }
 
   function applyTheme(theme) {
-    const t = theme === 'dark' ? 'dark' : 'light';
+    const t = theme === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', t);
-    localStorage.setItem('oxigenio_prof_theme', t);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', t === 'dark' ? '#07080b' : '#f5f5f7');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#141618' : '#f0f1f3');
   }
-  const savedTheme = localStorage.getItem('oxigenio_prof_theme') || localStorage.getItem('oxigenio_student_theme') || 'light';
+  // A chave antiga (oxigenio_prof_theme) era gravada sem a pessoa escolher; a nova só guarda a escolha feita no botão.
+  const savedTheme = localStorage.getItem('oxigenio_prof_tema') || localStorage.getItem('oxigenio_student_theme');
   applyTheme(savedTheme);
   document.getElementById('btnProfTheme')?.addEventListener('click', () => {
     const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     applyTheme(next);
+    localStorage.setItem('oxigenio_prof_tema', next);
   });
 
   document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
