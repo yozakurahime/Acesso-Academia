@@ -3,76 +3,98 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f0f1f3" />
     <link rel="icon" href="/oxigenio.jpg" type="image/jpeg" />
     <title>Matrícula Online — Academia Oxigênio</title>
     <style>
+      @font-face {
+        font-family: 'Archivo';
+        src: url('/landing-assets/fonts/archivo-latin.woff2') format('woff2');
+        font-weight: 100 900;
+        font-stretch: 62% 125%;
+        font-display: swap;
+      }
       :root {
-        color-scheme: dark;
-        --bg: #07080b;
-        --card: #101218;
-        --border: rgba(255, 255, 255, 0.11);
-        --text: #f8fafc;
-        --muted: #cbd5e1;
-        --primary: #ff6a00;
-        --primary-dark: #ea580c;
-        --ok: #22c55e;
-        --err: #ef4444;
+        color-scheme: light;
+        --bg: #f0f1f3;
+        --card: #ffffff;
+        --border: #878d94;
+        --text: #101214;
+        --muted: #51565c;
+        --primary: #ff6600;
+        --primary-hover: #ff8533;
       }
       * { box-sizing: border-box; }
       body {
         margin: 0;
-        font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-        background: radial-gradient(circle at 50% -10%, rgba(255, 106, 0, 0.18) 0%, rgba(7, 8, 11, 0.96) 46%, var(--bg) 100%);
+        font-family: 'Archivo', 'Segoe UI', system-ui, sans-serif;
+        font-size: 17px;
+        line-height: 1.5;
+        background: var(--bg);
         color: var(--text);
         min-height: 100vh;
-        padding: 24px 14px 48px;
       }
-      .wrap { max-width: 680px; margin: 0 auto; }
-      .brand { text-align: center; margin-bottom: 20px; }
-      .brand h1 { margin: 0 0 6px; font-size: 1.65rem; color: var(--primary); }
-      .brand p { margin: 0; color: #e2e8f0; font-size: 0.95rem; }
-      .card {
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        padding: 20px;
-        margin-bottom: 16px;
-        box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+      :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+      .brand { position: relative; height: 300px; overflow: hidden; }
+      .brand > img { position: absolute; left: 50%; bottom: -30px; width: 640px; max-width: none; translate: -50% 0; -webkit-mask: linear-gradient(90deg, transparent, #000 12%, #000 90%, transparent), linear-gradient(#000 80%, transparent 92%); mask: linear-gradient(90deg, transparent, #000 12%, #000 90%, transparent), linear-gradient(#000 80%, transparent 92%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+      .glass {
+        background: rgba(255, 255, 255, 0.55);
+        -webkit-backdrop-filter: blur(20px) saturate(1.7);
+        backdrop-filter: blur(20px) saturate(1.7);
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 255, 255, 0.55),
+          inset 1.5px 1.5px 1px -0.5px #fff,
+          inset -1.5px -1.5px 1px -0.5px rgba(255, 255, 255, 0.9),
+          0 12px 40px -12px rgba(16, 18, 20, 0.2);
       }
-      h2 { margin: 0 0 14px; font-size: 1.1rem; color: #fff; }
-      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .brand a {
+        position: absolute;
+        z-index: 1;
+        top: 16px;
+        left: max(16px, calc(50% - 360px));
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 20px 6px 6px;
+        border-radius: 99px;
+        color: var(--text);
+        font-weight: 680;
+        letter-spacing: -0.02em;
+        text-decoration: none;
+      }
+      .brand a img { width: 42px; height: 42px; border-radius: 50%; display: block; }
+      .wrap { position: relative; max-width: 744px; margin: -110px auto 0; padding: 0 12px 56px; }
+      .card { background: rgba(255, 255, 255, 0.76); border-radius: 36px; padding: clamp(22px, 5vw, 44px); margin-bottom: 16px; animation: surgir 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+      @keyframes surgir { from { opacity: 0; transform: translateY(24px); } }
+      @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+      @media (prefers-reduced-transparency: reduce) { .glass { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+      h1 { margin: 0; font-size: clamp(34px, 7vw, 54px); font-weight: 640; font-stretch: 106%; letter-spacing: -0.045em; line-height: 1; }
+      .intro { margin: 10px 0 0; color: var(--muted); }
+      h2 { margin: 36px 0 16px; font-size: 22px; font-weight: 640; letter-spacing: -0.03em; line-height: 1.2; }
+      #resultTitle { margin-top: 0; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
       @media (max-width: 580px) { .grid { grid-template-columns: 1fr; } }
-      label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+      label { display: block; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
       input, select, textarea {
         width: 100%;
+        min-height: 48px;
         padding: 11px 12px;
-        border-radius: 10px;
+        border-radius: 14px;
         border: 1px solid var(--border);
-        background: #0b0e14;
+        background: #fff;
         color: var(--text);
-        font-size: 0.95rem;
+        font: inherit;
       }
-      input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); border-color: transparent; }
-      .field { margin-bottom: 12px; }
-      .notice {
-        border-radius: 12px;
-        padding: 12px 14px;
-        font-size: 0.9rem;
-        line-height: 1.45;
-        margin-bottom: 14px;
-      }
-      .notice.warn { background: rgba(255, 106, 0, 0.14); border: 1px solid rgba(255, 106, 0, 0.38); color: #fed7aa; }
-      .notice.ok { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.35); color: #bbf7d0; }
-      .notice.err { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; }
-      .photo-rules {
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px dashed rgba(255, 106, 0, 0.45);
-        border-radius: 12px;
-        padding: 12px 14px;
-        margin-bottom: 12px;
-        font-size: 0.86rem;
-      }
-      .photo-rules ul { margin: 6px 0 0; padding-left: 18px; color: #e2e8f0; }
+      input::placeholder { color: #686e74; }
+      input:focus, select:focus, textarea:focus { outline: 3px solid var(--text); outline-offset: 0; border-color: transparent; }
+      .field { margin-bottom: 16px; }
+      .notice { border-radius: 16px; padding: 14px 16px; font-size: 16px; margin-bottom: 16px; }
+      #referralNotice { margin: 20px 0 0; }
+      .notice.warn { background: #ffe9d9; color: #6b2e00; }
+      .notice.ok { background: #dcf3e5; color: #0d4f2d; }
+      .notice.err { background: #fde4e1; color: #86190f; }
+      .photo-rules { background: rgba(16, 18, 20, 0.06); border-radius: 20px; padding: 16px 18px; margin-bottom: 16px; font-size: 16px; }
+      .photo-rules ul { margin: 8px 0 0; padding-left: 0; list-style: none; }
       .photo-rules li { margin-bottom: 4px; }
       .btn {
         display: inline-flex;
@@ -80,58 +102,57 @@
         justify-content: center;
         gap: 8px;
         border: 0;
-        border-radius: 10px;
+        border-radius: 99px;
         padding: 12px 18px;
-        font-weight: 700;
-        font-size: 0.95rem;
+        font: inherit;
+        font-weight: 620;
         cursor: pointer;
+        transition: background-color 0.3s ease, color 0.3s ease;
         text-decoration: none;
       }
-      .btn-primary { background: var(--primary); color: #ffffff; width: 100%; }
-      .btn-primary:hover { background: var(--primary-dark); color: #fff; }
-      .btn-secondary { background: #1e293b; color: #fff; border: 1px solid var(--border); }
+      .btn-primary { background: var(--primary); color: var(--text); width: 100%; }
+      .btn-primary:hover { background: var(--primary-hover); }
+      .btn-primary:disabled { opacity: 0.6; cursor: progress; }
+      #submitBtn { padding-block: 16px; font-size: 18px; }
+      .btn-secondary { background: rgba(16, 18, 20, 0.09); color: var(--text); }
+      .btn-secondary:hover { background: var(--text); color: #fff; }
       .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
-      .preview-box {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        flex-wrap: wrap;
-      }
+      .preview-box { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
       .preview-box video, .preview-box img {
         width: 180px;
         height: 180px;
         object-fit: cover;
         border-radius: 14px;
-        border: 2px solid var(--primary);
+        border: 4px solid var(--primary);
         background: #000;
       }
       .pix-box { text-align: center; }
-      .pix-box img { max-width: 240px; border-radius: 12px; background: #fff; padding: 8px; margin: 10px auto; display: block; }
+      .pix-box img { max-width: 240px; background: #fff; margin: 10px auto; display: block; }
       .pix-code {
         width: 100%;
         font-family: monospace;
-        font-size: 0.8rem;
-        background: #0b1018;
-        color: #e2e8f0;
-        padding: 10px;
-        border-radius: 8px;
-        border: 1px solid var(--border);
+        font-size: 14px;
+        background: var(--bg);
+        padding: 12px;
+        border-radius: 10px;
         word-break: break-all;
-        margin-bottom: 10px;
+        margin-bottom: 12px;
       }
       [hidden] { display: none !important; }
     </style>
   </head>
   <body>
+    <header class="brand">
+      <img src="/landing-assets/barra/g20.webp" width="1200" height="740" alt="" />
+      <a class="glass" href="https://academiaoxigenio.com/"><img src="/oxigenio.jpg" width="42" height="42" alt="" />Academia Oxigênio</a>
+    </header>
     <main class="wrap">
-      <header class="brand">
-        <h1>Academia Oxigênio</h1>
-        <p>Matrícula Online, Face ID e Solicitação de Vagas</p>
-      </header>
 
-      <form id="enrollForm" class="card">
+      <form id="enrollForm" class="card glass">
+        <h1>Matrícula online</h1>
+        <p class="intro">Preencha seus dados e escolha sua turma e seu plano.</p>
         <div id="referralNotice" class="notice ok" hidden></div>
-        <h2>1. Seus Dados</h2>
+        <h2>1. Seus dados</h2>
         <div class="grid">
           <div class="field">
             <label for="nameInput">Nome completo *</label>
@@ -189,7 +210,7 @@
         </div>
 
         <div id="photoSection">
-          <h2>2. Foto para a Catraca (Reconhecimento Facial) *</h2>
+          <h2>2. Foto para entrar pela catraca *</h2>
           <div class="photo-rules">
             <strong>Instruções obrigatórias para a foto funcionar na catraca:</strong>
             <ul>
@@ -212,7 +233,7 @@
           </div>
         </div>
 
-        <h2>3. Escolha a Modalidade, Turma e Plano</h2>
+        <h2>3. Modalidade, turma e plano</h2>
         <div class="field">
           <label for="modalitySelect">Modalidade</label>
           <select id="modalitySelect" required></select>
@@ -237,7 +258,7 @@
         </button>
       </form>
 
-      <section id="resultCard" class="card" hidden>
+      <section id="resultCard" class="card glass" hidden>
         <h2 id="resultTitle">Solicitação Recebida</h2>
         <div id="resultMessage" class="notice ok"></div>
         <div id="pixArea" class="pix-box" hidden>
@@ -253,6 +274,6 @@
     </main>
 
     <script src="/js/name-autocorrect.js?v=20261202.1"></script>
-    <script src="/matricula.js?v=20261130.1"></script>
+    <script src="/matricula.js?v=20261222.1"></script>
   </body>
 </html>

@@ -339,7 +339,7 @@ let activeSettingsSubIndex = 0;
 
 function getCategorySubCards(category) {
   return [...document.querySelectorAll(`#settingsContent .settings-card[data-settings-cat="${category}"]`)].filter(
-    (card) => !card.classList.contains('hidden'),
+    (card) => !card.classList.contains('hidden') && !card.classList.contains('role-hidden'),
   );
 }
 
@@ -372,6 +372,11 @@ function renderSettingsSubNav(category, subIndex = 0) {
 }
 
 function activateSettingsCategory(category = 'general', subIndex = 0) {
+  const navBtns = [...document.querySelectorAll('#settingsNav .settings-nav-btn')];
+  if (navBtns.find((btn) => btn.dataset.settingsCat === category)?.classList.contains('role-hidden')) {
+    category = navBtns.find((btn) => !btn.classList.contains('role-hidden'))?.dataset.settingsCat || category;
+    subIndex = 0;
+  }
   activeSettingsCategory = category;
   const searchInput = document.getElementById('settingsSearchInput');
   if (searchInput && searchInput.value) {
@@ -427,7 +432,7 @@ function filterSettingsContent(rawQuery) {
 
   let visibleCards = 0;
   document.querySelectorAll('#settingsContent > [data-settings-cat]').forEach((block) => {
-    if (block.classList.contains('hidden')) {
+    if (block.classList.contains('hidden') || block.classList.contains('role-hidden')) {
       block.classList.add('settings-cat-hidden');
       return;
     }
@@ -435,7 +440,7 @@ function filterSettingsContent(rawQuery) {
     if (nestedCards.length > 0) {
       let anyNestedVisible = false;
       nestedCards.forEach((card) => {
-        if (card.classList.contains('hidden')) {
+        if (card.classList.contains('hidden') || card.classList.contains('role-hidden')) {
           card.classList.add('settings-cat-hidden');
           return;
         }
