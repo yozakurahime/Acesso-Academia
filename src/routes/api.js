@@ -910,6 +910,25 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json(edgeHub.getStatus());
   });
 
+  router.get('/update-access', requireAdmin, handle(async (req, res) => {
+    const local = req.app?.locals?.updateAccess || null;
+    const role = String(process.env.EDGE_ROLE || 'standalone').trim().toLowerCase();
+    if (req.query?.refresh === '1') await local?.check();
+    const machines = [{
+      id: role === 'edge' ? 'edge' : 'cloud',
+      ...(local?.getStatus() || { state: 'unavailable' }),
+    }];
+    if (role === 'cloud') {
+      const health = edgeHub.getHardwareHealth();
+      machines.push({
+        id: 'edge',
+        ...(health?.updateAccess || { state: 'unavailable' }),
+        reportedAt: health?.reportedAt || null,
+      });
+    }
+    res.set('Cache-Control', 'no-store').json({ machines });
+  }));
+
   router.get('/edge/snapshot', requireEdgeToken, (req, res) => {
     res.json(edgeHub.getSnapshot({
       since: typeof req.query?.since === 'string' ? req.query.since : null,
