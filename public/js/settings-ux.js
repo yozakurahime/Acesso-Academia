@@ -528,7 +528,7 @@ function activateSettingsCategory(category = 'general', subIndex = 0) {
   } else if (category === 'structure') Promise.all([loadOnce(loadGymStructure), loadOnce(loadPlans)]).catch(() => {});
   else if (category === 'whatsapp') loadWhatsappStatus().catch(() => {});
   else if (category === 'system') {
-    Promise.all([loadRbacUsers().catch(() => {}), loadAuditLogs().catch(() => {}), loadBackups().catch(() => {})]).catch(() => {});
+    Promise.all([loadRbacUsers().catch(() => {}), loadAuditLogs().catch(() => {}), loadBackups().catch(() => {}), loadUpdateAccess().catch(() => {})]).catch(() => {});
   }
 }
 

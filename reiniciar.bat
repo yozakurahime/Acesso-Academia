@@ -1,6 +1,8 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+set "GIT_TERMINAL_PROMPT=0"
+set "GCM_INTERACTIVE=never"
 
 set "PORT=3000"
 if exist ".env" (

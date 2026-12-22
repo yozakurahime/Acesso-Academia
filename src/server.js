@@ -29,6 +29,7 @@ import { FinanceService } from './services/financeService.js';
 import { BackupService } from './services/backupService.js';
 import { GoogleDriveBackupService } from './services/googleDriveBackupService.js';
 import { EdgeCloudHub, EdgeSyncClient } from './services/edgeSyncService.js';
+import { UpdateAccessService } from './services/updateAccessService.js';
 import { PushService } from './services/pushService.js';
 import { HardwareMonitor } from './services/hardwareMonitor.js';
 
@@ -374,6 +375,7 @@ async function start() {
   let unsubscribeDesktopPartner = () => {};
   let unsubscribeEdgeAccessLog = () => {};
   let edgeSyncClient = null;
+  let updateAccess = null;
   const bindHost = String(process.env.BIND_HOST || (edgeRole === 'cloud' ? '127.0.0.1' : '0.0.0.0')).trim();
   const mainServer = app.listen(port, bindHost, () => {
     console.log(`Sistema de Academia rodando em http://localhost:${port} (modo: ${edgeRole})`);
@@ -413,6 +415,14 @@ async function start() {
       app.locals.edgeSyncClient = edgeSyncClient;
       console.log(`[EDGE SYNC] Conectado ao servidor cloud: ${process.env.EDGE_CLOUD_URL}`);
     }
+    if (['cloud', 'edge'].includes(edgeRole) && process.env.NODE_ENV !== 'test') {
+      updateAccess = new UpdateAccessService({
+        rootDir,
+        label: edgeRole === 'cloud' ? 'servidor-academia' : 'computador-academia',
+      });
+      updateAccess.start();
+      app.locals.updateAccess = updateAccess;
+    }
     if (edgeRole !== 'cloud') {
       const hardwareMonitor = new HardwareMonitor({
         store,
@@ -430,7 +440,7 @@ async function start() {
       const runWatchdogCycle = async () => {
         const report = await hardwareMonitor.runCheck().catch(() => null);
         if (report && edgeSyncClient) {
-          await edgeSyncClient.pushHardwareHealth(report).catch(() => {});
+          await edgeSyncClient.pushHardwareHealth({ ...report, updateAccess: updateAccess?.getStatus() }).catch(() => {});
         }
       };
       setTimeout(runWatchdogCycle, 10000).unref?.();
@@ -559,6 +569,7 @@ async function start() {
     shuttingDown = true;
     try { toletus.close?.(); } catch {}
     try { edgeSyncClient?.stop(); } catch {}
+    try { updateAccess?.stop(); } catch {}
     try { unsubscribeDesktopNotifier(); } catch {}
     try { unsubscribeDesktopDenied(); } catch {}
     try { unsubscribeDesktopPartner(); } catch {}

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v66';
+const CACHE_VERSION = 'v67';
 const SHELL_CACHE = `oxigenio-aluno-shell-${CACHE_VERSION}`;
 const API_CACHE = `oxigenio-aluno-api-${CACHE_VERSION}`;
 const MEDIA_CACHE = 'oxigenio-media-v4';
@@ -11,6 +11,7 @@ const SHELL_ASSETS = [
   '/js/finance-reports.js',
   '/js/settings-ux.js',
   '/js/chat.js',
+  '/js/update-access.js',
   '/admin.css',
   '/admin-operations.css',
   '/admin-manifest.json',
