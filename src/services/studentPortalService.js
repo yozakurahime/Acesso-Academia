@@ -9,6 +9,7 @@ function hashInviteCode(code) {
   const derived = scryptSync(String(code), salt, 64).toString('hex');
   return `${salt}:${derived}`;
 }
+import { isSurveyDue } from './satisfactionSurvey.js';
 import { fitnessToday, resolveGymNotices, studentFitnessProgress } from './fitnessProgress.js';
 
 function onlyDigits(value) {
@@ -592,6 +593,7 @@ export class StudentPortalService {
       workouts,
       recentCheckins,
       notices: resolveGymNotices(settings),
+      surveyDue: isSurveyDue(this.store, memberId),
       fitness: studentFitnessProgress(this.store, Number(memberId)),
       exerciseRecords: this.getMemberExerciseRecords(memberId),
       workoutRequests: this.listStudentWorkoutRequests(memberId),

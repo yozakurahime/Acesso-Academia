@@ -3,6 +3,7 @@ import { normalizePartnerInput } from './partnerService.js';
 import { calculatePaymentFee } from './feeUtils.js';
 import { hasVitalVideo } from './vitalImport.js';
 import { DEFAULT_WORKOUT_TEMPLATES } from './exerciseCatalog.js';
+import { dayPassPriceCents } from '../utils/dayPass.js';
 
 function normalizeMemberName(name) {
   return String(name || '').normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -835,21 +836,23 @@ export class GymService {
     const existing = this.store.get(
       `SELECT * FROM products WHERE LOWER(name) = LOWER('Diária Avulsa') ORDER BY id ASC LIMIT 1`,
     );
+    const priceCents = dayPassPriceCents(this.store.getSettings());
     if (existing) {
-      if (existing.active === 0) {
-        this.store.run('UPDATE products SET active = 1 WHERE id = ?', [existing.id]);
+      if (existing.active === 0 || existing.price_cents !== priceCents) {
+        this.store.run('UPDATE products SET active = 1, price_cents = ? WHERE id = ?', [priceCents, existing.id]);
         return this.store.get('SELECT * FROM products WHERE id = ?', [existing.id]);
       }
       return existing;
     }
     const res = this.store.run(
-      `INSERT INTO products (name, category, price_cents, stock, active) VALUES ('Diária Avulsa', 'Serviço', 2000, 999999, 1)`,
+      `INSERT INTO products (name, category, price_cents, stock, active) VALUES ('Diária Avulsa', 'Serviço', ?, 999999, 1)`,
+      [priceCents],
     );
     return this.store.get('SELECT * FROM products WHERE id = ?', [res.lastInsertRowid]);
   }
 
   recordDayPassSale({
-    amount_cents = 2000,
+    amount_cents = null,
     quantity = 1,
     method = 'cash',
     customer_name = null,
@@ -857,13 +860,15 @@ export class GymService {
     notes = null,
     requireOpenCash = false,
   } = {}) {
-    const cents = amount_cents == null || amount_cents === '' ? 2000 : Number(amount_cents);
-    if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 10000000) {
-      throw Object.assign(new Error('Valor inválido para diária avulsa.'), { statusCode: 400 });
-    }
     const qty = quantity == null || quantity === '' ? 1 : Number(quantity);
     if (!Number.isSafeInteger(qty) || qty <= 0 || qty > 999) {
       throw Object.assign(new Error('Quantidade inválida para diária avulsa.'), { statusCode: 400 });
+    }
+    const cents = amount_cents == null || amount_cents === ''
+      ? dayPassPriceCents(this.store.getSettings()) * qty
+      : Number(amount_cents);
+    if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 10000000) {
+      throw Object.assign(new Error('Valor inválido para diária avulsa.'), { statusCode: 400 });
     }
     const normalizedMethod = String(method || 'cash').trim().toLowerCase();
     if (!['cash', 'pix', 'credit', 'debit'].includes(normalizedMethod)) {

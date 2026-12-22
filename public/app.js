@@ -39,6 +39,7 @@ const state = {
   activeTab: 'balcao',
   authRole: 'admin',
   dirtyTabs: { members: false, billing: false, staff: false },
+  dayPassPriceCents: 2000,
   mpPointActiveTerminalId: '',
   mpPointTerminals: [],
 };
@@ -6335,8 +6336,18 @@ document.getElementById('logsAutoRefresh').addEventListener('change', (e) => {
   }
 });
 
+function applyDayPassPrice(settings) {
+  state.dayPassPriceCents = Number(settings?.day_pass_price_cents) || 2000;
+  document.querySelectorAll('[data-day-pass-price]').forEach((el) => {
+    el.textContent = fmtMoney(state.dayPassPriceCents);
+  });
+}
+
 async function loadSettings() {
   const s = await api('/api/settings');
+  applyDayPassPrice(s);
+  document.getElementById('sDayPassPrice').value = (state.dayPassPriceCents / 100).toFixed(2);
+  document.getElementById('sSurveyEnabled').checked = s.satisfaction_survey_enabled !== '0';
   const gymName = /^(Minha Academia|Academia Oxigenio)$/i.test(s.gym_name) ? 'Academia Oxigênio' : s.gym_name;
   state.gymName = gymName || 'Academia Oxigênio';
   state.gymPhone = s.gym_phone || '';
@@ -8233,7 +8244,7 @@ function startPaymentAutoPoll({ type, id, stayOnMember = false, isCart = false, 
           const wasDayPass = Boolean(isDayPass || activePointWaitIsDayPass || res.order?.order_kind === 'day_pass');
           closePointWaitModal(false);
           if (wasDayPass) {
-            showToast(`Diária avulsa confirmada (${fmtMoney(res.order?.amount_cents || res.sale?.total_cents || 2000)})!`);
+            showToast(`Diária avulsa confirmada (${fmtMoney(res.order?.amount_cents || res.sale?.total_cents || state.dayPassPriceCents)})!`);
             await Promise.all([
               loadPointOrders().catch(() => {}),
               loadCurrentCash().catch(() => {}),
@@ -8997,7 +9008,7 @@ document.getElementById('btnPointWaitCheck')?.addEventListener('click', async (e
         const wasDayPass = Boolean(activePointWaitIsDayPass || res.order?.order_kind === 'day_pass');
         closePointWaitModal(false);
         if (wasDayPass) {
-          showToast(`Diária avulsa confirmada (${fmtMoney(res.order?.amount_cents || res.sale?.total_cents || 2000)})!`);
+          showToast(`Diária avulsa confirmada (${fmtMoney(res.order?.amount_cents || res.sale?.total_cents || state.dayPassPriceCents)})!`);
           await Promise.all([
             loadPointOrders().catch(() => {}),
             loadCurrentCash().catch(() => {}),
@@ -9203,13 +9214,13 @@ function syncDayPassTotals({ fromTotal = false } = {}) {
   if (fromTotal) {
     totalCents = toCents(totalEl?.value);
   } else {
-    if (!unitCents || unitCents <= 0) unitCents = 2000;
+    if (!unitCents || unitCents <= 0) unitCents = state.dayPassPriceCents;
     totalCents = unitCents * qty;
     if (totalEl) totalEl.value = (totalCents / 100).toFixed(2);
   }
 
   const displayTotalCents = totalCents > 0 ? totalCents : 0;
-  const displayUnitCents = unitCents > 0 ? unitCents : 2000;
+  const displayUnitCents = unitCents > 0 ? unitCents : state.dayPassPriceCents;
   if (summaryEl) {
     summaryEl.textContent = fromTotal && totalCents !== displayUnitCents * qty
       ? `${qty} diária(s) · Total ${fmtMoney(displayTotalCents)}`
@@ -9255,24 +9266,31 @@ function openDayPassModal() {
   const amountEl = document.getElementById('dayPassAmount');
   if (nameEl) nameEl.value = '';
   if (qtyEl) qtyEl.value = '1';
-  if (unitEl) unitEl.value = '20.00';
-  if (amountEl) amountEl.value = '20.00';
+  const priceText = (state.dayPassPriceCents / 100).toFixed(2);
+  if (unitEl) unitEl.value = priceText;
+  if (amountEl) amountEl.value = priceText;
   setDayPassError('');
   selectDayPassMethod('pix');
   syncDayPassTotals({ fromTotal: false });
   updateDayPassPosInfo();
   showModal('dayPassModal', 'dayPassCustomerName');
-  if (!state.mpPointActiveTerminalId) {
-    api('/api/settings')
-      .then((s) => {
+  // O balcão fica aberto o dia todo: confere se o preço mudou, sem apagar o que já foi digitado.
+  api('/api/settings')
+    .then((s) => {
+      applyDayPassPrice(s);
+      if (unitEl?.value === priceText && amountEl?.value === (toCents(priceText) * getDayPassQuantity() / 100).toFixed(2)) {
+        unitEl.value = (state.dayPassPriceCents / 100).toFixed(2);
+        syncDayPassTotals({ fromTotal: false });
+      }
+      if (!state.mpPointActiveTerminalId) {
         if (s?.mp_point_terminal_id) state.mpPointActiveTerminalId = s.mp_point_terminal_id;
         if (s?.mp_point_terminals_json && typeof parseSavedPointTerminalsJson === 'function') {
           state.mpPointTerminals = parseSavedPointTerminalsJson(s.mp_point_terminals_json);
         }
         updateDayPassPosInfo(s);
-      })
-      .catch(() => {});
-  }
+      }
+    })
+    .catch(() => {});
 }
 
 function closeDayPassModal(restoreFocus = true) {
@@ -9847,6 +9865,8 @@ document.getElementById('settingsForm').addEventListener('submit', async (e) => 
         body: JSON.stringify({
           gym_name: document.getElementById('sGymName').value,
           gym_phone: document.getElementById('sGymPhone').value,
+          day_pass_price_cents: toCents(document.getElementById('sDayPassPrice').value),
+          satisfaction_survey_enabled: document.getElementById('sSurveyEnabled').checked ? '1' : '0',
           tolerance_days: document.getElementById('sTolerance').value,
           antipassback_minutes: document.getElementById('sAntipassback')?.value || '0',
           max_capacity: document.getElementById('sMaxCapacity')?.value || '0',
@@ -11159,7 +11179,8 @@ function renderHorizontalBars(containerId, items, valueFormatter = (v) => String
   const max = Math.max(...items.map((x) => Number(x.value || 0)), 1);
   el.innerHTML = items
     .map((item) => {
-      const pct = Math.max(4, Math.round((Number(item.value || 0) / max) * 100));
+      const value = Number(item.value || 0);
+      const pct = value ? Math.max(4, Math.round((value / max) * 100)) : 0;
       return `
       <div class="report-bar-row">
         <div class="report-bar-head">
@@ -11319,6 +11340,43 @@ document.getElementById('repCampaignForm')?.addEventListener('submit', async (e)
   });
 });
 
+function renderSatisfactionReport(report) {
+  const averageEl = document.getElementById('repSurveyAverage');
+  const metaEl = document.getElementById('repSurveyMeta');
+  const answersEl = document.getElementById('repSurveyAnswers');
+  if (!report) {
+    averageEl.textContent = '—';
+    metaEl.textContent = 'Não foi possível carregar a pesquisa.';
+    renderHorizontalBars('repSurveyBars', [], String, '');
+    answersEl.innerHTML = '';
+    return;
+  }
+  const paused = report.enabled ? '' : ' · Pesquisa desligada em Configurações';
+  averageEl.textContent = report.count ? `${String(report.average).replace('.', ',')} de 5` : '—';
+  metaEl.textContent = `${report.count} resposta(s) no portal nos últimos ${report.days} dias${paused}`;
+  renderHorizontalBars(
+    'repSurveyBars',
+    report.count ? report.distribution.map((d) => ({ label: `${d.rating} ★`, value: d.total })) : [],
+    String,
+    'Nenhuma resposta ainda.',
+  );
+  answersEl.innerHTML = report.answers.map((item) => {
+    const digits = String(item.phone || '').replace(/\D/g, '');
+    const waDigits = digits ? (digits.startsWith('55') && digits.length > 11 ? digits : `55${digits}`) : '';
+    const badge = item.rating <= 2 ? 'badge-blocked' : item.rating === 3 ? 'badge-pending' : 'badge-active';
+    const [y, m, d] = String(item.created_at).slice(0, 10).split('-');
+    return `
+      <div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div style="min-width:0;flex:1 1 240px;">
+          <strong>${escapeHtml(item.member_name || 'Aluno removido')}</strong> <span class="badge ${badge}">${item.rating} ★</span>
+          <div class="muted" style="font-size:12px;">${d}/${m}/${y}</div>
+          ${item.comment ? `<div style="overflow-wrap:anywhere;">${escapeHtml(item.comment)}</div>` : ''}
+        </div>
+        ${waDigits ? `<a class="btn btn-secondary btn-sm" href="https://wa.me/${waDigits}" target="_blank" rel="noopener noreferrer">Chamar no WhatsApp</a>` : ''}
+      </div>`;
+  }).join('');
+}
+
 async function loadReports() {
   const monthInput = document.getElementById('reportMonth');
   if (monthInput && !monthInput.value) {
@@ -11326,12 +11384,14 @@ async function loadReports() {
     monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }
   const month = monthInput?.value || '';
-  const [data, churnRisk, peakHours, segments] = await Promise.all([
+  const [data, churnRisk, peakHours, segments, satisfaction] = await Promise.all([
     api(`/api/reports/analytics${month ? `?month=${encodeURIComponent(month)}` : ''}`),
     api('/api/reports/churn-risk').catch(() => []),
     api('/api/reports/peak-hours').catch(() => null),
     api('/api/reports/reactivation-segments').catch(() => null),
+    api('/api/reports/satisfaction').catch(() => null),
   ]);
+  renderSatisfactionReport(satisfaction);
   renderPeakHoursHeatmap(peakHours);
   repCampaignSegmentsCache = segments;
   renderCampaignSegmentPreview();

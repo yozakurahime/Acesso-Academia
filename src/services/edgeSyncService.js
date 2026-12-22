@@ -5,6 +5,7 @@ import { readMemberProfilePhotoDataUrl, saveMemberProfilePhoto } from '../photoS
 
 const EDGE_SAFE_SETTINGS = [
   'tolerance_days',
+  'day_pass_price_cents',
   'antipassback_minutes',
   'max_capacity',
   'require_daily_checkin',

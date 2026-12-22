@@ -1589,6 +1589,7 @@ export class AccessService {
       'whatsapp_chats',
       'online_enrollment_requests',
       'payment_receipts',
+      'satisfaction_surveys',
     ];
     const childTables = [
       'class_enrollments',

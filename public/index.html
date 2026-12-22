@@ -194,7 +194,7 @@
             <span class="dash-hero-cta-icon"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg></span>
             <span class="dash-hero-cta-text">
               <strong>Diária avulsa</strong>
-              <small>R$ 20,00 sem cadastro · Pix, cartão ou dinheiro</small>
+              <small><span data-day-pass-price>R$ 20,00</span> sem cadastro · Pix, cartão ou dinheiro</small>
             </span>
             <svg class="icon dash-hero-cta-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
           </button>
@@ -793,7 +793,7 @@
             <h2>Receber mensalidade</h2>
           </div>
           <div class="inline-actions">
-            <button type="button" id="btnOpenDayPassBilling" class="btn btn-primary btn-sm" data-open-day-pass>Diária avulsa · R$ 20,00</button>
+            <button type="button" id="btnOpenDayPassBilling" class="btn btn-primary btn-sm" data-open-day-pass>Diária avulsa · <span data-day-pass-price>R$ 20,00</span></button>
             <span id="billingCashStatusBadge" class="badge badge-pending">Caixa: Fechado</span>
             <button type="button" class="btn btn-secondary btn-sm" data-switch-tab="cash">Ver caixa</button>
           </div>
@@ -1481,6 +1481,18 @@
           </form>
         </div>
 
+        <div class="panel" id="repSurveyPanel">
+          <div class="panel-header">
+            <div>
+              <h2>Pesquisa de Satisfação</h2>
+              <p class="muted" id="repSurveyMeta" style="margin:4px 0 0;">Notas dadas pelos alunos no portal.</p>
+            </div>
+            <strong id="repSurveyAverage" class="card-value">—</strong>
+          </div>
+          <div id="repSurveyBars" class="report-bars" style="margin-bottom:12px;"></div>
+          <div id="repSurveyAnswers" class="billing-queue" style="max-height:360px;overflow-y:auto;"></div>
+        </div>
+
         <div class="panel">
           <div class="panel-header">
             <div>
@@ -1634,7 +1646,7 @@
             </div>
 
             <!-- CATEGORIA: GERAL & ACADEMIA -->
-            <section class="panel settings-card" id="settings-general" data-settings-cat="general" data-settings-keywords="academia nome telefone tolerancia antipassback lotacao maxima catraca toletus control id faceid ip porta modo simulado">
+            <section class="panel settings-card" id="settings-general" data-settings-cat="general" data-settings-keywords="academia nome telefone preco valor diaria avulsa pesquisa satisfacao tolerancia antipassback lotacao maxima catraca toletus control id faceid ip porta modo simulado">
               <div class="settings-card-head">
                 <div>
                   <h3>Dados da Academia &amp; Regras de Acesso</h3>
@@ -1647,10 +1659,12 @@
                   <div class="form-grid">
                     <label>Nome da Academia <input type="text" id="sGymName" /></label>
                     <label>Telefone da Academia <input type="text" id="sGymPhone" /></label>
+                    <label>Preço da diária avulsa (R$) <input type="number" id="sDayPassPrice" min="0.01" max="1000" step="0.01" value="20.00" required /></label>
                     <label>Tolerância vencimento (dias) <input type="number" id="sTolerance" min="0" /></label>
                     <label>Antipassback (minutos) <input type="number" id="sAntipassback" min="0" value="0" /></label>
                     <label>Lotação máxima (0 = ilimitada) <input type="number" id="sMaxCapacity" min="0" value="0" /></label>
                   </div>
+                  <label class="checkbox-label" style="margin-top:12px;"><input type="checkbox" id="sSurveyEnabled" checked /> Pesquisa de satisfação no Portal do Aluno (a cada 90 dias)</label>
                 </div>
                 <details class="pix-qr-details" style="margin-top:4px;">
                   <summary>Conexão padrão / Modo simulado (Avançado)</summary>
@@ -3428,7 +3442,7 @@
   <script src="/exercises.js?v=20261207.2" defer></script>
   <script src="/exercise-catalog.js?v=20261114.5" defer></script>
   <script src="/receipt-print.js?v=20261207.1" defer></script>
-  <script src="/app.js?v=20261222.2" defer></script>
+  <script src="/app.js?v=20261222.3" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
   <script src="/js/finance-reports.js?v=20261125.1" defer></script>
   <script src="/js/settings-ux.js?v=20261222.1" defer></script>

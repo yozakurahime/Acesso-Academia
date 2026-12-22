@@ -4,6 +4,8 @@ import path from 'node:path';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import QRCode from 'qrcode';
+import { getSurveyReport, submitSurvey } from '../services/satisfactionSurvey.js';
+import { isValidDayPassPrice } from '../utils/dayPass.js';
 import { StudentPortalService } from '../services/studentPortalService.js';
 import { PartnerService } from '../services/partnerService.js';
 import { completeFitnessWorkout, consecutiveDaysRanking, fitnessRanking, resolveGymNotices, saveFitnessPreferences, studentFitnessProgress, weeklyGoal } from '../services/fitnessProgress.js';
@@ -50,6 +52,8 @@ const SECRET_SETTING_KEYS = [
 const ALLOWED_SETTINGS_KEYS = new Set([
   'gym_name',
   'gym_phone',
+  'day_pass_price_cents',
+  'satisfaction_survey_enabled',
   'controlid_ip',
   'controlid_port',
   'controlid_user',
@@ -147,7 +151,7 @@ const ALLOWED_SETTINGS_KEYS = new Set([
 
 // O que o balcão precisa para operar. Credenciais, WhatsApp e login ficam só com o admin.
 const RECEPTION_SETTINGS_KEYS = [
-  'gym_name', 'gym_phone', 'tolerance_days', 'receipt_printer_name', 'receipt_direct_print',
+  'gym_name', 'gym_phone', 'day_pass_price_cents', 'tolerance_days', 'receipt_printer_name', 'receipt_direct_print',
   'pos_provider', 'mp_point_terminal_id', 'mp_point_terminals_json', 'stone_terminal_serial',
   'controlid_ip', 'controlid_mock_mode', 'backup_last_at', 'backup_gdrive_last_at',
 ];
@@ -1605,6 +1609,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     }),
   );
 
+  router.get('/reports/satisfaction', requireAdmin, handle(async (_req, res) => {
+    res.set('Cache-Control', 'no-store').json(getSurveyReport(store));
+  }));
+
   router.get(
     '/reports/churn-risk',
     requireReception,
@@ -1701,6 +1709,16 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       }
       if (payload.controlid_password === '') {
         delete payload.controlid_password;
+      }
+      if (payload.day_pass_price_cents !== undefined) {
+        const cents = Number(payload.day_pass_price_cents);
+        if (!isValidDayPassPrice(cents)) {
+          throw Object.assign(new Error('Preço da diária inválido. Informe um valor entre R$ 0,01 e R$ 1.000,00.'), { statusCode: 400 });
+        }
+        payload.day_pass_price_cents = String(cents);
+      }
+      if (payload.satisfaction_survey_enabled !== undefined) {
+        payload.satisfaction_survey_enabled = String(payload.satisfaction_survey_enabled) === '0' ? '0' : '1';
       }
       if (payload.controlid_ip !== undefined) validateDeviceHost(payload.controlid_ip, 'IP da Control iD');
       if (payload.toletus_ip !== undefined && String(payload.toletus_ip).trim() !== '') {
@@ -2786,7 +2804,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     handle(async (req, res) => {
       const method = String(req.body?.method || 'cash').trim().toLowerCase();
       const sale = gymService.recordDayPassSale({
-        amount_cents: req.body?.amount_cents ?? 2000,
+        amount_cents: req.body?.amount_cents ?? null,
         quantity: req.body?.quantity ?? 1,
         method,
         customer_name: req.body?.customer_name ?? null,
@@ -2817,7 +2835,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
       if (!gatewayService) throw new Error('Gateway de pagamento não inicializado.');
       const order = await gatewayService.createPointOrder({
         order_kind: 'day_pass',
-        amount_cents: req.body?.amount_cents ?? 2000,
+        amount_cents: req.body?.amount_cents ?? null,
         quantity: req.body?.quantity ?? 1,
         payment_method: req.body?.payment_method || 'credit',
         customer_name: req.body?.customer_name ?? null,
@@ -3812,6 +3830,9 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   }));
   router.post('/student/me/workout-request', requireStudentAuth, handle(async (req, res) => {
     res.status(201).json(portalService.createWorkoutRequest(req.studentMemberId, req.body || {}));
+  }));
+  router.post('/student/me/survey', requireStudentAuth, handle(async (req, res) => {
+    res.status(201).json(submitSurvey(store, req.studentMemberId, req.body || {}));
   }));
   router.get('/student/me/occupancy-live', requireStudentAuth, handle(async (_req, res) => {
     res.json(portalService.getLiveOccupancySnapshot());
