@@ -19,6 +19,7 @@ function httpError(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode });
 }
 
+const RESET_CODE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_PHOTO_DATA_URL_LEN = 2 * 1024 * 1024; // ~1.5MB em base64
 const DUMMY_SCRYPT_HASH = hashPassword('dummy-anti-timing-secret-value');
 
@@ -154,10 +155,8 @@ export class StudentPortalService {
     }
 
     if (member.portal_password_hash) {
-      if (!verifyPassword(provided, member.portal_password_hash)) {
-        throw httpError('Identificador ou credencial inválidos.', 401);
-      }
-      return this._sanitizeMember(member);
+      if (verifyPassword(provided, member.portal_password_hash)) return this._sanitizeMember(member);
+      return this._redeemPasswordResetCode(member, provided);
     }
 
     if (
@@ -192,6 +191,28 @@ export class StudentPortalService {
       this.store.run('UPDATE members SET portal_invite_attempts = 0 WHERE id = ?', [Number(member.id)]);
     }
     return this._sanitizeMember(member);
+  }
+
+  // Código de "Esqueci a senha": só substitui a senha atual quando o aluno o utiliza.
+  _redeemPasswordResetCode(member, provided) {
+    const memberId = Number(member.id);
+    const isPending = Boolean(member.portal_invite_hash) && Number(member.portal_invite_expires_at || 0) > Date.now();
+    if (!isPending) throw httpError('Identificador ou credencial inválidos.', 401);
+
+    if (!verifyPassword(provided, member.portal_invite_hash)) {
+      const attempts = Number(member.portal_invite_attempts || 0) + 1;
+      if (attempts >= 5) {
+        this.store.run(
+          'UPDATE members SET portal_invite_hash = NULL, portal_invite_expires_at = NULL, portal_invite_attempts = 0 WHERE id = ?',
+          [memberId],
+        );
+      } else {
+        this.store.run('UPDATE members SET portal_invite_attempts = ? WHERE id = ?', [attempts, memberId]);
+      }
+      throw httpError('Identificador ou credencial inválidos.', 401);
+    }
+
+    return this._setStudentAccessCode(memberId, provided).member;
   }
 
   authenticateStudent(identifier, secret) {
@@ -309,7 +330,10 @@ export class StudentPortalService {
   issueStudentAccessCode(memberId) {
     const row = this.store.get("SELECT * FROM members WHERE id = ? AND access_role = 'student'", [Number(memberId)]);
     if (!row) throw httpError('Aluno não encontrado.', 404);
-    const code = String(randomInt(100000, 1000000));
+    return this._setStudentAccessCode(memberId, String(randomInt(100000, 1000000)));
+  }
+
+  _setStudentAccessCode(memberId, code) {
     const hash = hashPassword(code, { minLength: 6 });
     this.store.run(
       `UPDATE members
@@ -385,17 +409,27 @@ export class StudentPortalService {
       const waitSec = Math.ceil((60 * 1000 - (now - lastSent)) / 1000);
       throw httpError(`Aguarde ${waitSec}s antes de gerar um novo código.`, 429);
     }
-    const issued = this.issueStudentAccessCode(member.id);
+    let code = member.portal_access_code;
+    if (!member.portal_password_hash) {
+      code = this.issueStudentAccessCode(member.id).code;
+    } else if (!code) {
+      // Qualquer pessoa pode pedir o reset: a senha atual vale até o código ser usado.
+      code = String(randomInt(100000, 1000000));
+      this.store.run(
+        'UPDATE members SET portal_invite_hash = ?, portal_invite_expires_at = ?, portal_invite_attempts = 0 WHERE id = ?',
+        [hashInviteCode(code), now + RESET_CODE_TTL_MS, Number(member.id)],
+      );
+    }
     this._codeCooldowns.set(Number(member.id), now);
     const phoneDigits = String(member.phone || '').replace(/\D/g, '');
     const hasPhone = phoneDigits.length >= 10;
     return {
       memberId: Number(member.id),
-      firstName: issued.firstName,
+      firstName: String(member.name || 'Aluno').trim().split(/\s+/)[0],
       phone: member.phone || '',
       hasPhone,
       phoneLast4: hasPhone ? phoneDigits.slice(-4) : null,
-      code: issued.code,
+      code,
     };
   }
 
@@ -408,6 +442,30 @@ export class StudentPortalService {
       firstName: issued.firstName,
       member: issued.member,
     };
+  }
+
+  // A equipe recebe um código de convite (24h) no lugar da senha, para criar outra no Perfil.
+  resetTeamPassword(memberId) {
+    const placeholders = TEAM_PORTAL_ROLES.map(() => '?').join(', ');
+    const { code } = this.store.transaction(() => {
+      this.store.run(
+        `UPDATE members
+         SET portal_password_hash = NULL, portal_access_code = NULL,
+             portal_token_version = COALESCE(portal_token_version, 1) + 1,
+             updated_at = datetime('now', 'localtime')
+         WHERE id = ? AND access_role IN (${placeholders})`,
+        [Number(memberId), ...TEAM_PORTAL_ROLES],
+      );
+      return this.issueInvite(memberId, { allowedRoles: TEAM_PORTAL_ROLES });
+    });
+    const row = this.store.get('SELECT name, phone FROM members WHERE id = ?', [Number(memberId)]);
+    return { reset: true, code, phone: row.phone || '', firstName: String(row.name || '').trim().split(/\s+/)[0] };
+  }
+
+  resetPortalPassword(memberId) {
+    const row = this.store.get('SELECT access_role FROM members WHERE id = ?', [Number(memberId)]);
+    const isTeam = TEAM_PORTAL_ROLES.includes(row?.access_role);
+    return { ...(isTeam ? this.resetTeamPassword(memberId) : this.resetStudentPassword(memberId)), isTeam };
   }
 
   getProfessorProfile(memberId, { includePhoto = true } = {}) {

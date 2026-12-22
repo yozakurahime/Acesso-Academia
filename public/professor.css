@@ -210,3 +210,16 @@
   #profStatsRow .student-stat-card:first-child strong { font-size: 14px; letter-spacing: -.02em; }
   #profStatsRow .student-stat-card:first-child small { font-size: 12px; font-weight: 650; }
 }
+
+/* No celular os botões vão para a linha de baixo, para o nome caber inteiro */
+@media (max-width: 720px) {
+  #profPortalView .student-header { flex-wrap: wrap; padding: 14px; gap: 12px; }
+  #profPortalView .student-user { flex: 1 1 100%; }
+  #profPortalView .student-name-row h1 { font-size: 21px; letter-spacing: -.03em; line-height: 1.15; overflow-wrap: break-word; }
+  #profPortalView .student-header-actions { flex: 1 1 100%; justify-content: flex-start; }
+  #profPortalView .student-header-actions .btn-sm { min-height: 44px; }
+  #profStatsRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #profStatsRow .student-stat-card:first-child { grid-column: 1 / -1; }
+  #profStatsRow .student-stat-card:not(:first-child) { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  #profStatsRow .student-stat-card:not(:first-child) > svg { display: none; }
+}

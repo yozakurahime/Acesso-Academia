@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#07080b" />
+  <meta name="theme-color" content="#141618" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Portal Oxigênio" />
@@ -14,15 +14,16 @@
   <script>
     (function () {
       try {
-        var t = localStorage.getItem('oxigenio_student_theme') === 'dark' ? 'dark' : 'light';
+        var t = localStorage.getItem('oxigenio_student_theme') === 'light' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', t);
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'dark' ? '#07080b' : '#f5f5f7');
+        if (m) m.setAttribute('content', t === 'dark' ? '#141618' : '#f0f1f3');
       } catch (e) {}
     })();
   </script>
   <link rel="stylesheet" href="/styles.css?v=20261115.14" />
   <link rel="stylesheet" href="/aluno.css?v=20261205.2" />
+  <link rel="stylesheet" href="/landing-assets/sistema/vidro.css?v=20261222.1" />
 </head>
 <body class="student-page">
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
@@ -678,6 +679,6 @@
     </div>
   </dialog>
 
-  <script src="/aluno.js?v=20261205.4" defer></script>
+  <script src="/aluno.js?v=20261222.1" defer></script>
 </body>
 </html>

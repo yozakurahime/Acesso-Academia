@@ -158,7 +158,7 @@
 .workspace-app #tab-reports #reportMonth { min-height: 38px; }
 
 @media (max-width: 1400px) {
-  .workspace-app #tab-billing .billing-method-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-app #tab-billing .billing-method-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
 }
 
 @media (max-width: 1050px) {

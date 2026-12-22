@@ -762,7 +762,6 @@ test('Recepcao: botões manuais Crédito/Débito visíveis direto, cadastro abre
   expect(errors).toEqual([]);
 });
 
-
 test('Relatorios: lista pagamentos para nota fiscal, filtra quem esta sem CPF e baixa a planilha', async ({ page, request }) => {
   const errors = trackErrors(page);
   const post = async (url, data) => {
@@ -772,7 +771,7 @@ test('Relatorios: lista pagamentos para nota fiscal, filtra quem esta sem CPF e 
   };
   const [plan] = await (await request.get('/api/plans')).json();
   await request.post('/api/cash/open', { data: { opening_cents: 0 } }); // 409 se o turno já estiver aberto
-  const withCpf = await post('/api/members', { name: 'Nota Com Cpf', document: '11144477735', phone: '62999990001', plan_id: plan.id });
+  const withCpf = await post('/api/members', { name: 'Nota Com Cpf', document: '39053344705', phone: '62999990001', plan_id: plan.id });
   const { visitor: withoutCpf } = await post('/api/visitors', { name: '=Nota Sem Cpf' });
   for (const member of [withCpf, withoutCpf]) {
     await post('/api/payments', { member_id: member.id, plan_id: plan.id, method: 'pix' });
@@ -781,7 +780,7 @@ test('Relatorios: lista pagamentos para nota fiscal, filtra quem esta sem CPF e 
   await page.goto('/');
   await page.locator('button.tab[data-tab="reports"]').click();
   const body = page.locator('#invoiceReportBody');
-  await expect(body).toContainText('111.444.777-35');
+  await expect(body).toContainText('390.533.447-05');
   await expect(body).toContainText('Nota Sem Cpf');
   await expect(page.locator('#invoiceReportSummary')).toContainText(/Sem CPF válido: \d+/);
 
@@ -790,11 +789,46 @@ test('Relatorios: lista pagamentos para nota fiscal, filtra quem esta sem CPF e 
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^pagamentos-nota-fiscal-\d{4}-\d{2}\.csv$/);
   const csv = fs.readFileSync(await download.path(), 'utf8');
-  expect(csv).toContain('"111.444.777-35";"OK"');
+  expect(csv).toContain('"390.533.447-05";"OK"');
   expect(csv).toContain(`"'=Nota Sem Cpf";"";"Sem CPF"`);
 
   await page.locator('#invoiceOnlyWithoutCpf').check();
   await expect(body).not.toContainText('Nota Com Cpf');
   await expect(body).toContainText('Nota Sem Cpf');
+  expect(errors).toEqual([]);
+});
+
+test('Portal do Aluno: Esqueci minha senha mantem a senha atual valendo', async ({ page, request }) => {
+  const errors = trackErrors(page);
+  const doc = '11144477735';
+  const created = await request.post('/api/members', {
+    data: { name: 'Rita Reset E2E', document: doc, phone: '62999990011', access_role: 'student' },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  const reset = await request.post(`/api/members/${id}/portal-reset-password`);
+  const { code } = await reset.json();
+  await request.post('/api/student/auth/login', { data: { identifier: doc, secret: code } });
+  const changed = await request.put('/api/student/me/password', { data: { new_password: 'minhasenha1' } });
+  expect(changed.ok()).toBe(true);
+
+  const openPasswordStep = async () => {
+    await page.goto('/aluno');
+    await page.locator('#stLoginIdentifier').fill(doc);
+    await page.locator('#stLoginSubmitBtn').click();
+    await expect(page.locator('#stLoginSecret')).toBeVisible();
+  };
+
+  await openPasswordStep();
+  const forgot = page.waitForResponse((r) => r.url().includes('/api/student/auth/forgot-password'));
+  await page.locator('#btnStudentForgotPass').click();
+  expect((await forgot).status()).toBe(200);
+
+  await openPasswordStep();
+  await page.locator('#stLoginSecret').fill('minhasenha1');
+  const login = page.waitForResponse((r) => r.url().includes('/api/student/auth/login'));
+  await page.locator('#stLoginSubmitBtn').click();
+  expect((await login).status()).toBe(200);
+  await expect(page.locator('#studentLoginForm')).toBeHidden();
   expect(errors).toEqual([]);
 });

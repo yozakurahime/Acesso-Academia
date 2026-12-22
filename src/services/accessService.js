@@ -1599,6 +1599,7 @@ export class AccessService {
       'membership_charges',
       'mp_subscriptions',
       'enrollment_cancellations',
+      'retention_offers',
       'workouts',
       'member_credit_logs',
       'student_fitness_preferences',
@@ -1839,7 +1840,7 @@ export class AccessService {
     if (plan_id == null || plan_id === '') {
       this.store.transaction(() => {
         this.store.run(
-          `UPDATE members SET plan_id = NULL, valid_until = NULL, status = 'pending', manual_access = 0,
+          `UPDATE members SET plan_id = NULL, valid_until = NULL, status = 'pending', manual_access = 0, cancel_effective_on = NULL,
            updated_at = datetime('now', 'localtime') WHERE id = ?`,
           [member.id],
         );
@@ -1881,7 +1882,7 @@ export class AccessService {
     const generateUntil = addDays(today, 10);
     let createdCharge = null;
     this.store.transaction(() => {
-      this.store.run(`UPDATE members SET plan_id = ?, valid_until = ?, status = ?, manual_access = 0,
+      this.store.run(`UPDATE members SET plan_id = ?, valid_until = ?, status = ?, manual_access = 0, cancel_effective_on = NULL,
         updated_at = datetime('now', 'localtime') WHERE id = ?`, [plan.id, endsOn, endsOn >= this.enrollmentCutoff(today) ? 'active' : 'blocked', member.id]);
       this.store.run(`INSERT INTO plan_enrollments (member_id, plan_id, starts_on, ends_on)
         VALUES (?, ?, ?, ?) ON CONFLICT(member_id) DO UPDATE SET starts_on = excluded.starts_on, ends_on = excluded.ends_on, plan_id = excluded.plan_id`,
@@ -2035,8 +2036,8 @@ export class AccessService {
       throw new Error(`${denial}. Atualize o plano e a vigência da matrícula.`);
     }
     this.store.run(
-      "UPDATE members SET status = ?, manual_access = ?, updated_at = datetime('now', 'localtime') WHERE id = ?",
-      [status, status === 'blocked' ? 1 : 0, member.id],
+      "UPDATE members SET status = ?, manual_access = ?, cancel_effective_on = CASE WHEN ? = 'active' THEN NULL ELSE cancel_effective_on END, updated_at = datetime('now', 'localtime') WHERE id = ?",
+      [status, status === 'blocked' ? 1 : 0, status, member.id],
     );
 
     const updated = this.getMember(member.id);
@@ -2384,7 +2385,7 @@ export class AccessService {
         'SELECT id FROM membership_charges WHERE member_id = ? AND payment_id IS NULL AND due < ? LIMIT 1', [member.id, today],
       );
       this.store.run(
-        `UPDATE members SET status = ?, manual_access = 0, plan_id = COALESCE(?, plan_id), valid_until = ?,
+        `UPDATE members SET status = ?, manual_access = 0, cancel_effective_on = NULL, plan_id = COALESCE(?, plan_id), valid_until = ?,
          updated_at = datetime('now', 'localtime') WHERE id = ?`,
         [overdue ? 'blocked' : 'active', plan.id, overdue ? member.valid_until : newValidUntil, member.id],
       );
@@ -2760,6 +2761,7 @@ export class AccessService {
        JOIN plans p ON p.id = e.plan_id
        WHERE m.access_role = 'student'
          AND m.partner_provider IS NULL
+         AND m.cancel_effective_on IS NULL
          AND m.status IN ('active', 'blocked')
          AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND p.duration_days > 1
@@ -2803,8 +2805,8 @@ export class AccessService {
        WHERE m.access_role = 'student' AND m.status = 'active'
          AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND (m.partner_provider IS NULL OR m.partner_provider NOT IN ('wellhub', 'totalpass'))
-         AND (p.id IS NULL OR e.ends_on IS NULL OR e.ends_on < ?)`,
-      [today, cutoff],
+         AND (p.id IS NULL OR e.ends_on IS NULL OR e.ends_on < ? OR m.cancel_effective_on < ?)`,
+      [today, cutoff, today],
     );
     const shouldBeActive = this.store.all(
       `SELECT m.id, m.name, m.document, m.controlid_user_id, m.access_role, m.partner_provider, m.wellhub_id, m.status
@@ -2813,6 +2815,7 @@ export class AccessService {
        WHERE m.access_role = 'student' AND m.status <> 'active'
          AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND COALESCE(m.manual_access, 0) = 0
+         AND m.cancel_effective_on IS NULL
          AND e.ends_on >= ?`,
       [today, cutoff],
     );
@@ -3278,27 +3281,55 @@ export class AccessService {
     return executeEntry();
   }
 
+  /**
+   * Cancela a matrícula respeitando os dias já pagos: o acesso segue até o fim da vigência
+   * (cancel_effective_on) e só depois é bloqueado, sem gerar nova mensalidade.
+   */
   async recordCancellation({ member_id, reason, notes = null }, { backgroundSync = false } = {}) {
     const member = this.getMember(member_id);
     if (!member) throw new Error('Aluno não encontrado.');
     if (member.access_role !== 'student') throw new Error('Cancelamento exige um cadastro de aluno.');
     const cleanReason = String(reason || '').trim();
     if (!cleanReason) throw new Error('Informe o motivo do cancelamento.');
+    if (member.cancel_effective_on) {
+      throw Object.assign(new Error('A matrícula deste aluno já está cancelada.'), { statusCode: 409 });
+    }
+
+    const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
+    const paidUntil = this.getPlanEnrollment(member.id)?.ends_on || member.valid_until || null;
+    const keepsAccess = member.status === 'active' && Boolean(paidUntil) && paidUntil >= today;
+    const effectiveOn = keepsAccess ? paidUntil : today;
 
     const res = this.store.transaction(() => {
-      this.store.run("UPDATE members SET status = 'blocked', manual_access = 0 WHERE id = ?", [member.id]);
+      this.store.run(
+        `UPDATE members SET status = ?, manual_access = 0, cancel_effective_on = ?,
+         updated_at = datetime('now', 'localtime') WHERE id = ?`,
+        [keepsAccess ? member.status : 'blocked', effectiveOn, member.id],
+      );
+      // Renovações em aberto deixam de existir; débitos lançados à mão continuam para a recepção.
+      const renewals = this.store.all(
+        `SELECT id FROM membership_charges
+         WHERE member_id = ? AND payment_id IS NULL
+           AND (COALESCE(source, 'auto') IN ('auto', 'retention') OR due >= ?)`,
+        [member.id, today],
+      );
+      for (const { id } of renewals) {
+        this.store.run('UPDATE gateway_charges SET membership_charge_id = NULL WHERE membership_charge_id = ?', [id]);
+        this.store.run('UPDATE point_orders SET membership_charge_id = NULL WHERE membership_charge_id = ?', [id]);
+        this.store.run('DELETE FROM membership_charges WHERE id = ? AND payment_id IS NULL', [id]);
+      }
       return this.store.run(
         'INSERT INTO enrollment_cancellations (member_id, plan_id, reason, notes) VALUES (?, ?, ?, ?)',
         [member.id, member.plan_id || null, cleanReason, notes ? String(notes).trim() : null],
       );
     });
-    if (member.status !== 'blocked') {
+    if (!keepsAccess && member.status !== 'blocked') {
       const updatedMember = this.getMember(member.id);
       if (backgroundSync) this.scheduleMemberSync(updatedMember);
       else await this.trySyncMemberToDevice(updatedMember);
     }
 
-    return this.store.get(
+    const row = this.store.get(
       `SELECT ec.*, m.name AS member_name, p.name AS plan_name
        FROM enrollment_cancellations ec
        JOIN members m ON m.id = ec.member_id
@@ -3306,6 +3337,60 @@ export class AccessService {
        WHERE ec.id = ?`,
       [res.lastInsertRowid],
     );
+    return { ...row, effective_on: effectiveOn, keeps_access: keepsAccess };
+  }
+
+  hasRecentRetentionOffer(memberId, days) {
+    return Boolean(this.store.get(
+      "SELECT id FROM retention_offers WHERE member_id = ? AND accepted_at >= datetime('now', 'localtime', ?) LIMIT 1",
+      [Number(memberId), `-${Number(days)} days`],
+    ));
+  }
+
+  /**
+   * Reserva o desconto de retenção na próxima mensalidade em aberto (ou cria a cobrança do
+   * próximo vencimento). O plano do aluno não muda, então as seguintes voltam ao valor normal.
+   */
+  applyRetentionDiscount(memberId, { percent, originalCents }) {
+    const member = this.getMember(memberId);
+    if (!member) throw new Error('Aluno não encontrado.');
+    const discountedCents = Math.max(1, Math.round((Number(originalCents) * (100 - Number(percent))) / 100));
+    const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
+
+    return this.store.transaction(() => {
+      const open = this.store.get(
+        'SELECT id, due, source FROM membership_charges WHERE member_id = ? AND payment_id IS NULL ORDER BY due, id LIMIT 1',
+        [member.id],
+      );
+      let chargeId = open?.id;
+      let due = open?.due;
+      if (open) {
+        this.store.run(
+          "UPDATE membership_charges SET amount = ?, source = CASE WHEN COALESCE(source, 'auto') = 'auto' THEN 'retention' ELSE source END WHERE id = ?",
+          [discountedCents, open.id],
+        );
+      } else {
+        const endsOn = this.getPlanEnrollment(member.id)?.ends_on || member.valid_until;
+        due = endsOn && endsOn >= today ? endsOn : today;
+        chargeId = this.store.run(
+          "INSERT INTO membership_charges (member_id, due, amount, source) VALUES (?, ?, ?, 'retention')",
+          [member.id, due, discountedCents],
+        ).lastInsertRowid;
+        // Pix antigo no valor cheio continua válido e precisa baixar esta mesma mensalidade.
+        this.store.run(
+          `UPDATE gateway_charges SET membership_charge_id = ?
+           WHERE member_id = ? AND status = 'pending' AND membership_charge_id IS NULL
+             AND batch_items_json IS NULL AND amount_cents = ?`,
+          [chargeId, member.id, Number(originalCents)],
+        );
+      }
+      this.store.run(
+        `INSERT INTO retention_offers (member_id, membership_charge_id, percent, original_cents, discounted_cents)
+         VALUES (?, ?, ?, ?, ?)`,
+        [member.id, chargeId, Number(percent), Number(originalCents), discountedCents],
+      );
+      return { chargeId, due, originalCents: Number(originalCents), discountedCents };
+    });
   }
 
   getChurnRiskMembers({ limit = 25, refToday = null } = {}) {

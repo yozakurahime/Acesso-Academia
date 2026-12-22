@@ -1775,7 +1775,7 @@ document.getElementById('btnStudentForgotPass')?.addEventListener('click', async
       } else {
         showToast(info.whatsappSent
           ? 'Código enviado no seu WhatsApp! Confira sua conversa.'
-          : 'Código gerado! Peça o código na recepção.');
+          : 'Não conseguimos enviar no WhatsApp. Peça um código na recepção.');
       }
     } catch (err) {
       showToast(err.message, true);
@@ -2805,12 +2805,12 @@ document.getElementById('stBookingForm')?.addEventListener('submit', async (e) =
       const textEl = btn.querySelector('.theme-toggle-label');
       if (textEl) textEl.textContent = next === 'dark' ? 'Tema: Escuro' : 'Tema: Claro';
     });
-    const themeColor = next === 'dark' ? '#07080b' : '#f5f5f7';
+    const themeColor = next === 'dark' ? '#141618' : '#f0f1f3';
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
   };
   try {
     const saved = localStorage.getItem('oxigenio_student_theme');
-    applyTheme(saved === 'dark' ? 'dark' : 'light');
+    applyTheme(saved === 'light' ? 'light' : 'dark');
   } catch {}
   toggleBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
