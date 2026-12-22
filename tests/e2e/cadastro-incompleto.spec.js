@@ -50,7 +50,12 @@ test('Recepcao: aviso de cadastro incompleto aparece na passagem e some quando c
   const row = page.locator(`[data-incomplete-member="${semTelefone.id}"]`);
   await expect(row).toContainText('Falta telefone');
 
-  // Recolhido, deixa a tela livre e continua assim depois de recarregar.
+  // Fica no Balcão, no fluxo da página: não pode cobrir botões de outras telas.
+  await page.locator('button.tab[data-tab="members"]').click();
+  await expect(row).toBeHidden();
+  await page.locator('button.tab[data-tab="balcao"]').click();
+
+  // Recolhido, continua assim depois de recarregar.
   await page.getByRole('button', { name: 'Recolher', exact: true }).click();
   await expect(row).toHaveCount(0);
   await page.reload();
@@ -58,10 +63,9 @@ test('Recepcao: aviso de cadastro incompleto aparece na passagem e some quando c
   await page.locator('[data-toggle-incomplete]').click();
   await expect(row).toBeVisible();
 
-  // Completar abre a ficha no campo que falta; o aviso não cobre a janela.
+  // Completar abre a ficha no campo que falta.
   await row.getByRole('button', { name: /Completar/ }).click();
   await expect(page.locator('#profPhone')).toBeFocused();
-  await expect(page.locator('#incompleteRegistrationsCard')).toBeHidden();
   await page.locator('#profPhone').fill(`1197${stamp}`);
   await page.locator('#profileForm button[type="submit"]').click();
   await expect(row).toHaveCount(0);
@@ -80,4 +84,34 @@ test('Recepcao: aviso de cadastro incompleto aparece na passagem e some quando c
   await page.reload();
   await reloaded;
   await expect(faceRow).toHaveCount(0);
+});
+
+test('Recepcao: liberar a catraca pergunta quem entrou e avisa aluno sem FaceID', async ({ page, request }) => {
+  const stamp = String(Date.now()).slice(-7);
+  const aluno = await createMember(request, {
+    name: `Dora Liberada ${stamp}`,
+    phone: `1196${stamp}`,
+    partner_provider: 'wellhub',
+    wellhub_id: `33${stamp}`,
+  });
+  // A catraca física não existe no teste; só a liberação é simulada.
+  await page.route('**/api/device/release', (route) => route.fulfill({ json: { ok: true, result: {} } }));
+  await page.route('**/api/edge/local-release', (route) => route.abort());
+  await page.goto('/');
+  await page.locator('#btnRelease').click();
+
+  const card = page.locator('#whoEnteredCard');
+  await expect(card).toBeVisible();
+  await page.locator('#whoEnteredSearch').fill(`dora liberada ${stamp}`);
+  await card.locator(`[data-who-entered="${aluno.id}"]`).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.locator(`[data-incomplete-member="${aluno.id}"]`)).toContainText('Falta FaceID');
+
+  // No celular, o cartão não pode cobrir o botão que libera a próxima pessoa.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => document.getElementById('btnRelease').click());
+  await expect(card).toBeVisible();
+  await page.getByRole('button', { name: /Liberar catraca/ }).first().click();
+  await card.getByRole('button', { name: 'Pular' }).click();
+  await expect(card).toHaveCount(0);
 });
