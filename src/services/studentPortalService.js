@@ -444,6 +444,30 @@ export class StudentPortalService {
     };
   }
 
+  // A equipe recebe um código de convite (24h) no lugar da senha, para criar outra no Perfil.
+  resetTeamPassword(memberId) {
+    const placeholders = TEAM_PORTAL_ROLES.map(() => '?').join(', ');
+    const { code } = this.store.transaction(() => {
+      this.store.run(
+        `UPDATE members
+         SET portal_password_hash = NULL, portal_access_code = NULL,
+             portal_token_version = COALESCE(portal_token_version, 1) + 1,
+             updated_at = datetime('now', 'localtime')
+         WHERE id = ? AND access_role IN (${placeholders})`,
+        [Number(memberId), ...TEAM_PORTAL_ROLES],
+      );
+      return this.issueInvite(memberId, { allowedRoles: TEAM_PORTAL_ROLES });
+    });
+    const row = this.store.get('SELECT name, phone FROM members WHERE id = ?', [Number(memberId)]);
+    return { reset: true, code, phone: row.phone || '', firstName: String(row.name || '').trim().split(/\s+/)[0] };
+  }
+
+  resetPortalPassword(memberId) {
+    const row = this.store.get('SELECT access_role FROM members WHERE id = ?', [Number(memberId)]);
+    const isTeam = TEAM_PORTAL_ROLES.includes(row?.access_role);
+    return { ...(isTeam ? this.resetTeamPassword(memberId) : this.resetStudentPassword(memberId)), isTeam };
+  }
+
   getProfessorProfile(memberId, { includePhoto = true } = {}) {
     const placeholders = TEAM_PORTAL_ROLES.map(() => '?').join(', ');
     const row = this.store.get(

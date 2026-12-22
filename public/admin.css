@@ -1278,3 +1278,58 @@ header.workspace-topbar,
   .workspace-app .dashboard-primary .card-value { font-size: 22px; }
   .workspace-app .search-input { min-width: 0; width: 100%; }
 }
+
+/* Telas menores: nada quebra no meio da palavra nem fica embaixo de outro botão */
+.workspace-topbar .btn,
+.workspace-portal-link,
+.member-actions-wrap .btn { white-space: nowrap; }
+.workspace-app td .badge { white-space: nowrap; }
+.workspace-account { flex: none; }
+.workspace-command-trigger { flex: 0 1 380px; min-width: 0; overflow: hidden; }
+.workspace-app :is(#classesBody, #staffBody) .btn { white-space: nowrap; }
+.workspace-app #tab-reports .card-value { font-size: clamp(16px, 1.45vw, 25px); overflow-wrap: normal; }
+
+/* Reserva a lateral para os atalhos flutuantes não cobrirem o conteúdo */
+@media (min-width: 851px) {
+  .workspace-app .main-content { padding-right: 84px; }
+  .workspace-app .quick-side-dock { right: 12px; }
+}
+@media (min-width: 851px) and (max-height: 860px) {
+  .workspace-app .sidebar { padding-block: 14px 12px; }
+  .workspace-app .sidebar .brand { padding-bottom: 10px; margin-bottom: 8px; }
+  .workspace-app .nav-menu { gap: 6px; }
+  .workspace-app .nav-group { gap: 0; }
+  .workspace-app .nav-group .tab { min-height: 30px; padding-block: 3px; }
+}
+@media (max-width: 1280px) {
+  .theme-toggle-label { display: none; }
+}
+@media (max-width: 1100px) {
+  #workspaceLocation { display: none; }
+}
+@media (max-width: 850px) {
+  .workspace-topbar .workspace-portal-link { display: none; }
+  .workspace-app .main-content { padding-bottom: 96px; }
+}
+@media (max-width: 580px) {
+  .workspace-topbar .live-status-pill { padding: 6px; }
+  .workspace-topbar .btn { min-height: 40px; }
+  .workspace-command-trigger { flex: none; min-width: 40px; justify-content: center !important; }
+  #activeOperatorLabel {
+    display: inline-block;
+    max-width: 64px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+  }
+  .workspace-app #tab-cash .card-value { font-size: 17px; overflow-wrap: normal; }
+}
+@media (max-width: 380px) {
+  .workspace-topbar .live-status-pill { display: none; }
+}
+
+/* Tabelas e resumos: a coluna acompanha a palavra inteira e a tabela rola de lado se faltar espaço */
+.workspace-app :is(th, td, .billing-checkout-aside) { overflow-wrap: break-word; }
+.workspace-app .panel:has(> table) { overflow-x: auto; }
+#studentAccessCodeValue { white-space: nowrap; }
+#studentAccessCodeBox .btn { width: auto; flex: none; }
