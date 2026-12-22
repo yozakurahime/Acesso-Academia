@@ -438,6 +438,43 @@ export class AccessService {
     return row;
   }
 
+  /**
+   * Alunos identificados na catraca (ou no check-in do convênio) nos últimos minutos e que
+   * ainda estão sem telefone, CPF ou FaceID, para a recepção completar enquanto estão na academia.
+   */
+  listRecentIncompleteRegistrations({ minutes = 90 } = {}) {
+    // O edge não recebe telefone nem CPF da nuvem: lá todos pareceriam incompletos.
+    if (String(process.env.EDGE_ROLE || '').trim().toLowerCase() === 'edge') return [];
+    const since = `-${Math.max(1, Math.floor(Number(minutes) || 90))} minutes`;
+    const rows = this.store.all(
+      `SELECT m.id, m.name, m.phone, m.document, m.face_registered, m.partner_provider, MAX(v.at) AS passed_at
+       FROM (
+         SELECT member_id, occurred_at AS at FROM access_logs
+         WHERE event_code = 7 AND member_id IS NOT NULL
+           AND occurred_at >= datetime('now', 'localtime', ?)
+           AND event_label NOT LIKE 'Saída%'
+         UNION ALL
+         SELECT member_id, created_at AS at FROM partner_checkins
+         WHERE member_id IS NOT NULL AND status = 'validated'
+           AND created_at >= datetime('now', 'localtime', ?)
+       ) v
+       JOIN members m ON m.id = v.member_id
+       WHERE COALESCE(m.access_role, 'student') = 'student' AND COALESCE(m.is_visitor, 0) = 0
+       GROUP BY m.id
+       ORDER BY passed_at DESC, m.id DESC`,
+      [since, since],
+    );
+    return rows
+      .map((m) => {
+        const missing = [];
+        if (String(m.phone || '').replace(/\D+/g, '').length < 10) missing.push('phone');
+        if (m.partner_provider !== 'wellhub' && !String(m.document || '').trim()) missing.push('document');
+        if (!m.face_registered) missing.push('face');
+        return { id: m.id, name: m.name, passed_at: m.passed_at, missing };
+      })
+      .filter((m) => m.missing.length > 0);
+  }
+
   listPendingPartnerRequests() {
     const today = this.store.get("SELECT date('now', 'localtime') AS today").today;
     return this.store.all(

@@ -1242,6 +1242,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.on('error', cleanup);
   });
 
+  router.get('/members/recent-incomplete', requireReception, (_req, res) => {
+    res.json(accessService.listRecentIncompleteRegistrations());
+  });
+
   router.get('/partner-requests/pending', requireStaff, (_req, res) => {
     res.json(accessService.listPendingPartnerRequests());
   });

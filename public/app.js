@@ -214,14 +214,94 @@ document.getElementById('btnOpenHardwareHealth')?.addEventListener('click', () =
 let turnstileEventSource = null;
 let pendingPartnerRequests = [];
 let pendingPartnerPhotoAlerts = [];
+let incompleteRegistrations = [];
+const INCOMPLETE_COLLAPSED_KEY = 'oxigenio-incomplete-collapsed';
+let incompleteCollapsed = false;
+try {
+  incompleteCollapsed = localStorage.getItem(INCOMPLETE_COLLAPSED_KEY) === '1';
+} catch {
+  // Sem armazenamento local, o aviso começa aberto.
+}
+
+const INCOMPLETE_DISMISSED_KEY = 'oxigenio-incomplete-dismissed';
+const INCOMPLETE_LABELS = { phone: 'telefone', document: 'CPF', face: 'FaceID' };
+const INCOMPLETE_VISIBLE_ROWS = 3;
+
+// "Agora não" vale até o fim do dia neste computador; na próxima visita o aviso volta.
+function getDismissedIncompleteIds() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(INCOMPLETE_DISMISSED_KEY) || 'null');
+    return saved?.day === new Date().toDateString() && Array.isArray(saved.ids) ? saved.ids : [];
+  } catch {
+    return [];
+  }
+}
+
+function dismissIncompleteRegistration(memberId) {
+  const ids = [...new Set([...getDismissedIncompleteIds(), memberId])];
+  try {
+    localStorage.setItem(INCOMPLETE_DISMISSED_KEY, JSON.stringify({ day: new Date().toDateString(), ids }));
+  } catch {
+    // Sem armazenamento local, o aviso só some até a próxima atualização.
+  }
+  incompleteRegistrations = incompleteRegistrations.filter((m) => Number(m.id) !== memberId);
+}
+
+function renderIncompleteRegistrationsCard() {
+  const dismissed = new Set(getDismissedIncompleteIds());
+  const askingPhoto = new Set(pendingPartnerPhotoAlerts.map((a) => Number(a.member_id)));
+  const list = incompleteRegistrations.filter((m) => !dismissed.has(Number(m.id)) && !askingPhoto.has(Number(m.id)));
+  if (!list.length) return '';
+  const rows = list
+    .slice(0, INCOMPLETE_VISIBLE_ROWS)
+    .map((m) => `
+      <li data-incomplete-member="${m.id}">
+        <div>
+          <strong>${escapeHtml(m.name)}</strong>
+          <span class="muted">${escapeHtml(String(m.passed_at || '').slice(11, 16))} · Falta ${escapeHtml(m.missing.map((key) => INCOMPLETE_LABELS[key]).join(', '))}</span>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-complete-member="${m.id}" aria-label="Completar cadastro de ${escapeHtml(m.name)}">Completar</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-dismiss-incomplete="${m.id}" aria-label="Agora não: ${escapeHtml(m.name)}">Agora não</button>
+      </li>`)
+    .join('');
+  const hidden = list.length - INCOMPLETE_VISIBLE_ROWS;
+  return `
+    <div class="partner-request-card incomplete-card" id="incompleteRegistrationsCard">
+      <div class="partner-request-head">
+        <span class="badge badge-pending">Cadastro incompleto · ${list.length}</span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-incomplete aria-expanded="${!incompleteCollapsed}">${incompleteCollapsed ? 'Ver' : 'Recolher'}</button>
+      </div>
+      ${incompleteCollapsed ? '' : `<ul>${rows}</ul>${hidden > 0 ? `<span class="muted">e mais ${hidden}</span>` : ''}`}
+    </div>`;
+}
+
+async function loadIncompleteRegistrations() {
+  if (window.oxigenioDemo || !turnstileEventSource || !['admin', 'reception'].includes(state.authRole)) return;
+  try {
+    const rows = await api('/api/members/recent-incomplete');
+    incompleteRegistrations = Array.isArray(rows) ? rows : [];
+    renderPartnerRequestNotifications();
+  } catch {
+    // Ignora falha silenciosa durante bootstrap/desconexao.
+  }
+}
+
+async function completeRegistration(memberId) {
+  const member = incompleteRegistrations.find((m) => Number(m.id) === memberId);
+  if (!member) return;
+  if (member.missing.every((key) => key === 'face')) {
+    openFaceModal(member.id, member.name);
+    return;
+  }
+  await openProfile(memberId);
+  if (Number(state.selectedProfileId) !== memberId) return;
+  document.querySelector('#profileTabs [data-prof-tab="personal"]')?.click();
+  document.getElementById(member.missing.includes('document') ? 'profDoc' : 'profPhone')?.focus();
+}
 
 function renderPartnerRequestNotifications() {
   const tray = document.getElementById('partnerRequestNotifications');
   if (!tray) return;
-  if (!pendingPartnerRequests.length && !pendingPartnerPhotoAlerts.length) {
-    tray.innerHTML = '';
-    return;
-  }
   const photoCards = pendingPartnerPhotoAlerts
     .map((alert) => {
       const providerLabel = alert.provider === 'wellhub' ? 'Wellhub (Gympass)' : 'TotalPass';
@@ -267,7 +347,11 @@ function renderPartnerRequestNotifications() {
         </div>`;
     })
     .join('');
-  tray.innerHTML = `${photoCards}${requestCards}`;
+  const html = `${photoCards}${requestCards}${renderIncompleteRegistrationsCard()}`;
+  // Não refaz a bandeja sem mudança: preserva o foco e evita que o leitor de tela repita o aviso.
+  if (tray.dataset.rendered === html) return;
+  tray.dataset.rendered = html;
+  tray.innerHTML = html;
 }
 
 async function loadPendingPartnerRequests() {
@@ -287,6 +371,31 @@ document.getElementById('partnerRequestNotifications')?.addEventListener('click'
     const mid = Number(dismissPhotoBtn.dataset.dismissPhotoAlert);
     pendingPartnerPhotoAlerts = pendingPartnerPhotoAlerts.filter((a) => Number(a.member_id) !== mid);
     renderPartnerRequestNotifications();
+  }
+
+  if (event.target.closest('[data-toggle-incomplete]')) {
+    incompleteCollapsed = !incompleteCollapsed;
+    try {
+      localStorage.setItem(INCOMPLETE_COLLAPSED_KEY, incompleteCollapsed ? '1' : '0');
+    } catch {
+      // Sem armazenamento local, vale só até recarregar.
+    }
+    renderPartnerRequestNotifications();
+    document.querySelector('[data-toggle-incomplete]')?.focus();
+    return;
+  }
+
+  const completeBtn = event.target.closest('[data-complete-member]');
+  if (completeBtn) {
+    await completeRegistration(Number(completeBtn.dataset.completeMember));
+    return;
+  }
+
+  const dismissIncompleteBtn = event.target.closest('[data-dismiss-incomplete]');
+  if (dismissIncompleteBtn) {
+    dismissIncompleteRegistration(Number(dismissIncompleteBtn.dataset.dismissIncomplete));
+    renderPartnerRequestNotifications();
+    return;
   }
 
   const openBtn = event.target.closest('button[data-open-partner-member]');
@@ -356,6 +465,7 @@ function startTurnstileEventsStream() {
     } catch {
       // Ignora payload malformado.
     }
+    loadIncompleteRegistrations();
   });
   es.addEventListener('denied', () => {
     scheduleLiveLogsRefresh();
@@ -382,6 +492,7 @@ function startTurnstileEventsStream() {
       // Ignora payload malformado.
     }
     scheduleLiveLogsRefresh();
+    loadIncompleteRegistrations();
   });
   es.addEventListener('partner_request', (msg) => {
     try {
@@ -440,6 +551,7 @@ function startTurnstileEventsStream() {
   loadPendingPartnerRequests();
   api('/api/hardware/health').then((r) => renderHardwareAlertBanner(r)).catch(() => {});
   turnstileEventSource = es;
+  loadIncompleteRegistrations();
 }
 
 window.addEventListener('focus', () => {
@@ -450,6 +562,9 @@ setInterval(() => {
     loadPendingPartnerRequests();
   }
 }, 5000);
+setInterval(() => {
+  if (!document.hidden && navigator.onLine !== false) loadIncompleteRegistrations();
+}, 30000);
 
 if (!window.oxigenioDemo && !window.__liveLogsPollStarted) {
   window.__liveLogsPollStarted = true;
@@ -3504,6 +3619,7 @@ function deriveMemberAccessStatus(member) {
 function patchMemberInState(updated) {
   if (!updated || updated.id == null) return false;
   const idNum = Number(updated.id);
+  if (incompleteRegistrations.some((m) => Number(m.id) === idNum)) loadIncompleteRegistrations();
   if (updated.access_role && updated.access_role !== 'student') {
     const prevIdx = state.allMembers.findIndex((m) => Number(m.id) === idNum);
     if (prevIdx !== -1) {
@@ -11823,6 +11939,8 @@ function clearServiceWorkerStudentCache() {
 function clearSessionState() {
   clearServiceWorkerStudentCache();
   stopTurnstileEventsStream();
+  incompleteRegistrations = [];
+  renderPartnerRequestNotifications();
   stopPaymentAutoPoll();
   clearTimeout(state.logsTimer);
   state.logsTimer = null;

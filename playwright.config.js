@@ -36,6 +36,7 @@ export default defineConfig({
       CONTROLID_CALLBACK_PORT: '0',
       CONTROLID_MOCK_MODE: 'true',
       EDGE_ROLE: 'standalone',
+      EDGE_SYNC_TOKEN: 'token-do-teste-e2e',
       DATA_DIR: e2eDataDir,
       OXIGENIO_DESKTOP_NOTIFICATIONS: '0',
       OXIGENIO_DISABLE_PRINTER: '1',
