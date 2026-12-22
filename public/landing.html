@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f2f8f8" />
+    <meta name="theme-color" content="#f0f1f3" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href="https://academiaoxigenio.com/" />
     <link rel="icon" href="/oxigenio.jpg" type="image/jpeg" />
@@ -25,7 +25,7 @@
     <meta name="twitter:description" content="Setor Jardim Colorado, Goiânia - GO. Sem taxa de matrícula, sem fidelidade e acesso rápido por Face ID." />
     <meta name="twitter:image" content="https://academiaoxigenio.com/oxigenio.jpg" />
     <link rel="preload" href="/landing-assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/landing-assets/landing.css?v=20261222.1" />
+    <link rel="stylesheet" href="/landing-assets/landing.css?v=20261222.2" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -114,8 +114,8 @@
     </script>
   </head>
   <body>
-    <header class="site-header">
-      <div class="container header-inner">
+    <header class="site-header glass" data-liquid>
+      <div class="header-inner">
         <a class="brand" href="#">
           <img src="/oxigenio.jpg" width="40" height="40" alt="Logo Academia Oxigênio" />
           <span>Academia Oxigênio</span>
@@ -141,7 +141,7 @@
         </div>
       </div>
       <nav id="mobileNavDrawer" class="mobile-drawer hidden" aria-label="Menu mobile">
-        <div class="container mobile-drawer-inner">
+        <div class="mobile-drawer-inner">
           <a href="#modalidades">Modalidades</a>
           <a href="#turmas">Turmas e horários</a>
           <a href="#planos">Planos e valores</a>
@@ -154,106 +154,65 @@
     </header>
 
     <main>
-      <section class="hero">
-        <div class="hero-copy">
-          <h1>Fôlego para a vida toda.</h1>
-          <p class="hero-sub">
-            Musculação acompanhada, natação e hidroginástica em piscina aquecida, pilates, dança e capoeira. Para toda a família, no Setor Jardim Colorado, em Goiânia.
-          </p>
+      <section class="hero" id="inicio">
+        <div class="hero-stage" id="heroStage" aria-hidden="true">
+          <picture>
+            <source media="(prefers-reduced-motion: reduce)" srcset="/landing-assets/barra/g20.webp" />
+            <source media="(max-width: 860px)" srcset="/landing-assets/barra/p00.webp" />
+            <img src="/landing-assets/barra/g00.webp" width="1200" height="740" alt="" fetchpriority="high" />
+          </picture>
+          <canvas id="heroCanvas" width="1200" height="740"></canvas>
+        </div>
+        <div class="container hero-copy">
+          <h1>Treine forte.<br />Respire fundo.</h1>
+          <p class="hero-sub">Musculação acompanhada, aulas coletivas, pilates e piscina aquecida em um só lugar, no Setor Jardim Colorado, em Goiânia.</p>
           <div class="hero-ctas">
             <a class="btn btn-primary btn-lg" href="/matricula">Matricular online</a>
-            <a class="btn btn-secondary btn-lg" href="#planos">Ver planos e valores</a>
+            <a class="btn btn-glass btn-lg" href="#planos">Ver planos</a>
           </div>
-          <p id="liveStatusPill" class="live-status" aria-live="polite">
-            <span class="live-dot" aria-hidden="true"></span>
-            <span id="liveStatusText">Segunda a sexta, das 5h às 22h</span>
-          </p>
         </div>
-        <div class="hero-pool" aria-hidden="true">
-          <svg class="pool-lanes" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice">
-            <defs>
-              <g id="raia">
-                <line x1="-500" x2="1300" stroke="#0b5f73" stroke-opacity=".28" stroke-width="16" transform="translate(14 22)" />
-                <line x1="-500" x2="1300" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-dasharray="1 19" />
-                <line x1="-500" x2="1300" stroke="#ff6a00" stroke-width="15" stroke-linecap="round" stroke-dasharray="1 19 1 19 1 119" />
-              </g>
-            </defs>
-            <g transform="rotate(-24 400 400)">
-              <g fill="#0b5268" fill-opacity=".5">
-                <rect x="-500" y="-12" width="1800" height="26" />
-                <rect x="-500" y="388" width="1800" height="26" />
-                <rect x="-500" y="788" width="1800" height="26" />
-              </g>
-              <use href="#raia" y="200" />
-              <use href="#raia" y="600" />
-            </g>
-          </svg>
-          <svg class="pool-ring" viewBox="70 80 370 340">
-            <defs>
-              <g id="marca-anel"><ellipse cx="254" cy="241" rx="152" ry="128" fill="none" stroke-width="29" /></g>
-              <g id="marca-corpo">
-                <circle cx="338" cy="170" r="38" />
-                <path d="M168 217C190 184 214 163 248 163C284 163 299 182 306 206C311 224 322 231 341 230C363 228 383 213 398 211C405 216 390 238 372 250C350 265 322 270 311 260C299 247 297 224 280 211C254 193 205 201 168 217Z" />
-                <path d="M124 295C164 274 214 265 258 267C306 269 338 276 340 299C341 317 334 337 327 349C318 340 311 325 298 313C268 287 191 284 124 295Z" />
-              </g>
-            </defs>
-            <g class="ring-shadow" transform="translate(20 30)"><use href="#marca-anel" /><use href="#marca-corpo" /></g>
-            <g class="ring-float">
-              <use href="#marca-anel" stroke="#ff6a00" />
-              <ellipse cx="254" cy="237" rx="156" ry="131" fill="none" stroke="#ffb27a" stroke-width="4" stroke-linecap="round" stroke-dasharray="150 900" stroke-dashoffset="-505" />
-              <use href="#marca-corpo" fill="#fff" />
-            </g>
-          </svg>
+        <div class="container hero-foot">
+          <div class="hero-bar glass" data-liquid>
+            <p id="liveStatusPill" class="live-status" aria-live="polite">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="liveStatusText">Segunda a sexta, das 5h às 22h</span>
+            </p>
+            <ul>
+              <li>Sem taxa de matrícula</li>
+              <li>Sem fidelidade</li>
+              <li>Entrada por Face ID</li>
+              <li>Wellhub e TotalPass</li>
+            </ul>
+          </div>
         </div>
-      </section>
-
-      <section class="promises" aria-label="Condições">
-        <ul class="container">
-          <li>Sem taxa de matrícula</li>
-          <li>Sem fidelidade</li>
-          <li>Entrada por Face ID</li>
-          <li>Aceita Wellhub e TotalPass</li>
-        </ul>
       </section>
 
       <section id="modalidades" class="section">
         <div class="container">
-          <div class="section-head">
-            <h2>Na água ou no solo</h2>
-            <p>Escolha por onde começar. A equipe acompanha você nos dois.</p>
+          <div class="strength" data-reveal>
+            <img src="/landing-assets/halteres.webp" width="1800" height="1000" alt="" loading="lazy" />
+            <div class="strength-card glass" data-liquid>
+              <h2>Musculação</h2>
+              <p>Sala de musculação e ergometria, com professores orientando o seu treino.</p>
+              <a class="btn btn-dark" href="#planos">Ver planos</a>
+            </div>
           </div>
-        </div>
-        <div class="terrain">
-          <article class="terrain-side terrain-water">
-            <h3>Na água</h3>
-            <p class="terrain-lead">Piscina aquecida</p>
-            <dl>
-              <div><dt>Natação baby e infantil</dt><dd>Turmas por faixa etária, com aulas de 45 minutos.</dd></div>
-              <div><dt>Natação adulto</dt><dd>Para quem está começando ou quer evoluir técnica e fôlego.</dd></div>
-              <div><dt>Hidroginástica</dt><dd>Condicionamento e cuidado com as articulações.</dd></div>
-            </dl>
-            <a class="btn btn-on-dark" href="#turmas">Ver turmas e horários</a>
-          </article>
-          <article class="terrain-side terrain-floor">
-            <h3>No solo</h3>
-            <p class="terrain-lead">Musculação e aulas coletivas</p>
-            <dl>
-              <div><dt>Musculação</dt><dd>Treino orientado por professores, com ergometria.</dd></div>
-              <div><dt>Pilates</dt><dd>Duas vezes por semana, para postura, força e mobilidade.</dd></div>
-              <div><dt>Fit Dance e capoeira</dt><dd>Aulas em grupo para treinar em boa companhia.</dd></div>
-            </dl>
-            <a class="btn btn-on-dark" href="#planos">Ver planos e valores</a>
-          </article>
+          <dl class="mods" data-reveal>
+            <div><dt>Pilates</dt><dd>Duas vezes por semana, para postura, força e mobilidade.</dd></div>
+            <div><dt>Fit Dance e capoeira</dt><dd>Aulas em grupo para treinar em boa companhia.</dd></div>
+            <div><dt>Natação</dt><dd>Baby, infantil e adulto, em piscina aquecida.</dd></div>
+            <div><dt>Hidroginástica</dt><dd>Condicionamento com cuidado nas articulações.</dd></div>
+          </dl>
         </div>
       </section>
 
       <section id="turmas" class="section">
         <div class="container">
-          <div class="section-head">
+          <div class="section-head" data-reveal>
             <h2>Turmas e horários</h2>
             <p>Escolha a modalidade para ver os horários e as vagas de cada turma.</p>
           </div>
-          <div id="classesFilter" class="filter-pills" role="group" aria-label="Filtrar turmas por modalidade" hidden></div>
+          <div id="classesFilter" class="filter-pills glass" role="group" aria-label="Filtrar turmas por modalidade" hidden></div>
           <div id="classesGrid" class="classes-list">
             <article class="class-row">
               <div class="class-name"><h3>Hidroginástica &amp; Natação</h3><p>Piscina aquecida</p></div>
@@ -278,13 +237,14 @@
         </div>
       </section>
 
-      <section id="planos" class="section">
+      <section id="planos" class="section plans">
+        <div class="plans-back" aria-hidden="true"><img src="/landing-assets/barra/g20.webp" width="1200" height="740" alt="" loading="lazy" /></div>
         <div class="container">
-          <div class="section-head">
+          <div class="section-head" data-reveal>
             <h2>Planos e mensalidades</h2>
             <p>Sem taxa de adesão e sem multa de cancelamento.</p>
           </div>
-          <div id="plansFilter" class="filter-pills" role="group" aria-label="Filtrar planos por período" hidden>
+          <div id="plansFilter" class="filter-pills glass" role="group" aria-label="Filtrar planos por período" hidden>
             <button type="button" class="filter" aria-pressed="true" data-plan-filter="all">Todos</button>
             <button type="button" class="filter" aria-pressed="false" data-plan-filter="mensal">Mensais</button>
             <button type="button" class="filter" aria-pressed="false" data-plan-filter="pacote">Bimestral / Trimestral</button>
@@ -340,7 +300,7 @@
             </article>
           </div>
 
-          <div class="partners-banner">
+          <div class="partners-banner glass">
             <div>
               <strong>Aceitamos Wellhub (Gympass) e TotalPass</strong>
               <p>Faça seu check-in pelo aplicativo do benefício e valide na recepção no primeiro acesso.</p>
@@ -350,8 +310,8 @@
         </div>
       </section>
 
-      <section id="horarios" class="section section-tint">
-        <div class="container info-grid">
+      <section id="horarios" class="section">
+        <div class="container info-grid" data-reveal>
           <div>
             <h2>Horários de funcionamento</h2>
             <ul class="hours-list" id="hoursList">
@@ -382,11 +342,11 @@
 
       <section id="duvidas" class="section">
         <div class="container faq-grid">
-          <div class="section-head">
+          <div class="section-head" data-reveal>
             <h2>Dúvidas frequentes</h2>
             <p>Respostas rápidas sobre matrícula, pagamentos e funcionamento.</p>
           </div>
-          <div class="faq-list">
+          <div class="faq-list" data-reveal>
             <details class="faq-item">
               <summary>Como faço minha matrícula?</summary>
               <p>Você pode concluir sua <a href="/matricula">Matrícula Online</a> em poucos minutos (com foto para o Face ID da catraca e pagamento via PIX), chamar no WhatsApp (62) 98102-0169 ou comparecer diretamente na recepção com documento com foto.</p>
@@ -420,12 +380,12 @@
       </div>
     </footer>
 
-    <a class="wa-float" href="https://wa.me/5562981020169?text=Ol%C3%A1!%20Gostaria%20de%20informa%C3%A7%C3%B5es%20sobre%20a%20Academia%20Oxig%C3%AAnio." target="_blank" rel="noopener" aria-label="Conversar no WhatsApp">
+    <a class="wa-float glass" href="https://wa.me/5562981020169?text=Ol%C3%A1!%20Gostaria%20de%20informa%C3%A7%C3%B5es%20sobre%20a%20Academia%20Oxig%C3%AAnio." target="_blank" rel="noopener" aria-label="Conversar no WhatsApp">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .16 5.33.16 11.9c0 2.1.55 4.15 1.6 5.96L0 24l6.33-1.66a11.9 11.9 0 0 0 5.73 1.46h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.06 21.8h-.01a9.87 9.87 0 0 1-5.04-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.87 9.87 0 0 1-1.52-5.26C2.13 6.44 6.59 2 12.07 2c2.64 0 5.12 1.03 6.98 2.9a9.82 9.82 0 0 1 2.9 6.99c0 5.46-4.44 9.91-9.89 9.91Zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.21 5.08 4.5.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z"/>
       </svg>
       <span>WhatsApp</span>
     </a>
-    <script type="module" src="/landing-assets/landing.js?v=20261222.1"></script>
+    <script type="module" src="/landing-assets/landing.js?v=20261222.2"></script>
   </body>
 </html>

@@ -25,6 +25,8 @@ for (const [label, viewport] of [['computador', { width: 1280, height: 800 }], [
     await page.setViewportSize(viewport);
     await page.goto('/landing');
     await expect(page.locator('h1')).toBeVisible();
+    // A barra 3D carrega os quadros e entra rolando
+    await expect(page.locator('#heroStage')).toHaveClass(/is-rolling/);
     await expect(page.locator('#plansGrid .plan-card').first()).toBeVisible();
 
     // Lista longa começa resumida e o botão revela o restante
@@ -52,3 +54,11 @@ for (const [label, viewport] of [['computador', { width: 1280, height: 800 }], [
     expect(external).toEqual([]);
   });
 }
+
+test('Site com movimento reduzido: barra parada e conteúdo todo visível', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/landing');
+  await expect(page.locator('#plansGrid .plan-card').first()).toBeVisible();
+  await expect(page.locator('#heroStage')).not.toHaveClass(/is-rolling/);
+  await expect(page.locator('.is-waiting')).toHaveCount(0);
+});

@@ -128,7 +128,7 @@ function renderInteractivePlans(plans) {
       const tag = isFeatured ? 'Mais procurado' : (p.duration_days >= 360 ? 'Anual' : Number(p.duration_days) === 1 ? 'Avulso' : (p.duration_days >= 55 ? `${p.duration_days} dias` : 'Mensal'));
       const enrollHref = `/matricula?plan=${encodeURIComponent(p.id)}`;
       return `
-        <article class="plan-card${isFeatured ? ' featured' : ''}">
+        <article class="plan-card glass${isFeatured ? ' featured' : ''}">
           <span class="plan-tag">${escapeText(tag)}</span>
           <h3>${escapeText(cleanName)}</h3>
           <div class="plan-price">R$ ${escapeText(priceStr)} <span>/ ${escapeText(unit)}</span></div>
@@ -150,10 +150,12 @@ function renderInteractivePlans(plans) {
         b.setAttribute('aria-pressed', String(isAct));
       });
       render();
+      moveThumb(filterWrap);
     });
   }
 
   render();
+  if (filterWrap) initThumb(filterWrap);
 }
 
 function renderInteractiveClasses(classes) {
@@ -227,14 +229,217 @@ function renderInteractiveClasses(classes) {
         b.setAttribute('aria-pressed', String(isAct));
       });
       render();
+      moveThumb(filterWrap);
     });
   }
 
   render();
+  if (filterWrap) initThumb(filterWrap);
+}
+
+// Marcador que desliza até o filtro ativo.
+function moveThumb(wrap) {
+  const thumb = wrap.querySelector('.filter-thumb');
+  const active = wrap.querySelector('[aria-pressed="true"]');
+  if (!thumb || !active) return;
+  thumb.style.width = `${active.offsetWidth}px`;
+  thumb.style.height = `${active.offsetHeight}px`;
+  thumb.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
+}
+
+function initThumb(wrap) {
+  if (wrap.querySelector('.filter-thumb')) return;
+  const thumb = document.createElement('span');
+  thumb.className = 'filter-thumb';
+  wrap.prepend(thumb);
+  wrap.classList.add('has-thumb');
+  moveThumb(wrap);
+  new ResizeObserver(() => moveThumb(wrap)).observe(wrap);
+}
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function initReveal() {
+  if (reducedMotion || !('IntersectionObserver' in window)) return;
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.remove('is-waiting');
+      observer.unobserve(entry.target);
+    }
+  }, { rootMargin: '0px 0px -8% 0px' });
+  document.querySelectorAll('[data-reveal]').forEach((el) => {
+    // Só esconde o que ainda está abaixo da tela: nada pisca nem some sem JS.
+    if (el.getBoundingClientRect().top < window.innerHeight) return;
+    el.classList.add('is-waiting');
+    observer.observe(el);
+  });
+}
+
+// A barra rola até o lugar ao abrir a página e continua rolando com a rolagem.
+async function initBarbell() {
+  const canvas = document.getElementById('heroCanvas');
+  const stage = document.getElementById('heroStage');
+  if (!canvas || !stage || reducedMotion || navigator.connection?.saveData) return;
+
+  const small = window.matchMedia('(max-width: 860px)').matches;
+  const [prefix, step] = small ? ['p', 2] : ['g', 1];
+  const REST = 20;
+  const LAST = small ? 34 : 35;
+  const urls = [];
+  for (let i = 0; i <= LAST; i += step) urls.push(`/landing-assets/barra/${prefix}${String(i).padStart(2, '0')}.webp`);
+
+  let frames;
+  try {
+    frames = await Promise.all(urls.map(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      return img;
+    }));
+  } catch {
+    return; // Fica a imagem parada.
+  }
+
+  canvas.width = frames[0].naturalWidth;
+  canvas.height = frames[0].naturalHeight;
+  const ctx = canvas.getContext('2d');
+  let drawn = -1;
+  const draw = (pos) => {
+    const index = Math.max(0, Math.min(frames.length - 1, Math.round(pos / step)));
+    if (index === drawn) return;
+    drawn = index;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(frames[index], 0, 0);
+  };
+  const target = () => {
+    const progress = Math.min(1, Math.max(0, window.scrollY / (stage.offsetHeight * 0.9)));
+    return REST + (LAST - REST) * progress;
+  };
+
+  draw(0);
+  stage.classList.add('is-rolling');
+
+  let pos = 0;
+  let running = false;
+  let introStart = null;
+  const tick = (now) => {
+    const goal = target();
+    if (introStart === null) introStart = now;
+    const t = Math.min(1, (now - introStart) / 1900);
+    if (t < 1) {
+      pos = goal * (1 - (1 - t) ** 3);
+    } else {
+      pos += (goal - pos) * 0.14;
+    }
+    draw(pos);
+    if (t < 1 || Math.abs(goal - pos) > 0.05) {
+      requestAnimationFrame(tick);
+    } else {
+      running = false;
+    }
+  };
+  const start = () => {
+    if (running) return;
+    running = true;
+    requestAnimationFrame(tick);
+  };
+  window.addEventListener('scroll', start, { passive: true });
+  start();
+}
+
+// Vidro líquido: a borda do painel desvia o que está atrás, como uma lente.
+// Só o Chromium aceita filtro SVG em backdrop-filter; nos demais fica o vidro fosco do CSS.
+function initLiquidGlass() {
+  const isChromium = navigator.userAgentData?.brands?.some((b) => b.brand === 'Chromium');
+  if (!isChromium || window.matchMedia('(prefers-reduced-transparency: reduce)').matches) return;
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.position = 'absolute';
+  document.body.append(svg);
+
+  const buildMap = (w, h, radius) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(w, h);
+    const band = Math.min(26, h / 2);
+    const r = Math.min(radius, w / 2, h / 2);
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const px = x + 0.5 - w / 2;
+        const py = y + 0.5 - h / 2;
+        const qx = Math.abs(px) - (w / 2 - r);
+        const qy = Math.abs(py) - (h / 2 - r);
+        const cx = Math.max(qx, 0);
+        const cy = Math.max(qy, 0);
+        const corner = Math.hypot(cx, cy);
+        const depth = r - corner - Math.min(Math.max(qx, qy), 0);
+        const force = Math.max(0, 1 - depth / band) ** 2;
+        let nx = 0;
+        let ny = 0;
+        if (corner > 0) {
+          nx = (cx / corner) * Math.sign(px);
+          ny = (cy / corner) * Math.sign(py);
+        } else if (qx > qy) {
+          nx = Math.sign(px);
+        } else {
+          ny = Math.sign(py);
+        }
+        const i = (y * w + x) * 4;
+        image.data[i] = 128 - nx * force * 127;
+        image.data[i + 1] = 128 - ny * force * 127;
+        image.data[i + 2] = 128;
+        image.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas.toDataURL();
+  };
+
+  document.querySelectorAll('[data-liquid]').forEach((el, n) => {
+    const id = `vidro-${n}`;
+    const filter = document.createElementNS(NS, 'filter');
+    filter.id = id;
+    for (const [k, v] of Object.entries({ x: 0, y: 0, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' })) filter.setAttribute(k, v);
+    const map = document.createElementNS(NS, 'feImage');
+    map.setAttribute('result', 'mapa');
+    const move = document.createElementNS(NS, 'feDisplacementMap');
+    for (const [k, v] of Object.entries({ in: 'SourceGraphic', in2: 'mapa', scale: 70, xChannelSelector: 'R', yChannelSelector: 'G' })) move.setAttribute(k, v);
+    filter.append(map, move);
+    svg.append(filter);
+
+    let timer;
+    const update = () => {
+      const w = Math.round(el.offsetWidth);
+      const h = Math.round(el.offsetHeight);
+      if (!w || !h) return;
+      for (const node of [filter, map]) {
+        node.setAttribute('width', w);
+        node.setAttribute('height', h);
+      }
+      map.setAttribute('href', buildMap(w, h, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0));
+      el.style.backdropFilter = `blur(5px) url(#${id}) saturate(1.5)`;
+    };
+    update();
+    new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(update, 120);
+    }).observe(el);
+  });
 }
 
 updateLiveGymStatus();
 initMobileMenu();
+initReveal();
+initLiquidGlass();
+if (document.readyState === 'complete') initBarbell();
+else window.addEventListener('load', initBarbell, { once: true });
 
 (async () => {
   try {
