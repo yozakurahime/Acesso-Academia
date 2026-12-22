@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#07080b" />
+    <meta name="theme-color" content="#f2f8f8" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href="https://academiaoxigenio.com/" />
     <link rel="icon" href="/oxigenio.jpg" type="image/jpeg" />
@@ -24,8 +24,8 @@
     <meta name="twitter:title" content="Academia Oxigênio | Musculação, Natação, Hidroginástica e Pilates em Goiânia" />
     <meta name="twitter:description" content="Setor Jardim Colorado, Goiânia - GO. Sem taxa de matrícula, sem fidelidade e acesso rápido por Face ID." />
     <meta name="twitter:image" content="https://academiaoxigenio.com/oxigenio.jpg" />
-    <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
-    <link rel="stylesheet" href="/landing-assets/landing.css?v=20261209.1" />
+    <link rel="preload" href="/landing-assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/landing-assets/landing.css?v=20261222.1" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -155,131 +155,140 @@
 
     <main>
       <section class="hero">
-        <div class="container hero-grid">
-          <div class="hero-copy">
-            <div class="hero-top-pills">
-              <p class="eyebrow">Setor Jardim Colorado · Goiânia - GO</p>
-              <span id="liveStatusPill" class="live-pill" aria-live="polite">
-                <span class="live-dot" aria-hidden="true"></span>
-                <span id="liveStatusText">Seg–Sex 05h às 22h</span>
-              </span>
-            </div>
-            <h1>Treino, saúde e <span>energia</span> no seu ritmo.</h1>
-            <p class="hero-sub">
-              Musculação acompanhada, piscina aquecida com natação e hidroginástica, pilates, dança e capoeira em um ambiente acolhedor para toda a família.
-            </p>
-            <div class="hero-ctas">
-              <a class="btn btn-primary" href="/matricula">Matricular online agora</a>
-              <a class="btn btn-secondary" href="#planos">Ver planos e valores</a>
-              <a class="btn btn-secondary" href="https://wa.me/5562981020169?text=Ol%C3%A1!%20Quero%20fazer%20uma%20aula%20experimental%20ou%20matr%C3%ADcula." target="_blank" rel="noopener">Falar no WhatsApp</a>
-            </div>
-            <div class="hero-badges">
-              <span class="pill">✓ Sem taxa de matrícula</span>
-              <span class="pill">✓ Sem fidelidade</span>
-              <span class="pill">✓ Acesso rápido por Face ID</span>
-              <span class="pill">✓ Wellhub e TotalPass</span>
-            </div>
+        <div class="hero-copy">
+          <h1>Fôlego para a vida toda.</h1>
+          <p class="hero-sub">
+            Musculação acompanhada, natação e hidroginástica em piscina aquecida, pilates, dança e capoeira. Para toda a família, no Setor Jardim Colorado, em Goiânia.
+          </p>
+          <div class="hero-ctas">
+            <a class="btn btn-primary btn-lg" href="/matricula">Matricular online</a>
+            <a class="btn btn-secondary btn-lg" href="#planos">Ver planos e valores</a>
           </div>
-
-          <div class="hero-card">
-            <div class="hero-media-wrap">
-              <img src="https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=1200&q=80" width="1200" height="800" fetchpriority="high" alt="Área de musculação da Academia Oxigênio" loading="eager" />
-              <div class="hero-media-badge">Piscina aquecida + Musculação</div>
-            </div>
-            <div class="hero-card-stats">
-              <div><strong>05h – 22h</strong><span>Seg a Sex</span></div>
-              <div><strong>07h – 12h</strong><span>Sáb e Feriados</span></div>
-              <div><strong>6+</strong><span>Modalidades</span></div>
-            </div>
-          </div>
+          <p id="liveStatusPill" class="live-status" aria-live="polite">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span id="liveStatusText">Segunda a sexta, das 5h às 22h</span>
+          </p>
+        </div>
+        <div class="hero-pool" aria-hidden="true">
+          <svg class="pool-lanes" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <g id="raia">
+                <line x1="-500" x2="1300" stroke="#0b5f73" stroke-opacity=".28" stroke-width="16" transform="translate(14 22)" />
+                <line x1="-500" x2="1300" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-dasharray="1 19" />
+                <line x1="-500" x2="1300" stroke="#ff6a00" stroke-width="15" stroke-linecap="round" stroke-dasharray="1 19 1 19 1 119" />
+              </g>
+            </defs>
+            <g transform="rotate(-24 400 400)">
+              <g fill="#0b5268" fill-opacity=".5">
+                <rect x="-500" y="-12" width="1800" height="26" />
+                <rect x="-500" y="388" width="1800" height="26" />
+                <rect x="-500" y="788" width="1800" height="26" />
+              </g>
+              <use href="#raia" y="200" />
+              <use href="#raia" y="600" />
+            </g>
+          </svg>
+          <svg class="pool-ring" viewBox="70 80 370 340">
+            <defs>
+              <g id="marca-anel"><ellipse cx="254" cy="241" rx="152" ry="128" fill="none" stroke-width="29" /></g>
+              <g id="marca-corpo">
+                <circle cx="338" cy="170" r="38" />
+                <path d="M168 217C190 184 214 163 248 163C284 163 299 182 306 206C311 224 322 231 341 230C363 228 383 213 398 211C405 216 390 238 372 250C350 265 322 270 311 260C299 247 297 224 280 211C254 193 205 201 168 217Z" />
+                <path d="M124 295C164 274 214 265 258 267C306 269 338 276 340 299C341 317 334 337 327 349C318 340 311 325 298 313C268 287 191 284 124 295Z" />
+              </g>
+            </defs>
+            <g class="ring-shadow" transform="translate(20 30)"><use href="#marca-anel" /><use href="#marca-corpo" /></g>
+            <g class="ring-float">
+              <use href="#marca-anel" stroke="#ff6a00" />
+              <ellipse cx="254" cy="237" rx="156" ry="131" fill="none" stroke="#ffb27a" stroke-width="4" stroke-linecap="round" stroke-dasharray="150 900" stroke-dashoffset="-505" />
+              <use href="#marca-corpo" fill="#fff" />
+            </g>
+          </svg>
         </div>
       </section>
 
-      <section id="modalidades" class="section" data-reveal>
+      <section class="promises" aria-label="Condições">
+        <ul class="container">
+          <li>Sem taxa de matrícula</li>
+          <li>Sem fidelidade</li>
+          <li>Entrada por Face ID</li>
+          <li>Aceita Wellhub e TotalPass</li>
+        </ul>
+      </section>
+
+      <section id="modalidades" class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Modalidades para cada objetivo</h2>
-            <p>Do treino de força às atividades aquáticas em piscina aquecida.</p>
+            <h2>Na água ou no solo</h2>
+            <p>Escolha por onde começar. A equipe acompanha você nos dois.</p>
           </div>
-          <div class="gallery-grid">
-            <article class="mod-card">
-              <img src="https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1000&q=80" width="1000" height="667" alt="Sala de musculação e equipamentos da Academia Oxigênio" loading="lazy" />
-              <div class="mod-card-body">
-                <h3>Musculação, Dança &amp; Capoeira</h3>
-                <p>Treinos orientados por professores na sala de musculação e ergometria, além de aulas de Fit Dance e Capoeira.</p>
-                <a class="mod-link" href="#planos">Ver planos de musculação →</a>
-              </div>
-            </article>
-            <article class="mod-card">
-              <img src="https://images.unsplash.com/photo-1560090995-01632a28895b?auto=format&fit=crop&w=1000&q=80" width="1000" height="667" alt="Natação e hidroginástica em piscina aquecida" loading="lazy" />
-              <div class="mod-card-body">
-                <h3>Natação &amp; Hidroginástica</h3>
-                <p>Piscina aquecida com turmas de Natação Baby, Infantil, Adulto e Hidroginástica para condicionamento e saúde.</p>
-                <a class="mod-link" href="#turmas">Ver horários das turmas →</a>
-              </div>
-            </article>
-            <article class="mod-card">
-              <img src="https://images.unsplash.com/photo-1518611012118-696072aa579a?auto=format&fit=crop&w=1000&q=80" width="1000" height="667" alt="Pilates e mobilidade" loading="lazy" />
-              <div class="mod-card-body">
-                <h3>Pilates</h3>
-                <p>Aulas 2x por semana em turmas da manhã e da noite focadas em postura, força, respiração e mobilidade.</p>
-                <a class="mod-link" href="#turmas">Ver horários de Pilates →</a>
-              </div>
-            </article>
-          </div>
+        </div>
+        <div class="terrain">
+          <article class="terrain-side terrain-water">
+            <h3>Na água</h3>
+            <p class="terrain-lead">Piscina aquecida</p>
+            <dl>
+              <div><dt>Natação baby e infantil</dt><dd>Turmas por faixa etária, com aulas de 45 minutos.</dd></div>
+              <div><dt>Natação adulto</dt><dd>Para quem está começando ou quer evoluir técnica e fôlego.</dd></div>
+              <div><dt>Hidroginástica</dt><dd>Condicionamento e cuidado com as articulações.</dd></div>
+            </dl>
+            <a class="btn btn-on-dark" href="#turmas">Ver turmas e horários</a>
+          </article>
+          <article class="terrain-side terrain-floor">
+            <h3>No solo</h3>
+            <p class="terrain-lead">Musculação e aulas coletivas</p>
+            <dl>
+              <div><dt>Musculação</dt><dd>Treino orientado por professores, com ergometria.</dd></div>
+              <div><dt>Pilates</dt><dd>Duas vezes por semana, para postura, força e mobilidade.</dd></div>
+              <div><dt>Fit Dance e capoeira</dt><dd>Aulas em grupo para treinar em boa companhia.</dd></div>
+            </dl>
+            <a class="btn btn-on-dark" href="#planos">Ver planos e valores</a>
+          </article>
         </div>
       </section>
 
-      <section id="turmas" class="section" data-reveal>
+      <section id="turmas" class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Turmas e Horários</h2>
-            <p>Escolha a modalidade para consultar os horários disponíveis e vagas em tempo real.</p>
+            <h2>Turmas e horários</h2>
+            <p>Escolha a modalidade para ver os horários e as vagas de cada turma.</p>
           </div>
-          <div id="classesFilter" class="filter-pills" role="tablist" aria-label="Filtrar turmas por modalidade" hidden></div>
-          <div id="classesGrid" class="classes-grid">
-            <article class="class-card">
-              <span class="plan-tag">Piscina aquecida</span>
-              <h3>Hidroginástica &amp; Natação</h3>
+          <div id="classesFilter" class="filter-pills" role="group" aria-label="Filtrar turmas por modalidade" hidden></div>
+          <div id="classesGrid" class="classes-list">
+            <article class="class-row">
+              <div class="class-name"><h3>Hidroginástica &amp; Natação</h3><p>Piscina aquecida</p></div>
               <p class="class-schedule">Turmas de manhã, tarde e noite</p>
-              <div class="class-foot">
-                <span class="spots-badge is-open">Consulte vagas</span>
-                <a class="btn btn-secondary btn-sm" href="/matricula">Matricular</a>
-              </div>
+              <span class="spots-badge is-open">Consulte vagas</span>
+              <a class="btn btn-secondary btn-sm" href="/matricula">Matricular</a>
             </article>
-            <article class="class-card">
-              <span class="plan-tag">2x por semana</span>
-              <h3>Pilates</h3>
+            <article class="class-row">
+              <div class="class-name"><h3>Pilates</h3><p>2x por semana</p></div>
               <p class="class-schedule">Turmas manhã e noite</p>
-              <div class="class-foot">
-                <span class="spots-badge is-open">Consulte vagas</span>
-                <a class="btn btn-secondary btn-sm" href="/matricula">Matricular</a>
-              </div>
+              <span class="spots-badge is-open">Consulte vagas</span>
+              <a class="btn btn-secondary btn-sm" href="/matricula">Matricular</a>
             </article>
-            <article class="class-card">
-              <span class="plan-tag">Coletivas</span>
-              <h3>Fit Dance, Jiu-Jitsu &amp; Capoeira</h3>
+            <article class="class-row">
+              <div class="class-name"><h3>Fit Dance, Jiu-Jitsu &amp; Capoeira</h3><p>Coletivas</p></div>
               <p class="class-schedule">Confira a grade na matrícula online</p>
-              <div class="class-foot">
-                <span class="spots-badge is-open">Consulte vagas</span>
-                <a class="btn btn-secondary btn-sm" href="/matricula">Matricular</a>
-              </div>
+              <span class="spots-badge is-open">Consulte vagas</span>
+              <a class="btn btn-secondary btn-sm" href="/matricula">Matricular</a>
             </article>
           </div>
+          <button type="button" id="classesMore" class="btn btn-secondary classes-more" hidden>Mostrar todas as turmas</button>
         </div>
       </section>
 
-      <section id="planos" class="section" data-reveal>
+      <section id="planos" class="section">
         <div class="container">
           <div class="section-head">
-            <h2>Planos e Mensalidades</h2>
-            <p>Valores transparentes, sem taxa de adesão e sem multa de cancelamento.</p>
+            <h2>Planos e mensalidades</h2>
+            <p>Sem taxa de adesão e sem multa de cancelamento.</p>
           </div>
-          <div id="plansFilter" class="filter-pills" hidden>
-            <button type="button" class="btn btn-primary btn-sm" data-plan-filter="all">Todos</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-plan-filter="mensal">Mensais</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-plan-filter="pacote">Bimestral / Trimestral</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-plan-filter="anual">Anual</button>
+          <div id="plansFilter" class="filter-pills" role="group" aria-label="Filtrar planos por período" hidden>
+            <button type="button" class="filter" aria-pressed="true" data-plan-filter="all">Todos</button>
+            <button type="button" class="filter" aria-pressed="false" data-plan-filter="mensal">Mensais</button>
+            <button type="button" class="filter" aria-pressed="false" data-plan-filter="pacote">Bimestral / Trimestral</button>
+            <button type="button" class="filter" aria-pressed="false" data-plan-filter="anual">Anual</button>
           </div>
           <div id="plansGrid" class="plans-grid">
             <article class="plan-card">
@@ -341,47 +350,46 @@
         </div>
       </section>
 
-      <section id="horarios" class="section" data-reveal>
+      <section id="horarios" class="section section-tint">
         <div class="container info-grid">
-          <div class="info-card">
-            <h3>Horários de Funcionamento</h3>
+          <div>
+            <h2>Horários de funcionamento</h2>
             <ul class="hours-list" id="hoursList">
-              <li data-day-group="weekday"><span>Segunda a Sexta</span><strong>05:00 às 22:00</strong></li>
-              <li data-day-group="saturday"><span>Sábado</span><strong>07:00 às 12:00</strong></li>
-              <li data-day-group="holiday"><span>Feriados</span><strong>07:00 às 12:00*</strong></li>
-              <li data-day-group="sunday"><span>Domingo</span><strong>Fechado</strong></li>
+              <li data-day-group="weekday" style="--abre:5;--fecha:22"><span>Segunda a sexta</span><i class="hours-bar" aria-hidden="true"></i><strong>5h às 22h</strong></li>
+              <li data-day-group="saturday" style="--abre:7;--fecha:12"><span>Sábado</span><i class="hours-bar" aria-hidden="true"></i><strong>7h às 12h</strong></li>
+              <li data-day-group="holiday" style="--abre:7;--fecha:12"><span>Feriados*</span><i class="hours-bar" aria-hidden="true"></i><strong>7h às 12h</strong></li>
+              <li data-day-group="sunday"><span>Domingo</span><i class="hours-bar" aria-hidden="true"></i><strong>Fechado</strong></li>
             </ul>
             <p class="info-note">*Em feriados específicos o horário pode ser confirmado pelos nossos avisos no WhatsApp.</p>
           </div>
 
-          <div id="localizacao" class="info-card">
-            <h3>Onde Estamos &amp; Contato</h3>
-            <p class="address-text">
-              Avenida Contorno, Quadra 14, Lote 29, nº 422<br />
-              Setor Jardim Colorado — Goiânia / GO
-            </p>
-            <p class="contact-text">
-              WhatsApp (somente mensagens): <strong style="color:var(--text);">(62) 98102-0169</strong>
-            </p>
+          <div id="localizacao">
+            <h2>Onde estamos</h2>
+            <address class="address-text">
+              Avenida Contorno, nº 422<br />
+              Quadra 14, Lote 29<br />
+              Setor Jardim Colorado, Goiânia, GO
+            </address>
+            <p class="contact-text">WhatsApp, somente mensagens: <strong>(62) 98102-0169</strong></p>
             <div class="info-actions">
-              <a class="btn btn-primary btn-sm" href="https://www.google.com/maps/place/Academia+Oxig%C3%AAnio/data=!4m2!3m1!1s0x0:0x7247190d43f8484d?sa=X&ved=1t:2428&ictx=111" target="_blank" rel="noopener">Abrir no Google Maps</a>
-              <a class="btn btn-secondary btn-sm" href="https://instagram.com/oxigenio2academia" target="_blank" rel="noopener">Instagram @oxigenio2academia</a>
-              <a class="btn btn-secondary btn-sm" href="https://g.page/r/CU1I-EMNGUdyEBM/review" target="_blank" rel="noopener">Avaliar no Google</a>
+              <a class="btn btn-primary" href="https://www.google.com/maps/place/Academia+Oxig%C3%AAnio/data=!4m2!3m1!1s0x0:0x7247190d43f8484d?sa=X&ved=1t:2428&ictx=111" target="_blank" rel="noopener">Abrir no Google Maps</a>
+              <a class="btn btn-secondary" href="https://instagram.com/oxigenio2academia" target="_blank" rel="noopener">Ver Instagram</a>
+              <a class="btn btn-secondary" href="https://g.page/r/CU1I-EMNGUdyEBM/review" target="_blank" rel="noopener">Avaliar no Google</a>
             </div>
           </div>
         </div>
       </section>
 
-      <section id="duvidas" class="section" data-reveal>
-        <div class="container">
+      <section id="duvidas" class="section">
+        <div class="container faq-grid">
           <div class="section-head">
-            <h2>Dúvidas Frequentes</h2>
+            <h2>Dúvidas frequentes</h2>
             <p>Respostas rápidas sobre matrícula, pagamentos e funcionamento.</p>
           </div>
           <div class="faq-list">
             <details class="faq-item">
               <summary>Como faço minha matrícula?</summary>
-              <p>Você pode concluir sua <a href="/matricula" style="color:var(--primary);text-decoration:underline;">Matrícula Online</a> em poucos minutos (com foto para o Face ID da catraca e pagamento via PIX), chamar no WhatsApp (62) 98102-0169 ou comparecer diretamente na recepção com documento com foto.</p>
+              <p>Você pode concluir sua <a href="/matricula">Matrícula Online</a> em poucos minutos (com foto para o Face ID da catraca e pagamento via PIX), chamar no WhatsApp (62) 98102-0169 ou comparecer diretamente na recepção com documento com foto.</p>
             </details>
             <details class="faq-item">
               <summary>Tem taxa de matrícula ou fidelidade?</summary>
@@ -393,7 +401,7 @@
             </details>
             <details class="faq-item">
               <summary>Já sou aluno, como acesso minha ficha de treino?</summary>
-              <p>Clique em <a href="/aluno" style="color:var(--primary);text-decoration:underline;">Portal do Aluno</a> no topo da página para ver seus treinos, frequência semanal e vencimento.</p>
+              <p>Clique em <a href="/aluno">Portal do Aluno</a> no topo da página para ver seus treinos, frequência semanal e vencimento.</p>
             </details>
           </div>
         </div>
@@ -402,7 +410,7 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>© Academia Oxigênio · Setor Jardim Colorado, Goiânia - GO</span>
+        <span>© Academia Oxigênio, Goiânia</span>
         <div class="footer-links">
           <a href="/matricula">Matrícula Online</a>
           <a href="/aluno">Portal do Aluno</a>
@@ -418,6 +426,6 @@
       </svg>
       <span>WhatsApp</span>
     </a>
-    <script type="module" src="/landing-assets/landing.js?v=20261209.1"></script>
+    <script type="module" src="/landing-assets/landing.js?v=20261222.1"></script>
   </body>
 </html>
