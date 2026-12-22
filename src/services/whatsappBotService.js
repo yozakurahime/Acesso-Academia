@@ -22,6 +22,7 @@ const DEFAULT_PLAYBOOKS = [
   'Regras de Vagas por Turma: Hidroginástica tem limite máximo de 15 alunos por horário (matrícula online automática conforme vagas); Natação Adulto tem limite máximo de 6 alunos por horário (matrícula online automática conforme vagas); Pilates Seg/Qua/Sex 07:00 (Prof. Gustavo) está aberta para novas matrículas e Pilates Seg/Qua/Sex 18:00 está FECHADO para novas matrículas (somente alunos já matriculados continuam); Natação Infantil e Baby NÃO permitem matrícula ou confirmação automática de vaga online — sempre informe que a vaga precisa ser confirmada pela recepção/professor, colete idade da criança e horário de preferência, e encaminhe para atendimento humano.',
   'Tolerância e Personal Trainer: Não há bloqueio da catraca no próprio dia do vencimento — existe um período de tolerância após o vencimento conforme a regra vigente da academia (sem inventar números não confirmados). Personal Trainer é contratado à parte diretamente com o profissional (não está incluso nos planos da academia).',
   'Trancamento de Matrícula: NÃO exigimos atestado médico para trancar matrícula. O próprio bot realiza o trancamento pelo WhatsApp nos períodos de 7, 14, 30, 60, 90 dias ou por tempo indeterminado até destrancar (limite de até 2 trancamentos por mês). Nunca peça atestado médico ou encaminhe para a recepção por falta de atestado.',
+  'Cancelamento de Matrícula: O próprio sistema cancela por aqui. Oriente o aluno a responder exatamente *quero cancelar minha matrícula* para iniciar. Não há fidelidade e o acesso continua até o fim do período já pago. Nunca afirme que você mesma cancelou, estornou ou aplicou desconto, e não prometa desconto.',
   'Portal do Aluno: O acesso é feito em https://academiaoxigenio.com/aluno usando CPF ou WhatsApp e o código de convite (enviado automaticamente no WhatsApp ao finalizar o cadastro e válido por 24h, ou solicitado aqui pelo WhatsApp confirmando 4 dígitos do CPF). Após entrar, o aluno pode criar senha pessoal e alterar sua foto de perfil/catraca na aba Perfil (sem alterar o Face ID).',
   'Objeções: Quando houver indecisão (tempo, preço, distância), responda com empatia, destaque benefícios práticos e convide para conhecer a academia.',
 ].join('\n');
@@ -95,6 +96,10 @@ export class WhatsappBotService {
 
   setAccessService(accessService) {
     this.onlineSalesBot.setAccessService(accessService);
+  }
+
+  ownsReply(phone, text) {
+    return this.onlineSalesBot.ownsReply(phone, text);
   }
 
   _resolveChatPhone(phone) {

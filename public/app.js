@@ -3921,6 +3921,11 @@ window.openProfile = async (id, options = {}) => {
     const grace = !team && !isPartner && accessStatus === 'active' && data.inGrace;
     statusBadge.textContent = grace ? 'Em tolerância' : badgeCfg.text;
     statusBadge.className = grace ? 'badge badge-pending' : badgeCfg.cls;
+    if (!team && m.cancel_effective_on) {
+      const ended = m.status === 'blocked' || m.cancel_effective_on < today;
+      statusBadge.textContent = ended ? 'Cancelado' : `Cancelado · acesso até ${fmtDate(m.cancel_effective_on)}`;
+      statusBadge.className = ended ? 'badge badge-blocked' : 'badge badge-pending';
+    }
 
     const planSummaryParts = [
       `ID #${m.id}`,
@@ -4128,13 +4133,13 @@ function renderProfileEnrollmentTable(data) {
   if (hasEnrollment) {
     const startsOn = enrollment?.starts_on || '';
     const isExpired = Boolean(endsOn && endsOn < today);
-    const isCancelled = false;
+    const isCancelled = Boolean(m.cancel_effective_on);
     const isPendingOrOverdue = isExpired;
     const showRow =
       filter === 'all' ||
       (filter === 'active' && (!isExpired || data.inGrace || isPendingOrOverdue)) ||
       (filter === 'finished' && isExpired) ||
-      (filter === 'cancelled' && m.status === 'blocked' && isExpired);
+      (filter === 'cancelled' && (isCancelled || (m.status === 'blocked' && isExpired)));
 
     if (showRow) {
       const planTitle = enrollment?.plan_name || m.plan_name || planObj?.name || (m.modality_name ? `${m.modality_name} (Plano não definido)` : 'Matrícula (Plano não definido)');
@@ -4147,7 +4152,7 @@ function renderProfileEnrollmentTable(data) {
         ? `${isExpired ? 'Venceu em' : 'Vence dia'} ${isExpired ? fmtDate(endsOn) : `${dueDay} · até ${fmtDate(endsOn)}`}`
         : 'Sem vencimento';
       const statusMark = isCancelled
-        ? '<span class="prof-enr-status is-expired" title="Vencida / Bloqueada">✕</span>'
+        ? '<span class="prof-enr-status is-expired" title="Matrícula cancelada">✕</span>'
         : isExpired
           ? '<span class="prof-enr-status is-expired" style="background:rgba(245,158,11,0.16);color:#f59e0b;" title="Em atraso">!</span>'
           : '<span class="prof-enr-status is-ok" title="Ativa">✓</span>';
