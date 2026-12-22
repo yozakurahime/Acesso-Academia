@@ -482,6 +482,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .incomplete-card li .btn { flex: none; padding-inline: 10px; }
 /* A bandeja fica acima das janelas: sem isto o aviso cobriria a própria ficha que está sendo completada. */
 body:has(.modal:not(.hidden)) .incomplete-card { display: none; }
+/* Em Configurações ele taparia os botões da direita; continua visível nas demais telas. */
+body:has(#tab-settings.active) .incomplete-card { display: none; }
 
 .modal {
   position: fixed; inset: 0; background: rgba(7, 9, 14, 0.68);

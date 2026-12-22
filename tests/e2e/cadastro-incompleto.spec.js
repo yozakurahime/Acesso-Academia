@@ -58,6 +58,12 @@ test('Recepcao: aviso de cadastro incompleto aparece na passagem e some quando c
   await page.locator('[data-toggle-incomplete]').click();
   await expect(row).toBeVisible();
 
+  // Em Configurações o aviso cobriria os botões da tela; ao voltar para o balcão ele reaparece.
+  await page.locator('button.tab[data-tab="settings"]').click();
+  await expect(page.locator('#incompleteRegistrationsCard')).toBeHidden();
+  await page.locator('button.tab[data-tab="balcao"]').click();
+  await expect(row).toBeVisible();
+
   // Completar abre a ficha no campo que falta; o aviso não cobre a janela.
   await row.getByRole('button', { name: /Completar/ }).click();
   await expect(page.locator('#profPhone')).toBeFocused();
