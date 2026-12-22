@@ -738,7 +738,9 @@ export class AuthService {
         p.startsWith('/professor/') ||
         p.startsWith('/webhooks/') ||
         p === '/members/webhook' ||
-        p.endsWith('.fcgi')
+        p.endsWith('.fcgi') ||
+        // Demonstração do exercício: aluno e professor não têm sessão do painel.
+        (req.method === 'GET' && /^\/exercise-catalog\/[^/]+\/(video|gif)$/.test(p))
       ) {
         return next();
       }

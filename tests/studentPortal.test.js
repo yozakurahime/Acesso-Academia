@@ -1171,3 +1171,49 @@ test('Recepcao gera nova senha do professor: senha antiga cai, codigo entra e o 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('Demonstração do exercício (GIF e vídeo) abre para aluno e professor mesmo com login admin ativo', async () => {
+  const store = await DatabaseStore.create(null);
+  const gymService = new GymService(store);
+  const authService = new AuthService(store);
+  authService.configure({ enabled: true, username: 'admin', password: 'admin-password' });
+
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ex-media-'));
+  const gifFile = getExerciseGifFilename('flexao');
+  fs.mkdirSync(path.join(dataDir, 'exercise-gifs'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'exercise-gifs', gifFile), Buffer.from('GIF89a-teste'));
+  const videoDir = path.join(dataDir, 'exercise-videos');
+  fs.mkdirSync(videoDir, { recursive: true });
+  fs.writeFileSync(path.join(videoDir, 'demo.mp4'), Buffer.from('video-teste'));
+  const { ExerciseVideos } = await import('../src/services/exerciseVideos.js');
+  const { listExerciseCatalog } = await import('../src/services/exerciseCatalog.js');
+  listExerciseCatalog(store);
+  store.run("UPDATE exercise_catalog SET video_file = 'demo.mp4' WHERE key = 'flexao'");
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api', authService.middleware());
+  app.use('/api', createApiRouter({ store, gymService, authService, dataDir, exerciseVideos: new ExerciseVideos(store, videoDir) }));
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const gif = await fetch(`${baseUrl}/api/exercise-catalog/flexao/gif`);
+    assert.equal(gif.status, 200);
+    assert.equal(gif.headers.get('content-type'), 'image/gif');
+
+    const video = await fetch(`${baseUrl}/api/exercise-catalog/flexao/video?v=mk2`);
+    assert.equal(video.status, 200);
+    assert.equal(video.headers.get('content-type'), 'video/mp4');
+
+    // Só a leitura da demonstração é aberta: o restante continua exigindo login.
+    assert.equal((await fetch(`${baseUrl}/api/exercise-catalog`)).status, 401);
+    assert.equal((await fetch(`${baseUrl}/api/exercise-catalog/flexao/video`, { method: 'DELETE' })).status, 401);
+    assert.equal((await fetch(`${baseUrl}/api/members`)).status, 401);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
