@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v65';
+const CACHE_VERSION = 'v66';
 const SHELL_CACHE = `oxigenio-aluno-shell-${CACHE_VERSION}`;
 const API_CACHE = `oxigenio-aluno-api-${CACHE_VERSION}`;
 const MEDIA_CACHE = 'oxigenio-media-v4';
@@ -18,6 +18,10 @@ const SHELL_ASSETS = [
   '/aluno.html',
   '/aluno.css',
   '/styles.css',
+  '/landing-assets/sistema/vidro.css',
+  '/landing-assets/fonts/archivo-latin.woff2',
+  '/landing-assets/barra/g00.webp',
+  '/landing-assets/barra/p00.webp',
   '/aluno.js',
   '/exercises.js',
   '/professor',
