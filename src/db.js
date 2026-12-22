@@ -1192,6 +1192,8 @@ export class DatabaseStore {
     this.ensureColumns('whatsapp_logs', {
       template_name: 'TEXT',
       template_params: 'TEXT',
+      wa_message_id: 'TEXT',
+      delivery_status: 'TEXT',
     });
     this.ensureColumns('gateway_charges', {
       membership_charge_id: 'INTEGER REFERENCES membership_charges(id)',
@@ -1322,6 +1324,7 @@ export class DatabaseStore {
       CREATE INDEX IF NOT EXISTS idx_mp_subscriptions_external_ref ON mp_subscriptions(external_ref);
       CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_status_id ON whatsapp_logs(status, id);
       CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_status_sent_at ON whatsapp_logs(status, sent_at);
+      CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_wa_message ON whatsapp_logs(wa_message_id);
       CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_phone_ref ON whatsapp_logs(phone, ref_key);
 
       CREATE TABLE IF NOT EXISTS exercise_load_history (

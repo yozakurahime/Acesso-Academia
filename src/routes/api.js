@@ -16,6 +16,7 @@ import { FinanceService } from '../services/financeService.js';
 import { BackupService } from '../services/backupService.js';
 import { GoogleDriveBackupService } from '../services/googleDriveBackupService.js';
 import { AuditService } from '../services/auditService.js';
+import { ClassCancellationService } from '../services/classCancellationService.js';
 import { EdgeCloudHub, enqueueOfflineOperation, isSyncableOutboxRequest } from '../services/edgeSyncService.js';
 import { PushService } from '../services/pushService.js';
 import { listErrorLogs, recordError } from '../services/errorLogService.js';
@@ -279,6 +280,7 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
   const backupService = new BackupService(store, path.join(dataDir || './data', 'backups'));
   const gdriveBackup = googleDriveBackupService || new GoogleDriveBackupService(store);
   const auditService = new AuditService(store);
+  const classCancellation = whatsappService ? new ClassCancellationService(store, whatsappService) : null;
   const edgeHub = edgeCloudHub || new EdgeCloudHub(store);
   const requireAdmin = authService ? authService.requireRole('admin') : (_req, _res, next) => next();
   const requireReception = authService ? authService.requireRole('admin', 'reception') : (_req, _res, next) => next();
@@ -2715,6 +2717,31 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     '/classes/:id/members',
     requireReception,
     handle(async (req, res) => res.json(gymService.listClassMembers(req.params.id))),
+  );
+  router.get(
+    '/classes/:id/cancellation-notice',
+    requireReception,
+    handle(async (req, res) => {
+      if (!classCancellation) return res.status(503).json({ error: 'Serviço WhatsApp não inicializado.' });
+      res.json(classCancellation.preview(req.params.id, req.query.date));
+    }),
+  );
+  router.post(
+    '/classes/:id/cancellation-notice',
+    requireReception,
+    handle(async (req, res) => {
+      if (!classCancellation) return res.status(503).json({ error: 'Serviço WhatsApp não inicializado.' });
+      const result = classCancellation.notify(req.params.id, req.body || {});
+      auditService.log({
+        actorUser: req.authUser,
+        actorRole: req.authRole,
+        action: 'whatsapp.class_cancellation',
+        entity: 'class',
+        entityId: req.params.id,
+        details: { date: result.date, queued: result.queued },
+      });
+      res.json(result);
+    }),
   );
   router.delete(
     '/classes/:id/enroll/:memberId',

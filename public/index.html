@@ -3195,6 +3195,20 @@
         </label>
         <div><button type="submit" class="btn btn-primary btn-sm">Adicionar à turma</button></div>
       </form>
+      <details id="classCancelBox" class="panel" style="margin-bottom:14px;">
+        <summary><strong>Avisar aula cancelada pelo WhatsApp</strong></summary>
+        <form id="classCancelForm" class="form-grid" style="margin-top:12px;align-items:end;">
+          <label>Data da aula
+            <input type="date" id="ccDate" required />
+          </label>
+          <label>Motivo
+            <input type="text" id="ccReason" maxlength="200" placeholder="Ex.: problema na bomba da piscina" autocomplete="off" required />
+          </label>
+          <p id="ccPreview" class="muted" style="grid-column:1 / -1;margin:0;"></p>
+          <ul id="ccRecipients" style="grid-column:1 / -1;margin:0;padding-left:18px;" aria-live="polite"></ul>
+          <div style="grid-column:1 / -1;"><button type="submit" id="btnSendClassCancel" class="btn btn-primary btn-sm">Enviar aviso</button></div>
+        </form>
+      </details>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Aluno</th><th>Telefone</th><th>Status</th><th>Ações</th></tr></thead>
@@ -3427,7 +3441,7 @@
   <script src="/exercises.js?v=20261207.2" defer></script>
   <script src="/exercise-catalog.js?v=20261114.5" defer></script>
   <script src="/receipt-print.js?v=20261207.1" defer></script>
-  <script src="/app.js?v=20261207.2" defer></script>
+  <script src="/app.js?v=20261221.1" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
   <script src="/js/finance-reports.js?v=20261125.1" defer></script>
   <script src="/js/settings-ux.js?v=20261207.1" defer></script>

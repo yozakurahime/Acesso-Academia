@@ -7,6 +7,7 @@ const KIND_TITLES = {
   welcome: '🎉 Bem-vindo(a) à Academia!',
   waitlist_promoted: '✅ Vaga confirmada na aula!',
   class_reminder: '⏰ Lembrete de aula',
+  class_cancellation: '❌ Aula cancelada',
   class_removal: '📋 Aviso sobre turma',
   milestone: '🏆 Parabéns pela conquista!',
   birthday: '🎂 Feliz aniversário!',
