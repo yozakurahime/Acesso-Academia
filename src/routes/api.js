@@ -2367,6 +2367,10 @@ export function createApiRouter({ store, controlId, toletus, accessService, gymS
     res.json(financeService.getDreSummary(req.query.month));
   }));
 
+  router.get('/finance/invoice-report', requireAdmin, handle(async (req, res) => {
+    res.json(financeService.getInvoiceReport(req.query.month));
+  }));
+
   router.get('/finance/commissions', requireAdmin, handle(async (req, res) => {
     res.json(financeService.listCommissions({ staffId: req.query.staff_id, status: req.query.status }));
   }));

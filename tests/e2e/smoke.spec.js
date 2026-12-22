@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
 
 function trackErrors(page) {
   const errors = [];
@@ -761,3 +762,39 @@ test('Recepcao: botões manuais Crédito/Débito visíveis direto, cadastro abre
   expect(errors).toEqual([]);
 });
 
+
+test('Relatorios: lista pagamentos para nota fiscal, filtra quem esta sem CPF e baixa a planilha', async ({ page, request }) => {
+  const errors = trackErrors(page);
+  const post = async (url, data) => {
+    const res = await request.post(url, { data });
+    expect(res.ok(), `${url}: ${await res.text()}`).toBe(true);
+    return res.json();
+  };
+  const [plan] = await (await request.get('/api/plans')).json();
+  await request.post('/api/cash/open', { data: { opening_cents: 0 } }); // 409 se o turno já estiver aberto
+  const withCpf = await post('/api/members', { name: 'Nota Com Cpf', document: '11144477735', phone: '62999990001', plan_id: plan.id });
+  const { visitor: withoutCpf } = await post('/api/visitors', { name: '=Nota Sem Cpf' });
+  for (const member of [withCpf, withoutCpf]) {
+    await post('/api/payments', { member_id: member.id, plan_id: plan.id, method: 'pix' });
+  }
+
+  await page.goto('/');
+  await page.locator('button.tab[data-tab="reports"]').click();
+  const body = page.locator('#invoiceReportBody');
+  await expect(body).toContainText('111.444.777-35');
+  await expect(body).toContainText('Nota Sem Cpf');
+  await expect(page.locator('#invoiceReportSummary')).toContainText(/Sem CPF válido: \d+/);
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#btnInvoiceCsv').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^pagamentos-nota-fiscal-\d{4}-\d{2}\.csv$/);
+  const csv = fs.readFileSync(await download.path(), 'utf8');
+  expect(csv).toContain('"111.444.777-35";"OK"');
+  expect(csv).toContain(`"'=Nota Sem Cpf";"";"Sem CPF"`);
+
+  await page.locator('#invoiceOnlyWithoutCpf').check();
+  await expect(body).not.toContainText('Nota Com Cpf');
+  await expect(body).toContainText('Nota Sem Cpf');
+  expect(errors).toEqual([]);
+});
