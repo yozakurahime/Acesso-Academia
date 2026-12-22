@@ -78,6 +78,10 @@ export function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(expected, actual);
 }
 
+function cleanDisplayName(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null;
+}
+
 export class AuthService {
   constructor(store) {
     this.store = store;
@@ -279,7 +283,7 @@ export class AuthService {
     const s = this.store.getSettings();
     const mainAdmin = String(s.auth_username || 'admin').trim() || 'admin';
     const rows = this.store.all(
-      'SELECT username, role FROM app_users WHERE active = 1 ORDER BY id ASC',
+      'SELECT username, display_name, role FROM app_users WHERE active = 1 ORDER BY id ASC',
     );
     const seen = new Set();
     const operators = [];
@@ -289,10 +293,10 @@ export class AuthService {
       const key = uname.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      operators.push({ username: uname, role: row.role || 'reception' });
+      operators.push({ username: uname, displayName: row.display_name || null, role: row.role || 'reception' });
     }
     if (!seen.has(mainAdmin.toLowerCase())) {
-      operators.unshift({ username: mainAdmin, role: 'admin' });
+      operators.unshift({ username: mainAdmin, displayName: null, role: 'admin' });
     }
     return operators;
   }
@@ -537,11 +541,22 @@ export class AuthService {
 
   listUsers() {
     return this.store.all(
-      'SELECT id, username, role, staff_id, active, created_at FROM app_users ORDER BY id ASC',
+      'SELECT id, username, display_name, role, staff_id, active, created_at FROM app_users ORDER BY id ASC',
     );
   }
 
-  createUser({ username, password, role = 'reception', staff_id = null } = {}) {
+  /** Conta individual (app_users). O administrador principal fica em settings e devolve null. */
+  getAccount(username) {
+    const clean = String(username || '').trim();
+    if (!clean) return null;
+    return this.store.get(
+      `SELECT id, username, display_name, role, staff_id, active
+       FROM app_users WHERE LOWER(TRIM(username)) = LOWER(?) LIMIT 1`,
+      [clean],
+    ) || null;
+  }
+
+  createUser({ username, password, role = 'reception', staff_id = null, display_name = null } = {}) {
     const cleanUser = String(username || '').trim();
     if (!cleanUser || !/^[a-zA-Z0-9._-]{2,64}$/.test(cleanUser)) {
       const err = new Error('Informe um nome de usuário válido (2-64 caracteres, sem espaços).');
@@ -554,7 +569,8 @@ export class AuthService {
       err.statusCode = 400;
       throw err;
     }
-    const existing = this.store.get(
+    const mainAdmin = String(this.store.getSettings().auth_username || 'admin').trim().toLowerCase();
+    const existing = cleanUser.toLowerCase() === mainAdmin || this.store.get(
       'SELECT id FROM app_users WHERE LOWER(TRIM(username)) = LOWER(?) LIMIT 1',
       [cleanUser],
     );
@@ -566,16 +582,16 @@ export class AuthService {
     const passwordHash = hashPassword(password);
     const staffIdVal = staff_id ? Number(staff_id) : null;
     const res = this.store.run(
-      'INSERT INTO app_users (username, password_hash, role, staff_id, active) VALUES (?, ?, ?, ?, 1)',
-      [cleanUser, passwordHash, cleanRole, staffIdVal],
+      'INSERT INTO app_users (username, display_name, password_hash, role, staff_id, active) VALUES (?, ?, ?, ?, ?, 1)',
+      [cleanUser, cleanDisplayName(display_name), passwordHash, cleanRole, staffIdVal],
     );
     return this.store.get(
-      'SELECT id, username, role, staff_id, active, created_at FROM app_users WHERE id = ?',
+      'SELECT id, username, display_name, role, staff_id, active, created_at FROM app_users WHERE id = ?',
       [res.lastInsertRowid],
     );
   }
 
-  updateUser(id, { role, active, password, staff_id } = {}) {
+  updateUser(id, { role, active, password, staff_id, display_name } = {}) {
     const userId = Number(id);
     const existing = this.store.get('SELECT * FROM app_users WHERE id = ?', [userId]);
     if (!existing) {
@@ -603,6 +619,11 @@ export class AuthService {
       params.push(active ? 1 : 0);
     }
 
+    if (display_name !== undefined) {
+      sets.push('display_name = ?');
+      params.push(cleanDisplayName(display_name));
+    }
+
     if (staff_id !== undefined) {
       sets.push('staff_id = ?');
       params.push(staff_id ? Number(staff_id) : null);
@@ -626,13 +647,25 @@ export class AuthService {
     }
 
     return this.store.get(
-      'SELECT id, username, role, staff_id, active, created_at FROM app_users WHERE id = ?',
+      'SELECT id, username, display_name, role, staff_id, active, created_at FROM app_users WHERE id = ?',
       [userId],
     );
   }
 
   deleteUser(id) {
     const userId = Number(id);
+    const account = this.store.get('SELECT username FROM app_users WHERE id = ?', [userId]);
+    const hasHistory = account && this.store.get(
+      `SELECT id FROM audit_logs
+       WHERE LOWER(TRIM(COALESCE(actor_user, ''))) = LOWER(TRIM(?)) AND action NOT LIKE 'auth.%' LIMIT 1`,
+      [account.username],
+    );
+    if (hasHistory) {
+      throw Object.assign(
+        new Error('Esta conta já tem ações registradas. Desative em vez de excluir, para manter o histórico.'),
+        { statusCode: 409 },
+      );
+    }
     const res = this.store.run('DELETE FROM app_users WHERE id = ?', [userId]);
     if (!res.changes) {
       const err = new Error('Usuário não encontrado.');
@@ -656,6 +689,7 @@ export class AuthService {
       return {
         id: appUser.id,
         username: appUser.username,
+        display_name: appUser.display_name || null,
         role: appUser.role || 'reception',
         staff_id: appUser.staff_id ?? null,
       };
@@ -671,6 +705,22 @@ export class AuthService {
       role: 'admin',
       staff_id: null,
     };
+  }
+
+  /** Troca a própria senha. As outras sessões da conta deixam de valer. */
+  changeOwnPassword(username, currentPassword, newPassword) {
+    const user = this.authenticateUser(username, currentPassword);
+    if (!user) {
+      throw Object.assign(new Error('Senha atual incorreta.'), { statusCode: 400 });
+    }
+    const passwordHash = hashPassword(newPassword);
+    if (user.id) {
+      this.store.run('UPDATE app_users SET password_hash = ? WHERE id = ?', [passwordHash, user.id]);
+    } else {
+      this.store.updateSettings({ auth_password_hash: passwordHash });
+    }
+    this.revokeUserTokens(user.username);
+    return user;
   }
 
   authenticate(username, password) {

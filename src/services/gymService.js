@@ -34,10 +34,14 @@ export class GymService {
     if (!member) throw new Error('Aluno nao encontrado.');
 
     const payments = this.store.all(
-      `SELECT pay.*, p.name AS plan_name, s.name AS staff_name
+      `SELECT pay.*, p.name AS plan_name,
+              COALESCE(s.name, (SELECT COALESCE(u.display_name, u.username) FROM app_users u
+                WHERE LOWER(TRIM(u.username)) = LOWER(TRIM(COALESCE(pay.received_by, po.created_by)))),
+                pay.received_by, po.created_by) AS staff_name
        FROM payments pay
        LEFT JOIN plans p ON p.id = pay.plan_id
        LEFT JOIN staff s ON s.id = pay.staff_id
+       LEFT JOIN point_orders po ON po.id = (SELECT MIN(id) FROM point_orders WHERE payment_id = pay.id)
        WHERE pay.member_id = ?
        ORDER BY pay.id DESC LIMIT 50`,
       [id],
@@ -1001,7 +1005,7 @@ export class GymService {
     return this._buildCashSessionSummary(session);
   }
 
-  openCashSession({ staff_id = null, opening_cents = 0, notes = null }) {
+  openCashSession({ staff_id = null, staff_name = null, opening_cents = 0, notes = null }) {
     if (!Number.isSafeInteger(Number(opening_cents)) || Number(opening_cents) < 0) throw new Error('Saldo inicial inválido.');
     const existing = this.getCurrentCashSession();
     if (existing) throw new Error('Ja existe um caixa aberto. Feche o caixa atual antes de abrir outro.');
@@ -1009,7 +1013,7 @@ export class GymService {
     const staff = staff_id ? this.store.get('SELECT * FROM staff WHERE id = ?', [Number(staff_id)]) : null;
     const res = this.store.run(
       'INSERT INTO cash_sessions (staff_id, staff_name, opening_cents, notes) VALUES (?, ?, ?, ?)',
-      [staff?.id || null, staff?.name || 'Recepção', Number(opening_cents || 0), notes || null],
+      [staff?.id || null, staff_name || staff?.name || 'Recepção', Number(opening_cents || 0), notes || null],
     );
     return this.getCurrentCashSession() || this.store.get('SELECT * FROM cash_sessions WHERE id = ?', [res.lastInsertRowid]);
   }

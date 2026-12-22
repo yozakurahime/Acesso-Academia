@@ -731,6 +731,7 @@ async function syncOfflineQueue({ silent = false } = {}) {
 async function api(url, options = {}) {
   if (window.oxigenioDemo) return window.oxigenioDemo.request(url, options);
   const method = String(options.method || 'GET').toUpperCase();
+  const startedAt = Date.now();
   let res;
   try {
     res = await fetch(url, {
@@ -767,7 +768,9 @@ async function api(url, options = {}) {
   const data = await res.json().catch(() => {
     throw new Error('O servidor retornou dados inválidos. Recarregue a página e tente novamente.');
   });
-  if (res.status === 401 && data?.code === 'AUTH_REQUIRED') {
+  // Consultas em andamento durante a troca da própria senha voltam 401 com o cookie antigo; a sessão continua válida.
+  const sentBeforePasswordChange = authUiState.changingPassword || startedAt <= authUiState.passwordChangedAt;
+  if (res.status === 401 && data?.code === 'AUTH_REQUIRED' && !sentBeforePasswordChange) {
     clearSessionState();
     showLoginOverlay();
   }
@@ -5345,7 +5348,7 @@ async function openCashFromBilling({ autoSubmit = false } = {}) {
   if (notesEl) notesEl.value = '';
   const modal = document.getElementById('billingOpenCashModal');
   if (modal) {
-    showModal('billingOpenCashModal', 'billingOpenCashStaff');
+    showModal('billingOpenCashModal', authUiState.individualAccount ? 'billingOpenCashAmount' : 'billingOpenCashStaff');
     return;
   }
   returnToBillingAfterOpening = true;
@@ -5938,11 +5941,12 @@ async function loadPayments() {
           <td>${escapeHtml(p.plan_name || '-')}</td>
           <td>${escapeHtml(methodName(p.method))}</td>
           <td>${fmtMoney(p.amount_cents)}</td>
+          <td>${escapeHtml(p.staff_name || '—')}</td>
           <td><button type="button" class="btn btn-secondary btn-sm" data-print-payment="${p.id}">Recibo</button></td>
         </tr>`,
         )
         .join('')
-    : '<tr><td colspan="6" class="muted">Nenhum pagamento registrado.</td></tr>';
+    : '<tr><td colspan="7" class="muted">Nenhum pagamento registrado.</td></tr>';
   loadOpenDebts().catch(() => {});
 }
 
@@ -11490,6 +11494,10 @@ const ROLE_LABELS_PT = { admin: 'Admin', reception: 'Recepção', instructor: 'P
 const authUiState = {
   enabled: false,
   username: null,
+  displayName: null,
+  individualAccount: false,
+  changingPassword: false,
+  passwordChangedAt: 0,
   operators: [],
   idleTimeoutMinutes: 0,
   mode: 'login',
@@ -11514,7 +11522,7 @@ function renderLoginOperators(operators = [], selectedUsername = '') {
       const uname = escapeHtml(op.username || '');
       const roleLabel = escapeHtml(ROLE_LABELS_PT[op.role] || op.role || 'Operador');
       const active = uname.toLowerCase() === selectedLower ? ' active' : '';
-      return `<button type="button" class="login-operator-pill${active}" data-login-operator="${uname}"><span>${uname}</span><small>${roleLabel}</small></button>`;
+      return `<button type="button" class="login-operator-pill${active}" data-login-operator="${uname}"><span>${escapeHtml(op.displayName || op.username || '')}</span><small>${roleLabel}</small></button>`;
     })
     .join('');
 }
@@ -11601,11 +11609,12 @@ function showLoginOverlay({ mode = 'login', subtitle = '', username = '' } = {})
   }
   if (subtitleEl) {
     subtitleEl.textContent = subtitle || (mode === 'switch'
-      ? `Operador atual: ${authUiState.username || 'admin'}. Escolha ou informe outro operador.`
+      ? `Operador atual: ${authUiState.displayName || authUiState.username || 'admin'}. Escolha ou informe outro operador.`
       : 'Entre com seu operador para acessar o sistema');
   }
   if (submitBtn) submitBtn.textContent = mode === 'switch' ? 'Trocar operador' : 'Entrar';
   if (cancelBtn) cancelBtn.classList.toggle('hidden', mode !== 'switch');
+  document.getElementById('btnMyPassword')?.classList.toggle('hidden', mode !== 'switch');
 
   const rememberedUser = username || localStorage.getItem(LAST_LOGIN_USER_KEY) || authUiState.username || 'admin';
   if (userInput && rememberedUser) userInput.value = rememberedUser;
@@ -11722,8 +11731,66 @@ function updateLogoutButton(enabled, username = null) {
   document.getElementById('btnLogout')?.classList.toggle('hidden', !enabled);
   document.getElementById('btnSwitchOperator')?.classList.toggle('hidden', !enabled);
   const opLabel = document.getElementById('activeOperatorLabel');
-  if (opLabel && authUiState.username) opLabel.textContent = authUiState.username;
+  if (opLabel && authUiState.username) opLabel.textContent = authUiState.displayName || authUiState.username;
+  // Com conta individual, o servidor já sabe quem está abrindo o caixa.
+  document.querySelectorAll('[data-cash-operator-field]').forEach((el) => {
+    el.classList.toggle('hidden', Boolean(enabled && authUiState.individualAccount));
+  });
 }
+
+function applyAuthIdentity(source) {
+  authUiState.displayName = source?.displayName || null;
+  authUiState.individualAccount = Boolean(source?.individualAccount);
+}
+
+// Serve para a própria senha e, com `target`, para o administrador definir a de outra pessoa.
+let passwordTarget = null;
+function openPasswordModal(target = null) {
+  passwordTarget = target;
+  document.getElementById('passwordForm').reset();
+  document.getElementById('passwordModalTitle').textContent = target ? `Nova senha de ${target.name}` : 'Minha senha';
+  document.getElementById('passwordModalHint').textContent = target
+    ? 'A senha atual deixa de funcionar. Informe a nova à pessoa, que pode mudá-la depois tocando no próprio nome, no alto da tela.'
+    : 'Ao salvar, os outros aparelhos conectados com esta conta precisam entrar de novo.';
+  document.getElementById('passwordCurrentField').classList.toggle('hidden', Boolean(target));
+  document.getElementById('passwordCurrent').required = !target;
+  showModal('passwordModal', target ? 'passwordNew' : 'passwordCurrent');
+}
+
+document.getElementById('btnMyPassword')?.addEventListener('click', () => {
+  hideLoginOverlay();
+  openPasswordModal();
+});
+document.getElementById('btnClosePasswordModal')?.addEventListener('click', () => hideModal('passwordModal'));
+document.getElementById('passwordForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const next = document.getElementById('passwordNew').value;
+  if (next !== document.getElementById('passwordRepeat').value) {
+    showToast('As senhas não conferem.', true);
+    return;
+  }
+  await withLoading(e.target, async () => {
+    try {
+      if (passwordTarget) {
+        await api(`/api/auth/users/${passwordTarget.id}`, { method: 'PUT', body: JSON.stringify({ password: next }) });
+      } else {
+        authUiState.changingPassword = true;
+        await api('/api/auth/me/password', {
+          method: 'POST',
+          body: JSON.stringify({ current_password: document.getElementById('passwordCurrent').value, new_password: next }),
+        });
+        authUiState.passwordChangedAt = Date.now();
+      }
+      e.target.reset();
+      hideModal('passwordModal');
+      showToast('Senha alterada.');
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      authUiState.changingPassword = false;
+    }
+  });
+});
 
 document.getElementById('authForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -11785,16 +11852,17 @@ document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
         if (statusRes?.operators) authUiState.operators = statusRes.operators;
       }
       document.getElementById('loginPass').value = '';
+      applyAuthIdentity(loginRes);
       updateLogoutButton(true, resolvedUser);
       hideLoginOverlay();
       applyRoleUi(role, { syncTab: isSwitch || wasLock });
       startIdleLockMonitor(idleMins || 0);
       if (isSwitch) {
-        showToast(`Operador alterado para ${resolvedUser}.`);
+        showToast(`Operador alterado para ${authUiState.displayName || resolvedUser}.`);
         return;
       }
       if (wasLock) {
-        showToast(`Sessão desbloqueada (${resolvedUser}).`);
+        showToast(`Sessão desbloqueada (${authUiState.displayName || resolvedUser}).`);
         return;
       }
       startTurnstileEventsStream();
@@ -11909,6 +11977,7 @@ async function openInitialMemberFromUrl() {
     try {
       const auth = await api('/api/auth/status');
       authUiState.operators = auth.operators || [];
+      applyAuthIdentity(auth);
       updateLogoutButton(auth.enabled, auth.username);
       if (auth.username) {
         document.getElementById('loginUser').value = auth.username;

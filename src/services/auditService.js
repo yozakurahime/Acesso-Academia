@@ -56,7 +56,16 @@ export class AuditService {
       if (cat === 'manual_release') {
         conditions.push("action IN ('access.manual_release', 'access.manual_exit', 'turnstile.manual_release')");
       } else if (cat === 'refunds') {
-        conditions.push("action IN ('payment.refund', 'payment.cancel', 'charge.cancel', 'sale.cancel')");
+        conditions.push(`action IN ('payment.refund', 'payment.cancel', 'payment.delete', 'charge.cancel', 'sale.cancel',
+          'member.cancel', 'enrollment.cancel', 'member.delete', 'debt.cancel', 'membership_charge.delete',
+          'subscription.cancel', 'point_order.cancel')`);
+      } else if (cat === 'payments') {
+        conditions.push(`action IN ('payment.create', 'debt.pay', 'sale.create', 'day_pass.create', 'day_pass.point_order',
+          'point_order.create', 'online_charge.create', 'receipt.approve')`);
+      } else if (cat === 'discounts') {
+        conditions.push("(action = 'member.discount' OR details LIKE '%\"discount_cents\":%')");
+      } else if (cat === 'cash') {
+        conditions.push("action LIKE 'cash.%'");
       } else if (cat === 'validity') {
         conditions.push("(action LIKE 'member.%' OR action LIKE 'plan_enrollment.%' OR action LIKE '%valid%')");
       } else if (cat === 'devices') {
@@ -74,7 +83,9 @@ export class AuditService {
     params.push(safeLimit);
 
     return this.store.all(
-      `SELECT id, actor_user, actor_role, action, entity, entity_id, details, created_at
+      `SELECT id, actor_user, actor_role, action, entity, entity_id, details, created_at,
+              (SELECT u.display_name FROM app_users u
+               WHERE LOWER(TRIM(u.username)) = LOWER(TRIM(audit_logs.actor_user)) LIMIT 1) AS actor_name
        FROM audit_logs
        ${where}
        ORDER BY id DESC
