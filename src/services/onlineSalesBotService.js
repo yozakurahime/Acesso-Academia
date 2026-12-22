@@ -1,4 +1,5 @@
 import { normalizeBrPhone, areEquivalentBrPhones } from './whatsappService.js';
+import { CancellationFlow, isEnrollmentCancelIntent } from './cancellationFlow.js';
 
 const PAYMENT_ACTION_REGEX = /^(?:pix|pagar|pagamento|renovar|renova[cç][aã]o|mensalidade|link\s+de\s+pagamento)$|\b(?:(?:quero|gostaria\s+de|preciso|queria|vou|vamos|me\s+manda|manda|envia|enviar|gera|gerar|fazer|realizar)\s+(?:o\s+|a\s+|meu\s+|minha\s+|um\s+|uma\s+)?(?:pagamento|pagar|mensalidade|renovar|renova[cç][aã]o|pix|link(?:\s+de\s+pagamento)?|c[oó]digo\s+pix|qr\s*code)|pagar\s+(?:a\s+|minha\s+|o\s+|meu\s+)?(?:mensalidade|plano|parcela|fatura|renova[cç][aã]o)|pagar\s+(?:agora|por\s+aqui|online|via\s+pix|no\s+pix|no\s+cart[aã]o)|renovar\s+(?:a\s+|minha\s+|o\s+|meu\s+)?(?:mensalidade|plano|matr[ií]cula)|link\s+de\s+pagamento)\b/i;
 const PAYMENT_NON_ACTION_REGEX = /\b(?:consigo\s+(?:treinar|ir|entrar|passar)|posso\s+(?:treinar|ir|entrar|passar)|ainda\s+(?:consigo|posso)|libera(?:r|do|da)?\s+(?:a\s+)?catraca|venceu|vencid[oa]|atrasad[oa]|toler[âa]ncia|s[óo]\s+(?:consigo|posso|vou)\s+pagar|pagar\s+(?:amanh[ãa]|depois|outro\s+dia|semana\s+que\s+vem|m[êe]s\s+que\s+vem|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|dia\s+\d+)|qual\s+(?:[ée]\s+)?(?:o\s+)?valor|quanto\s+(?:custa|[ée]|fica|t[áa]|esta|est[áa])|(?:o\s+)?valor\s+(?:da\s+|do\s+|de\s+)?(?:mensalidade|plano|matr[ií]cula|di[aá]ria|parcela|academia)|pre[çc]o\s+(?:da\s+|do\s+|de\s+)?(?:mensalidade|plano|matr[ií]cula|di[aá]ria|academia)|j[aá]\s+(?:realizei|fiz|efetuei|mandei|enviei|paguei)(?:\s+(?:o|a|meu|minha))?(?:\s+(?:pagamento|pix|mensalidade|comprovante))?|comprovante(?:\s+de\s+pagamento)?|quais\s+(?:s[ãa]o\s+)?(?:as\s+)?formas|aceita(?:m)?\s+(?:pix|cart[aã]o|dinheiro|boleto)|como\s+funciona)\b/i;
@@ -143,6 +144,7 @@ export class OnlineSalesBotService {
     this.humanPauseMs = humanPauseMs;
     this.sessionTtlMs = sessionTtlMs;
     this._sessions = new Map();
+    this.cancellationFlow = new CancellationFlow(this);
   }
 
   setGatewayService(gatewayService) {
@@ -151,6 +153,14 @@ export class OnlineSalesBotService {
 
   setAccessService(accessService) {
     this.accessService = accessService || null;
+  }
+
+  /** A mensagem pertence a este robô, e não ao comando de parar os avisos ("cancelar", "sair"). */
+  ownsReply(phone, text) {
+    if (isEnrollmentCancelIntent(text)) return true;
+    const session = this._getSession(phone);
+    if (!session) return false;
+    return session.kind === 'cancel' || FLOW_CANCEL_REGEX.test(String(text || '').trim());
   }
 
   _getSession(phone, nowMs = Date.now()) {
@@ -956,10 +966,24 @@ export class OnlineSalesBotService {
     const wantsFreeze = FREEZE_INTENT_REGEX.test(userText) && !FREEZE_NON_ACTION_REGEX.test(userText);
     const directCpf = !existing ? extractCpfDigits(userText) : '';
     const hasDirectValidCpf = Boolean(directCpf && isValidCpfDigits(directCpf));
+    const wantsCancelEnrollment = isEnrollmentCancelIntent(userText);
+
+    if (existing?.kind === 'cancel' && existing.step === 'confirm' && (wantsFreeze || wantsPayment)) {
+      this._sessions.delete(phone);
+      return this.handleMessage({ phone, userText, settings });
+    }
+    if (existing?.kind === 'cancel' || (wantsCancelEnrollment && existing?.kind !== 'enroll')) {
+      return this.cancellationFlow.handle({
+        phone,
+        userText,
+        session: existing?.kind === 'cancel' ? existing : null,
+        settings,
+      });
+    }
 
     if (!existing && !wantsPayment && !wantsEnroll && !wantsFreeze && !hasDirectValidCpf) return null;
 
-    if (existing && FLOW_CANCEL_REGEX.test(userText)) {
+    if (existing && (FLOW_CANCEL_REGEX.test(userText) || wantsCancelEnrollment)) {
       this._sessions.delete(phone);
       const reply = 'Certo, cancelei o fluxo por aqui. Se precisar de outra ajuda, é só chamar!';
       this.recordChatMessage({ phone, direction: 'out', senderType: 'bot', body: reply });

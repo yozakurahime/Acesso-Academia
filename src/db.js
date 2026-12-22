@@ -695,6 +695,17 @@ export class DatabaseStore {
       );
       CREATE INDEX IF NOT EXISTS idx_cancellations_date ON enrollment_cancellations(canceled_at);
 
+      CREATE TABLE IF NOT EXISTS retention_offers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        member_id INTEGER NOT NULL REFERENCES members(id),
+        membership_charge_id INTEGER,
+        percent INTEGER NOT NULL,
+        original_cents INTEGER NOT NULL,
+        discounted_cents INTEGER NOT NULL,
+        accepted_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_retention_offers_member ON retention_offers(member_id, accepted_at);
+
       CREATE TABLE IF NOT EXISTS sales (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         product_id INTEGER NOT NULL REFERENCES products(id),
@@ -1127,6 +1138,7 @@ export class DatabaseStore {
       portal_invite_attempts: 'INTEGER NOT NULL DEFAULT 0',
       portal_token_version: 'INTEGER NOT NULL DEFAULT 1',
       credit_cents: 'INTEGER NOT NULL DEFAULT 0',
+      cancel_effective_on: 'TEXT',
       partner_provider: 'TEXT',
       wellhub_id: 'TEXT',
       frozen_until: 'TEXT',

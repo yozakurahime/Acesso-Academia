@@ -846,6 +846,8 @@ export class WhatsappService {
     const clean = String(text || '').trim().toLowerCase();
     const localVariants = brPhoneVariants(normalized);
     const placeholders = localVariants.map(() => '?').join(', ');
+    // "cancelar minha matrícula" ou uma resposta a um fluxo aberto não é pedido para parar os avisos
+    if (this.onBotMessage?.ownsReply?.(normalized, clean)) return false;
     if (/^(sair|parar|stop|cancelar|descadastrar|nao quero|não quero)\b/.test(clean)) {
       const memberCandidates = this.store.all(
         "SELECT id, phone FROM members WHERE replace(replace(replace(replace(COALESCE(phone, ''), ' ', ''), '-', ''), '(', ''), ')', '') LIKE '%' || ?",
@@ -1132,6 +1134,7 @@ export class WhatsappService {
        LEFT JOIN plans p ON p.id = m.plan_id
        WHERE COALESCE(m.access_role, 'student') = 'student'
          AND m.status = 'active'
+         AND m.cancel_effective_on IS NULL
          AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND m.phone IS NOT NULL AND trim(m.phone) <> ''
          AND m.valid_until BETWEEN ? AND ?
@@ -1201,6 +1204,7 @@ export class WhatsappService {
        LEFT JOIN plans p ON p.id = m.plan_id
        WHERE COALESCE(m.access_role, 'student') = 'student'
          AND m.status IN ('active', 'blocked')
+         AND m.cancel_effective_on IS NULL
          AND (m.frozen_until IS NULL OR m.frozen_until < ?)
          AND m.phone IS NOT NULL AND trim(m.phone) <> ''
          AND m.valid_until = ?

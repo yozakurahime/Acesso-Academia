@@ -296,6 +296,13 @@ export class GatewayService {
         'UPDATE membership_charges SET amount = ? WHERE id = ? AND payment_id IS NULL',
         [Number(paidCents), openCharge.id],
       );
+    } else if (openCharge && Number(paidCents) > Number(openCharge.amount)) {
+      // Pix gerado no valor cheio antes de o aluno aceitar o desconto de retenção
+      this.store.run(
+        `UPDATE membership_charges SET amount = ? WHERE id = ? AND payment_id IS NULL
+         AND EXISTS (SELECT 1 FROM retention_offers r WHERE r.membership_charge_id = membership_charges.id AND r.original_cents = ?)`,
+        [Number(paidCents), openCharge.id, Number(paidCents)],
+      );
     }
   }
 
