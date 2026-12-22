@@ -1530,6 +1530,27 @@
           </div>
         </div>
 
+        <div class="panel" id="invoiceReportPanel">
+          <div class="panel-header">
+            <div>
+              <h2>Pagamentos para nota fiscal</h2>
+              <p class="muted" style="margin:4px 0 0;">Recebimentos do mês com o CPF conferido, para emitir as notas ou enviar à contabilidade. Pagamento misto aparece em uma linha só.</p>
+            </div>
+            <button type="button" id="btnInvoiceCsv" class="btn btn-secondary btn-sm" disabled>Baixar planilha</button>
+          </div>
+          <p id="invoiceReportSummary" style="margin:0 0 10px;">—</p>
+          <label class="checkbox-label" style="margin:0 0 10px;">
+            <input type="checkbox" id="invoiceOnlyWithoutCpf" />
+            <span>Mostrar só quem está sem CPF válido</span>
+          </label>
+          <div class="table-wrap" style="max-height:360px;overflow-y:auto;">
+            <table>
+              <thead><tr><th>Data</th><th>Aluno</th><th>CPF</th><th>Plano</th><th>Forma</th><th>Valor</th></tr></thead>
+              <tbody id="invoiceReportBody"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="panel">
           <div class="panel-header">
             <h2>DRE do Mês &amp; Cobrança Automática</h2>
@@ -3430,7 +3451,7 @@
   <script src="/receipt-print.js?v=20261207.1" defer></script>
   <script src="/app.js?v=20261222.2" defer></script>
   <script src="/js/profile-extras.js?v=20261125.1" defer></script>
-  <script src="/js/finance-reports.js?v=20261125.1" defer></script>
+  <script src="/js/finance-reports.js?v=20261222.1" defer></script>
   <script src="/js/settings-ux.js?v=20261222.1" defer></script>
   <script src="/js/chat.js?v=20261125.1" defer></script>
   <script src="/js/name-autocorrect.js?v=20261202.1" defer></script>

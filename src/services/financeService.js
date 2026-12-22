@@ -1,3 +1,5 @@
+import { formatCpf, isValidCpf, normalizeCpf } from '../utils/cpf.js';
+
 function httpError(message, status = 400) {
   const err = new Error(message);
   err.status = status;
@@ -242,6 +244,61 @@ export class FinanceService {
       },
       net_profit_cents: totalRevenueCents - paidWithCommissionsCents,
       projected_net_profit_cents: totalRevenueCents - totalExpensesCents,
+    };
+  }
+
+  // Pagamentos do mês na forma de uma nota por recebimento: as partes de um pagamento
+  // misto (gravadas juntas, no mesmo segundo) viram uma linha só.
+  getInvoiceReport(month = currentMonthIso()) {
+    const { month: targetMonth, start, nextStart } = monthDateRange(month || currentMonthIso());
+    const payments = this.store.all(
+      `SELECT pay.id, pay.member_id, pay.plan_id, pay.amount_cents, pay.method, pay.paid_at,
+              m.name AS member_name, m.document, m.email, p.name AS plan_name
+       FROM payments pay
+       JOIN members m ON m.id = pay.member_id
+       LEFT JOIN plans p ON p.id = pay.plan_id
+       WHERE pay.status = 'paid' AND pay.amount_cents > 0 AND pay.paid_at >= ? AND pay.paid_at < ?
+       ORDER BY pay.paid_at ASC, pay.id ASC`,
+      [start, nextStart],
+    );
+
+    const groups = new Map();
+    for (const pay of payments) {
+      const key = `${pay.member_id}|${pay.plan_id ?? ''}|${pay.paid_at}`;
+      const existing = groups.get(key);
+      if (existing) {
+        existing.payment_ids.push(pay.id);
+        existing.amount_cents += Number(pay.amount_cents);
+        if (!existing.methods.includes(pay.method)) existing.methods.push(pay.method);
+        continue;
+      }
+      const digits = normalizeCpf(pay.document);
+      const cpfStatus = !digits ? 'missing' : isValidCpf(digits) ? 'ok' : 'invalid';
+      groups.set(key, {
+        payment_ids: [pay.id],
+        member_id: pay.member_id,
+        member_name: pay.member_name,
+        document: cpfStatus === 'ok' ? formatCpf(digits) : String(pay.document || '').trim(),
+        cpf_status: cpfStatus,
+        email: pay.email || '',
+        plan_name: pay.plan_name || '',
+        amount_cents: Number(pay.amount_cents),
+        methods: [pay.method],
+        paid_at: pay.paid_at,
+      });
+    }
+
+    const rows = [...groups.values()];
+    const withoutCpf = rows.filter((row) => row.cpf_status !== 'ok');
+    const sum = (list) => list.reduce((acc, row) => acc + row.amount_cents, 0);
+    return {
+      month: targetMonth,
+      total_count: rows.length,
+      total_cents: sum(rows),
+      without_cpf_count: withoutCpf.length,
+      without_cpf_cents: sum(withoutCpf),
+      without_cpf_members: new Set(withoutCpf.map((row) => row.member_id)).size,
+      rows,
     };
   }
 

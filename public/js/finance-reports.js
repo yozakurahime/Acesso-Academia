@@ -1,11 +1,90 @@
 // --- Financeiro: DRE, Despesas, Comissões e Cobrança Automática ---
+let invoiceReportData = null;
+
+const INVOICE_CPF_LABEL = { missing: 'Sem CPF', invalid: 'CPF inválido' };
+
+function renderInvoiceReport() {
+  const body = document.getElementById('invoiceReportBody');
+  const summary = document.getElementById('invoiceReportSummary');
+  const csvBtn = document.getElementById('btnInvoiceCsv');
+  if (!body || !summary || !csvBtn) return;
+
+  const data = invoiceReportData;
+  csvBtn.disabled = !data?.rows.length;
+  if (!data) {
+    summary.textContent = 'Não foi possível carregar os pagamentos.';
+    body.innerHTML = '';
+    return;
+  }
+
+  const payments = `${data.total_count} ${data.total_count === 1 ? 'recebimento' : 'recebimentos'}, ${fmtMoney(data.total_cents)}.`;
+  const pending = data.without_cpf_count
+    ? ` Sem CPF válido: ${data.without_cpf_count} (${fmtMoney(data.without_cpf_cents)}), de ${data.without_cpf_members} ${data.without_cpf_members === 1 ? 'aluno' : 'alunos'}.`
+    : data.total_count ? ' Todos com CPF válido.' : '';
+  summary.textContent = payments + pending;
+
+  const onlyWithoutCpf = document.getElementById('invoiceOnlyWithoutCpf')?.checked;
+  const rows = onlyWithoutCpf ? data.rows.filter((row) => row.cpf_status !== 'ok') : data.rows;
+  body.innerHTML = rows.length
+    ? rows.map((row) => `<tr>
+        <td>${escapeHtml(fmtDate(String(row.paid_at).slice(0, 10)))}</td>
+        <td><button type="button" class="member-jump-link" data-open-member="${Number(row.member_id)}"><strong>${escapeHtml(row.member_name)}</strong></button></td>
+        <td>${row.cpf_status === 'ok' ? escapeHtml(row.document) : `<span class="badge badge-pending">${INVOICE_CPF_LABEL[row.cpf_status]}</span>`}</td>
+        <td>${escapeHtml(row.plan_name || '—')}</td>
+        <td>${escapeHtml(row.methods.map(methodName).join(' + '))}</td>
+        <td>${fmtMoney(row.amount_cents)}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="6" class="empty-cell">Nenhum pagamento para mostrar.</td></tr>';
+}
+
+// O nome vem da matrícula online: o apóstrofo impede que a planilha execute um texto como fórmula.
+function invoiceCsvCell(value) {
+  const text = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function downloadInvoiceCsv() {
+  const data = invoiceReportData;
+  if (!data?.rows.length) return;
+  const rows = [
+    ['Data', 'Aluno', 'CPF', 'Situação do CPF', 'E-mail', 'Plano', 'Forma de pagamento', 'Valor (R$)', 'Pagamento nº'],
+    ...data.rows.map((row) => [
+      fmtDate(String(row.paid_at).slice(0, 10)),
+      row.member_name,
+      row.document,
+      INVOICE_CPF_LABEL[row.cpf_status] || 'OK',
+      row.email,
+      row.plan_name,
+      row.methods.map(methodName).join(' + '),
+      (row.amount_cents / 100).toFixed(2).replace('.', ','),
+      row.payment_ids.join(' + '),
+    ]),
+  ];
+  const csv = '\uFEFF' + rows.map((r) => r.map(invoiceCsvCell).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `pagamentos-nota-fiscal-${data.month}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById('invoiceOnlyWithoutCpf')?.addEventListener('change', renderInvoiceReport);
+document.getElementById('btnInvoiceCsv')?.addEventListener('click', downloadInvoiceCsv);
+
 async function loadFinanceSection(month) {
   const qs = month ? `?month=${encodeURIComponent(month)}` : '';
-  const [dre, expenses, commissions] = await Promise.all([
+  const [dre, expenses, commissions, invoiceReport] = await Promise.all([
     api(`/api/finance/dre${qs}`).catch(() => null),
     api(`/api/finance/expenses${qs}`).catch(() => []),
     api('/api/finance/commissions').catch(() => []),
+    api(`/api/finance/invoice-report${qs}`).catch(() => null),
   ]);
+  invoiceReportData = invoiceReport;
+  renderInvoiceReport();
 
   if (dre) {
     document.getElementById('dreRevenue').textContent = fmtMoney(dre.revenue_cents);
