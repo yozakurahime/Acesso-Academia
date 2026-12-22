@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { normalizeBrPhone } from './whatsappService.js';
 import { calculatePaymentFee } from './feeUtils.js';
 import { GymService } from './gymService.js';
+import { dayPassPriceCents } from '../utils/dayPass.js';
 
 function digitsOnly(str) {
   return String(str || '').replace(/\D/g, '');
@@ -1804,7 +1805,9 @@ export class GatewayService {
 
     if (isDayPass) {
       normalizedMethod = this._normalizeDayPassPointMethod(payment_method);
-      const dayPassCents = amount_cents == null || amount_cents === '' ? 2000 : Number(amount_cents);
+      const dayPassCents = amount_cents == null || amount_cents === ''
+        ? dayPassPriceCents(settings) * dayPassQty
+        : Number(amount_cents);
       if (!Number.isSafeInteger(dayPassCents) || dayPassCents <= 0 || dayPassCents > 10000000) {
         throw this._badRequest('Valor inválido para diária avulsa.');
       }
@@ -2001,7 +2004,9 @@ export class GatewayService {
     if (isDayPass) {
       const normalized = this._normalizeDayPassPointMethod(payment_method);
       stoneType = normalized;
-      finalAmount = amount_cents == null || amount_cents === '' ? 2000 : Number(amount_cents);
+      finalAmount = amount_cents == null || amount_cents === ''
+        ? dayPassPriceCents(settings) * (Number(quantity) || 1)
+        : Number(amount_cents);
       if (!Number.isSafeInteger(finalAmount) || finalAmount <= 0 || finalAmount > 10000000) {
         throw this._badRequest('Valor inválido para diária avulsa.');
       }

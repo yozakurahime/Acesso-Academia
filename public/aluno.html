@@ -22,7 +22,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/styles.css?v=20261115.14" />
-  <link rel="stylesheet" href="/aluno.css?v=20261205.2" />
+  <link rel="stylesheet" href="/aluno.css?v=20261222.1" />
   <link rel="stylesheet" href="/landing-assets/sistema/vidro.css?v=20261222.1" />
 </head>
 <body class="student-page">
@@ -233,6 +233,27 @@
         <span>📋 <strong>PAR-Q &amp; Contrato pendente</strong> — toque para assinar</span>
         <span aria-hidden="true">→</span>
       </button>
+      <form id="stSurveyCard" class="survey-card hidden">
+        <fieldset>
+          <legend>Como está sua experiência na academia?</legend>
+          <div class="survey-stars">
+            <label><input type="radio" name="surveyRating" value="1" aria-label="1 estrela, muito ruim" /><span aria-hidden="true">★</span></label>
+            <label><input type="radio" name="surveyRating" value="2" aria-label="2 estrelas, ruim" /><span aria-hidden="true">★</span></label>
+            <label><input type="radio" name="surveyRating" value="3" aria-label="3 estrelas, regular" /><span aria-hidden="true">★</span></label>
+            <label><input type="radio" name="surveyRating" value="4" aria-label="4 estrelas, boa" /><span aria-hidden="true">★</span></label>
+            <label><input type="radio" name="surveyRating" value="5" aria-label="5 estrelas, muito boa" /><span aria-hidden="true">★</span></label>
+          </div>
+        </fieldset>
+        <div id="stSurveyDetails" class="survey-details hidden">
+          <label for="stSurveyComment">Quer contar o motivo? (opcional)</label>
+          <textarea id="stSurveyComment" rows="3" maxlength="500"></textarea>
+          <p class="muted">A administração da academia vê sua resposta com seu nome.</p>
+        </div>
+        <div class="inline-actions">
+          <button type="submit" id="btnSendSurvey" class="btn btn-primary btn-sm hidden">Enviar</button>
+          <button type="button" id="btnSnoozeSurvey" class="btn btn-secondary btn-sm">Agora não</button>
+        </div>
+      </form>
     </section>
 
     <section id="stTabWorkouts" class="panel hidden" role="tabpanel" aria-labelledby="stNavWorkouts">
@@ -679,6 +700,6 @@
     </div>
   </dialog>
 
-  <script src="/aluno.js?v=20261222.1" defer></script>
+  <script src="/aluno.js?v=20261222.2" defer></script>
 </body>
 </html>

@@ -1364,6 +1364,16 @@ export class DatabaseStore {
       );
       CREATE INDEX IF NOT EXISTS idx_workout_requests_status_member ON workout_requests(status, member_id);
 
+      CREATE TABLE IF NOT EXISTS satisfaction_surveys (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        member_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
+        rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+        comment TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_satisfaction_surveys_member ON satisfaction_surveys(member_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_satisfaction_surveys_created ON satisfaction_surveys(created_at);
+
       CREATE TABLE IF NOT EXISTS member_referrals (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         referrer_member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,

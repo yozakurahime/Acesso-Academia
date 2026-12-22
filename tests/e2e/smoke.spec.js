@@ -441,7 +441,7 @@ test('Diária Avulsa: recebe em dinheiro manual no caixa e envia Pix/cartão par
   await page.locator('#dayPassMethodCards [data-day-pass-method="credit"]').click();
   await expect(page.locator('#btnDayPassSendPoint')).toContainText(/Crédito.*40,00/);
   await page.locator('#btnDayPassSendPoint').click();
-  expect(capturedPointPayload).toMatchObject({ amount_cents: 4000, quantity: 2, payment_method: 'credit' });
+  await expect.poll(() => capturedPointPayload).toMatchObject({ amount_cents: 4000, quantity: 2, payment_method: 'credit' });
 
   await expect(page.locator('#pointWaitModal')).toBeVisible();
   await expect(page.locator('#pointWaitAmount')).toHaveText(/40,00/);
@@ -793,5 +793,76 @@ test('Portal do Aluno: Esqueci minha senha mantem a senha atual valendo', async 
   await page.locator('#stLoginSubmitBtn').click();
   expect((await login).status()).toBe(200);
   await expect(page.locator('#studentLoginForm')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('Preço da diária definido nas Configurações aparece no balcão e na cobrança', async ({ page, request }) => {
+  const errors = trackErrors(page);
+  await page.goto('/');
+  await page.locator('button.tab[data-tab="settings"]').click();
+  await expect(page.locator('#settingsForm')).toHaveJSProperty('inert', false);
+  await expect(page.locator('#sDayPassPrice')).toHaveValue('20.00');
+  await page.locator('#sDayPassPrice').fill('25.50');
+  await page.locator('#settingsForm button[type="submit"]').click();
+  await expect(page.locator('#toast')).toContainText('Configurações salvas');
+
+  try {
+    await page.reload();
+    await page.locator('button.tab[data-tab="balcao"]').click();
+    await expect(page.locator('#btnOpenDayPassDash')).toContainText('25,50');
+    await page.locator('#btnOpenDayPassDash').click();
+    await page.locator('#btnDayPassQtyPlus').click();
+    await expect(page.locator('#dayPassAmount')).toHaveValue('51.00');
+
+    // Preço alterado em outro computador com o painel já aberto
+    await page.locator('#btnCloseDayPassModal').click();
+    await request.put('/api/settings', { data: { day_pass_price_cents: 3000 } });
+    await page.locator('#btnOpenDayPassDash').click();
+    await expect(page.locator('#dayPassAmount')).toHaveValue('30.00');
+  } finally {
+    await request.put('/api/settings', { data: { day_pass_price_cents: 2000 } });
+  }
+  expect(errors).toEqual([]);
+});
+
+test('Pesquisa de satisfação: aluno responde no portal e pode adiar', async ({ page, request }) => {
+  const errors = trackErrors(page);
+  const doc = generateValidCpf();
+  const created = await request.post('/api/members', { data: { name: 'Aluno Pesquisa E2E', document: doc, status: 'active' } });
+  const member = await created.json();
+  const { code } = await (await request.post(`/api/members/${member.id}/portal-reset-password`)).json();
+  await page.request.post('/api/student/auth/login', { data: { identifier: doc, secret: code } });
+
+  // O aluno acabou de ser criado; simula a pesquisa liberada depois de 14 dias.
+  await page.route('**/api/student/auth/status', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), surveyDue: true } });
+  });
+  let sent = null;
+  await page.route('**/api/student/me/survey', async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ status: 201, json: { ok: true } });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/aluno');
+  const card = page.locator('#stSurveyCard');
+  await expect(card).toBeVisible();
+  await expect(page.locator('#btnSendSurvey')).toBeHidden();
+  await page.locator('#btnSnoozeSurvey').click();
+  await expect(card).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#stHomeTodayCard')).toBeVisible();
+  await expect(card).toBeHidden();
+
+  await page.evaluate((id) => localStorage.removeItem(`oxigenio_survey_snooze_${id}`), member.id);
+  await page.reload();
+  await card.locator('input[value="4"]').check();
+  await expect(card.locator('.survey-stars .is-on')).toHaveCount(4);
+  await page.locator('#stSurveyComment').fill('Gostei dos professores');
+  await page.locator('#btnSendSurvey').click();
+  await expect(page.locator('#toast')).toContainText('Obrigado');
+  await expect(card).toBeHidden();
+  expect(sent).toEqual({ rating: 4, comment: 'Gostei dos professores' });
   expect(errors).toEqual([]);
 });

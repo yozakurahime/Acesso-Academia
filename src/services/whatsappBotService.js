@@ -5,6 +5,7 @@ import { normalizeBrPhone, brPhoneVariants, areEquivalentBrPhones } from './what
 import { OnlineSalesBotService, formatBrl } from './onlineSalesBotService.js';
 import { StudentPortalService } from './studentPortalService.js';
 import { resolveGymNotices } from './fitnessProgress.js';
+import { dayPassPriceCents } from '../utils/dayPass.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CONTEXT_PATH = path.resolve(__dirname, '..', 'config', 'defaultBotContext.txt');
@@ -603,6 +604,9 @@ export class WhatsappBotService {
 
     try {
       const settings = this.store.getSettings?.() || {};
+      if (settings.day_pass_price_cents) {
+        sections.push(`Diária avulsa padrão: ${formatBrl(dayPassPriceCents(settings))} (natação e hidroginástica seguem o valor próprio delas).`);
+      }
       const notices = resolveGymNotices(settings);
       if (notices.length > 0) {
         sections.push(`Avisos e horários especiais:\n${notices.map((n) => `- ${n}`).join('\n')}`);

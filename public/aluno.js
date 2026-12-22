@@ -132,6 +132,7 @@ function switchStudentTab(tab) {
 }
 
 function resetStudentUi() {
+  closeSurvey();
   clearAllRestTimers();
   stopPortalPixPolling();
   studentState.data = null;
@@ -742,6 +743,7 @@ function renderPortal() {
 
   renderQuickSummary(d);
   renderHome(d);
+  renderSurveyCard(d);
   renderReferralSection(d);
   renderWorkoutRequestsList(d);
   renderFinancialSummary(d);
@@ -811,6 +813,69 @@ function pickSuggestedWorkout(workouts, fitness) {
   }
   return workouts.find((w) => !completedIds.has(Number(w.id))) || workouts[0];
 }
+
+const SURVEY_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function surveySnoozeKey(memberId) {
+  return `oxigenio_survey_snooze_${memberId}`;
+}
+
+function renderSurveyCard(d) {
+  const card = document.getElementById('stSurveyCard');
+  let snoozedUntil = 0;
+  try {
+    snoozedUntil = Number(localStorage.getItem(surveySnoozeKey(d.member.id))) || 0;
+  } catch {}
+  card.classList.toggle('hidden', !d.surveyDue || Date.now() < snoozedUntil);
+}
+
+function paintSurveyStars() {
+  const rating = Number(document.querySelector('input[name="surveyRating"]:checked')?.value || 0);
+  document.querySelectorAll('.survey-stars label').forEach((label, i) => {
+    label.classList.toggle('is-on', i < rating);
+  });
+  document.getElementById('stSurveyDetails').classList.toggle('hidden', !rating);
+  document.getElementById('btnSendSurvey').classList.toggle('hidden', !rating);
+  return rating;
+}
+
+function closeSurvey() {
+  const card = document.getElementById('stSurveyCard');
+  card.reset();
+  paintSurveyStars();
+  card.classList.add('hidden');
+}
+
+document.getElementById('stSurveyCard').addEventListener('change', paintSurveyStars);
+document.getElementById('stSurveyCard').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const rating = paintSurveyStars();
+  if (!rating) return;
+  await withBusyButton(document.getElementById('btnSendSurvey'), async () => {
+    try {
+      await api('/api/student/me/survey', {
+        method: 'POST',
+        body: JSON.stringify({ rating, comment: document.getElementById('stSurveyComment').value }),
+      });
+      if (studentState.data) studentState.data.surveyDue = false;
+      closeSurvey();
+      showToast('Obrigado! Sua opinião foi enviada.');
+    } catch (err) {
+      if (err.status === 409) {
+        if (studentState.data) studentState.data.surveyDue = false;
+        closeSurvey();
+      }
+      showToast(err.message, true);
+    }
+  });
+});
+document.getElementById('btnSnoozeSurvey').addEventListener('click', () => {
+  const memberId = studentState.data?.member?.id;
+  try {
+    localStorage.setItem(surveySnoozeKey(memberId), String(Date.now() + SURVEY_SNOOZE_MS));
+  } catch {}
+  closeSurvey();
+});
 
 function renderHome(d) {
   const greetingEl = document.getElementById('stHomeGreeting');
