@@ -20,6 +20,11 @@ const ACCESS_ROLES = ['student', 'user', 'instructor', 'staff'];
 export const ALLOWED_FREEZE_DAYS = [7, 14, 30, 60, 90];
 export const MAX_FREEZES_PER_MONTH = 2;
 
+const RECEPTION_EXIT_LABEL = 'Saída registrada (Recepção)';
+const RECEPTION_ENTRY_LABEL = 'Entrada registrada (Recepção)';
+// A liberação manual (código 12) já conta como passagem; o registro de quem entrou não pode contar de novo.
+const NOT_RECEPTION_ENTRY = `COALESCE(event_label, '') <> '${RECEPTION_ENTRY_LABEL}'`;
+
 const EVENT_LABELS = {
   1: 'Equipamento inválido',
   2: 'Parâmetros inválidos',
@@ -323,14 +328,23 @@ export class AccessService {
   }
 
   markMemberExited(memberId) {
+    return this._recordReceptionPassage(memberId, RECEPTION_EXIT_LABEL);
+  }
+
+  /** Identifica quem passou depois de uma liberação manual, que por si só fica anônima no histórico. */
+  markMemberEntered(memberId) {
+    return this._recordReceptionPassage(memberId, RECEPTION_ENTRY_LABEL);
+  }
+
+  _recordReceptionPassage(memberId, label) {
     const member = this.getMember(memberId);
     if (!member) {
       throw Object.assign(new Error('Aluno não encontrado.'), { statusCode: 404 });
     }
     this.store.run(
       `INSERT INTO access_logs (controlid_user_id, member_id, member_name, event_code, event_label, occurred_at)
-       VALUES (?, ?, ?, 7, 'Saída registrada (Recepção)', datetime('now', 'localtime'))`,
-      [member.controlid_user_id || null, member.id, member.name],
+       VALUES (?, ?, ?, 7, ?, datetime('now', 'localtime'))`,
+      [member.controlid_user_id || null, member.id, member.name, label],
     );
     const latest = this.store.get(
       'SELECT member_id, member_name, event_code, event_label, occurred_at FROM access_logs WHERE member_id = ? ORDER BY id DESC LIMIT 1',
@@ -986,7 +1000,7 @@ export class AccessService {
         WHERE m.access_role = 'student' AND (m.partner_provider IS NULL OR m.partner_provider NOT IN ('wellhub', 'totalpass')) AND c.payment_id IS NULL AND c.due < ?) AS overdueCharges,
       (SELECT COUNT(*) FROM products WHERE active = 1 AND stock <= 5) AS lowStock,
       (SELECT COUNT(*) FROM classes) AS classes,
-      (SELECT COUNT(*) FROM access_logs WHERE event_code IN (7, 11, 12) AND occurred_at >= ? AND occurred_at < ?) AS allowedToday,
+      (SELECT COUNT(*) FROM access_logs WHERE event_code IN (7, 11, 12) AND ${NOT_RECEPTION_ENTRY} AND occurred_at >= ? AND occurred_at < ?) AS allowedToday,
       (SELECT COUNT(*) FROM access_logs WHERE event_code IN (3, 6) AND occurred_at >= ? AND occurred_at < ?) AS deniedToday,
       (SELECT COALESCE(SUM(total_cents), 0) FROM sales WHERE sold_at >= ? AND sold_at < ?) AS salesTodayCents,
       (SELECT COALESCE(SUM(total_cents), 0) FROM sales WHERE sold_at >= ? AND sold_at < ?) AS salesMonthCents`,
@@ -3794,7 +3808,7 @@ export class AccessService {
               CAST(substr(occurred_at, 12, 2) AS INTEGER) AS hr,
               COUNT(*) AS visits
        FROM access_logs
-       WHERE event_code IN (7, 11, 12)
+       WHERE event_code IN (7, 11, 12) AND ${NOT_RECEPTION_ENTRY}
          AND occurred_at >= datetime('now', 'localtime', ?)
        GROUP BY weekday, hr`,
       [`-${safeDays} days`],

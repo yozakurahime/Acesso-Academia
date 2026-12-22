@@ -266,7 +266,7 @@ function renderIncompleteRegistrationsCard() {
     .join('');
   const hidden = list.length - INCOMPLETE_VISIBLE_ROWS;
   return `
-    <div class="partner-request-card incomplete-card" id="incompleteRegistrationsCard">
+    <div class="panel incomplete-card" id="incompleteRegistrationsCard">
       <div class="partner-request-head">
         <span class="badge badge-pending">Cadastro incompleto · ${list.length}</span>
         <button type="button" class="btn btn-secondary btn-sm" data-toggle-incomplete aria-expanded="${!incompleteCollapsed}">${incompleteCollapsed ? 'Ver' : 'Recolher'}</button>
@@ -299,7 +299,16 @@ async function completeRegistration(memberId) {
   document.getElementById(member.missing.includes('document') ? 'profDoc' : 'profPhone')?.focus();
 }
 
+// Não refaz sem mudança: preserva o foco e evita que o leitor de tela repita o aviso.
+function setHtmlIfChanged(el, html) {
+  if (!el || el.dataset.rendered === html) return;
+  el.dataset.rendered = html;
+  el.innerHTML = html;
+}
+
 function renderPartnerRequestNotifications() {
+  // Fica no fluxo do Balcão, e não flutuando: dura até 90 minutos e cobriria botões da tela.
+  setHtmlIfChanged(document.getElementById('incompleteRegistrations'), renderIncompleteRegistrationsCard());
   const tray = document.getElementById('partnerRequestNotifications');
   if (!tray) return;
   const photoCards = pendingPartnerPhotoAlerts
@@ -347,12 +356,87 @@ function renderPartnerRequestNotifications() {
         </div>`;
     })
     .join('');
-  const html = `${photoCards}${requestCards}${renderIncompleteRegistrationsCard()}`;
-  // Não refaz a bandeja sem mudança: preserva o foco e evita que o leitor de tela repita o aviso.
-  if (tray.dataset.rendered === html) return;
-  tray.dataset.rendered = html;
-  tray.innerHTML = html;
+  setHtmlIfChanged(tray, `${photoCards}${requestCards}`);
 }
+
+// Depois de liberar a entrada pelo painel, pergunta quem passou: a liberação manual não identifica o aluno.
+const WHO_ENTERED_TIMEOUT_MS = 60000;
+let whoEnteredTimer = null;
+
+function closeWhoEntered() {
+  clearTimeout(whoEnteredTimer);
+  document.getElementById('whoEnteredCard')?.remove();
+}
+
+function keepWhoEnteredOpen() {
+  clearTimeout(whoEnteredTimer);
+  whoEnteredTimer = setTimeout(closeWhoEntered, WHO_ENTERED_TIMEOUT_MS);
+}
+
+function askWhoEntered() {
+  const tray = document.getElementById('partnerRequestNotifications');
+  if (!tray || window.oxigenioDemo) return;
+  closeWhoEntered();
+  // Fica fora da área redesenhada pelos avisos, para não perder o que está sendo digitado.
+  tray.insertAdjacentHTML('beforebegin', `
+    <form id="whoEnteredCard" class="partner-request-card who-entered-card" autocomplete="off">
+      <div class="partner-request-head">
+        <strong>Quem entrou?</strong>
+        <button type="button" class="btn btn-secondary btn-sm" data-close-who-entered>Pular</button>
+      </div>
+      <input type="search" id="whoEnteredSearch" placeholder="Nome, CPF ou telefone" aria-label="Quem entrou? Nome, CPF ou telefone" />
+      <div id="whoEnteredResults" class="who-entered-results" aria-live="polite"></div>
+    </form>`);
+  if (!state.memberSearchIndex.length) loadMembers().then(renderWhoEnteredResults).catch(() => {});
+  keepWhoEnteredOpen();
+}
+
+function renderWhoEnteredResults() {
+  const box = document.getElementById('whoEnteredResults');
+  if (!box) return;
+  const query = normalizeSearch(document.getElementById('whoEnteredSearch').value);
+  if (query.length < 2) {
+    box.innerHTML = '';
+    return;
+  }
+  const digits = numericSearch(query);
+  const found = state.memberSearchIndex.filter((entry) => matchMemberSearch(entry, query, digits)).slice(0, 4);
+  box.innerHTML = found.length
+    ? found.map(({ member }) => `<button type="button" class="btn btn-secondary btn-sm" data-who-entered="${member.id}">${escapeHtml(member.name)} <span class="muted">#${member.id}</span></button>`).join('')
+    : '<span class="muted">Nenhum aluno encontrado.</span>';
+}
+
+document.addEventListener('input', (event) => {
+  if (event.target.id !== 'whoEnteredSearch') return;
+  keepWhoEnteredOpen();
+  renderWhoEnteredResults();
+});
+
+document.addEventListener('submit', (event) => {
+  if (event.target.id !== 'whoEnteredCard') return;
+  event.preventDefault();
+  const options = event.target.querySelectorAll('[data-who-entered]');
+  if (options.length === 1) options[0].click();
+});
+
+document.addEventListener('click', async (event) => {
+  if (event.target.closest('[data-close-who-entered]')) {
+    closeWhoEntered();
+    return;
+  }
+  const btn = event.target.closest('[data-who-entered]');
+  if (!btn) return;
+  await withLoading(btn, async () => {
+    try {
+      await api(`/api/occupancy/${Number(btn.dataset.whoEntered)}/enter`, { method: 'POST' });
+      closeWhoEntered();
+      showToast('Entrada registrada.');
+      loadIncompleteRegistrations();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
 
 async function loadPendingPartnerRequests() {
   if (window.oxigenioDemo) return;
@@ -365,14 +449,7 @@ async function loadPendingPartnerRequests() {
   }
 }
 
-document.getElementById('partnerRequestNotifications')?.addEventListener('click', async (event) => {
-  const dismissPhotoBtn = event.target.closest('[data-dismiss-photo-alert]');
-  if (dismissPhotoBtn) {
-    const mid = Number(dismissPhotoBtn.dataset.dismissPhotoAlert);
-    pendingPartnerPhotoAlerts = pendingPartnerPhotoAlerts.filter((a) => Number(a.member_id) !== mid);
-    renderPartnerRequestNotifications();
-  }
-
+document.getElementById('incompleteRegistrations')?.addEventListener('click', async (event) => {
   if (event.target.closest('[data-toggle-incomplete]')) {
     incompleteCollapsed = !incompleteCollapsed;
     try {
@@ -396,6 +473,15 @@ document.getElementById('partnerRequestNotifications')?.addEventListener('click'
     dismissIncompleteRegistration(Number(dismissIncompleteBtn.dataset.dismissIncomplete));
     renderPartnerRequestNotifications();
     return;
+  }
+});
+
+document.getElementById('partnerRequestNotifications')?.addEventListener('click', async (event) => {
+  const dismissPhotoBtn = event.target.closest('[data-dismiss-photo-alert]');
+  if (dismissPhotoBtn) {
+    const mid = Number(dismissPhotoBtn.dataset.dismissPhotoAlert);
+    pendingPartnerPhotoAlerts = pendingPartnerPhotoAlerts.filter((a) => Number(a.member_id) !== mid);
+    renderPartnerRequestNotifications();
   }
 
   const openBtn = event.target.closest('button[data-open-partner-member]');
@@ -10340,6 +10426,7 @@ document.getElementById('btnRelease').addEventListener('click', async (e) => {
       const turnstile_id = useEntryShortcut ? entryT.id : (turnstileVal ? Number(turnstileVal) : null);
       await releaseTurnstilePreferLocal({ direction, turnstile_id });
       showToast(useEntryShortcut ? `Entrada liberada (${entryT.name})!` : `Catraca liberada (${DIRECTION_LABELS[direction] || direction})!`);
+      if (direction !== 'exit') askWhoEntered();
       await loadDashboard();
     } catch (err) {
       showToast(err.message, true);
@@ -11940,6 +12027,7 @@ function clearSessionState() {
   clearServiceWorkerStudentCache();
   stopTurnstileEventsStream();
   incompleteRegistrations = [];
+  closeWhoEntered();
   renderPartnerRequestNotifications();
   stopPaymentAutoPoll();
   clearTimeout(state.logsTimer);

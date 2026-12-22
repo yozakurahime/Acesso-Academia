@@ -80,3 +80,21 @@ test('completar o cadastro remove o aviso, e o computador da catraca não avisa'
   store.run("UPDATE members SET phone = '11999990000' WHERE id = ?", [id]);
   assert.deepEqual(service.listRecentIncompleteRegistrations(), []);
 });
+
+test('identificar quem entrou após liberação manual avisa o que falta sem contar a passagem duas vezes', async () => {
+  const { store, service, add } = await setup();
+  const id = add('Sem FaceID', { face_registered: 0 });
+  store.run(`INSERT INTO access_logs (member_name, event_code, event_label, occurred_at)
+    VALUES ('Recepção', 12, 'Liberação manual', datetime('now', 'localtime'))`);
+  const before = service.getDashboardSummary().allowedToday;
+
+  const result = service.markMemberEntered(id);
+
+  assert.equal(result.occupancy.members.some((m) => m.id === id), true);
+  assert.deepEqual(summary(service.listRecentIncompleteRegistrations()), [['Sem FaceID', ['face']]]);
+  assert.equal(service.getDashboardSummary().allowedToday, before);
+  assert.throws(() => service.markMemberEntered(999999), /não encontrado/);
+
+  service.markMemberExited(id);
+  assert.equal(service.getCurrentOccupancy().members.some((m) => m.id === id), false);
+});
